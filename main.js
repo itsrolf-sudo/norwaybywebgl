@@ -1,0 +1,384 @@
+import * as T from 'three'
+import { sky, cloudmap, mountain, ocean, air, finish, blur, worldVert } from './shaders.js'
+let seed = 95753
+export const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
+export const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z)
+const canvas = document.getElementById('view'),
+  loading = document.getElementById('loading')
+if (
+  !canvas.getContext('webgl2', {
+    powerPreference: 'high-performance',
+    antialias: false,
+    alpha: false,
+    preserveDrawingBuffer: DEBUG,
+  })
+) {
+  document.getElementById('loadtext').textContent = 'Enable WebGL 2 and hardware acceleration to enter'
+  throw new Error('WebGL 2 unavailable')
+}
+const gl = new T.WebGLRenderer({
+  canvas,
+  antialias: false,
+  alpha: false,
+  powerPreference: 'high-performance',
+  preserveDrawingBuffer: DEBUG,
+})
+const ctx = gl.getContext(),
+  dbg = ctx.getExtension('WEBGL_debug_renderer_info'),
+  software = dbg && /swiftshader|llvmpipe/i.test(ctx.getParameter(dbg.UNMASKED_RENDERER_WEBGL))
+const format = ctx.getExtension('EXT_color_buffer_float') ? T.HalfFloatType : T.UnsignedByteType
+export const scene = new T.Scene(),
+  near = new T.Group(),
+  distant = new T.Scene(),
+  camera = new T.PerspectiveCamera(48, 1, 0.055, 16500)
+camera.rotation.order = 'YXZ'
+camera.rotation.x = 0.041
+camera.position.set(0, 2.45, 0)
+const sun = V(-0.52, 0.322, -1).normalize()
+const light = new T.OrthographicCamera(-43, 43, 43, -43, 3, 190)
+light.position
+  .copy(sun)
+  .multiplyScalar(95)
+  .add(V(3, 0, -15))
+light.lookAt(3, 0, -15)
+light.updateMatrixWorld()
+function target(w, h, z = false, type = format) {
+  let t = new T.WebGLRenderTarget(w, h, { type, depthBuffer: z })
+  if (z) t.depthTexture = new T.DepthTexture(w, h, T.UnsignedIntType)
+  return t
+}
+const shadows = target(software ? 1536 : 3072, software ? 1536 : 3072, true, T.UnsignedByteType)
+shadows.depthTexture.compareFunction = T.LessEqualCompare
+shadows.depthTexture.minFilter = shadows.depthTexture.magFilter = T.LinearFilter
+const img = target(1, 1, true),
+  weather = target(384, 384, false, T.UnsignedByteType),
+  atmo = target(1, 1),
+  mist = target(1, 1),
+  comp = target(1, 1),
+  glow = target(1, 1),
+  glow2 = target(1, 1)
+export const U = {}
+export function add(params) {
+  for (let k in params) U[k] = { value: params[k] }
+}
+add({
+  tm: 0,
+  solar: sun,
+  inv: new T.Matrix4(),
+  eye: camera.position,
+  res: new T.Vector2(),
+  noise3: null,
+  detail: null,
+  chart: null,
+  weather: weather.texture,
+  smat: new T.Matrix4().multiplyMatrices(light.projectionMatrix, light.matrixWorldInverse),
+  shadowTex: shadows.depthTexture,
+  hdr: img.texture,
+  zbuf: img.depthTexture,
+  skymap: atmo.texture,
+  airmap: mist.texture,
+  frame: comp.texture,
+  blurTex: glow.texture,
+  halo: glow2.texture,
+  skySteps: 48,
+  fogSteps: 36,
+  passID: 0,
+  expGain: 1,
+  exterior: 1,
+})
+export function mat(vert, frag, extra = {}) {
+  return new T.ShaderMaterial({ vertexShader: vert, fragmentShader: frag, uniforms: U, ...extra })
+}
+let quad = new T.Mesh(new T.PlaneGeometry(2, 2)),
+  flat = new T.OrthographicCamera(-1, 1, 1, -1, 0, 2)
+const pass = (frag) =>
+  mat('varying vec2 st;void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}', frag, {
+    depthTest: false,
+    depthWrite: false,
+  })
+const cm = pass(cloudmap),
+  sk = pass(sky),
+  ao = pass(air),
+  bl = pass(blur),
+  out = pass(finish)
+function screen(m, t, id = 0) {
+  U.frame.value = t === comp ? null : comp.texture
+  U.blurTex.value = t === glow ? null : glow.texture
+  quad.material = m
+  U.passID.value = id
+  gl.setRenderTarget(t)
+  gl.render(quad, flat)
+}
+let scale = 1,
+  ratio = 1,
+  cacheTime = -1,
+  cacheAspect = 0,
+  cacheRotation = new T.Quaternion(),
+  cachePos = V()
+const resize = () => {
+  cacheTime = -1
+  const w = innerWidth,
+    h = innerHeight
+  ratio = Math.min(devicePixelRatio, Math.sqrt((software && !DEBUG ? 940000 : 2560000) / (w * h))) * scale
+  camera.aspect = w / h
+  camera.fov = Math.min(82, Math.max(46, (2 * Math.atan(0.79 / camera.aspect) * 180) / Math.PI))
+  camera.updateProjectionMatrix()
+  let x = Math.max(16, Math.round(w * ratio)),
+    y = Math.max(16, Math.round(h * ratio))
+  gl.setSize(x, y, false)
+  img.setSize(x, y)
+  comp.setSize(x, y)
+  U.res.value.set(x, y)
+  let s = scale < 0.76 ? 0.51 : scale < 0.9 ? 0.614 : 0.74
+  atmo.setSize(Math.ceil(x * s), Math.ceil(y * s))
+  mist.setSize(Math.ceil(x * 0.5), Math.ceil(y * 0.5))
+  U.skySteps.value = scale < 0.76 ? 28 : 52
+  U.fogSteps.value = scale < 0.76 ? 22 : 42
+  for (let m of [glow, glow2]) m.setSize(Math.ceil(x * 0.25), Math.ceil(y * 0.25))
+}
+addEventListener('resize', resize)
+resize()
+const read = async (n) =>
+  new Uint8Array(
+    await new Response(
+      (await fetch(resources[n])).body.pipeThrough(new DecompressionStream('gzip')),
+    ).arrayBuffer(),
+  )
+async function tex(n, tile = false) {
+  let a = await new T.TextureLoader().loadAsync(resources[n])
+  a.flipY = false
+  a.anisotropy = 4
+  if (tile) a.wrapS = a.wrapT = T.RepeatWrapping
+  return a
+}
+let elevations
+function terrain() {
+  const mountains = mat(worldVert, mountain, { side: T.FrontSide })
+  for (let iz = 0; iz < 8; iz++)
+    for (let ix = 0; ix < 8; ix++) {
+      let lod = Math.max(Math.abs(iz - 4), Math.abs(ix - 3.5)) > 2.55 ? 2 : 1,
+        n = 64 / lod
+      let g = new T.PlaneGeometry(2100, 2100, n, n).rotateX(-Math.PI / 2)
+      let pos = g.attributes.position
+      for (let j = 0; j <= n; j++)
+        for (let i = 0; i <= n; i++)
+          pos.setY(i + j * (n + 1), elevations[(iz * 64 + j * lod) * 513 + ix * 64 + i * lod] / 10)
+      const m = new T.Mesh(g, mountains)
+      m.position.set(ix * 2100 - 7350, 0, iz * 2100 - 8750)
+      m.renderOrder = 4
+      distant.add(m)
+    }
+  let reflecting = new T.WebGLCubeRenderTarget(512, {
+    type: format,
+    generateMipmaps: true,
+    minFilter: T.LinearMipmapLinearFilter,
+  })
+  const cc = new T.CubeCamera(4, 18000, reflecting)
+  distant.background = new T.Color(0.88, 0.53, 0.48)
+  cc.position.set(-810, -299, -1700)
+  cc.update(gl, distant)
+  add({ envMapLocal: reflecting.texture })
+  distant.background = null
+  scene.add(distant)
+  let water = new T.Mesh(new T.PlaneGeometry(15000, 15000).rotateX(-Math.PI / 2), mat(worldVert, ocean))
+  water.renderOrder = 3
+  water.position.y = -300
+  scene.add(water)
+}
+const cast = new T.MeshDepthMaterial({ side: T.DoubleSide })
+const shadowScene = new T.Scene()
+export function updateShadow() {
+  lodge.bedroomVisibility()
+  shadowScene.add(near)
+  shadowScene.overrideMaterial = cast
+  gl.setRenderTarget(shadows)
+  gl.render(shadowScene, light)
+  scene.add(near)
+}
+function draw(t) {
+  U.tm.value = t
+  camera.updateMatrixWorld()
+  U.inv.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse)
+  if (frameIndex % 6 === 0 && t > 0) screen(cm, weather)
+  gl.setRenderTarget(img)
+  lodge.bedroomVisibility(camera.position)
+  gl.render(scene, camera)
+  // Reuse radiance for a few frames only when the projected view is unchanged.
+  if (
+    t - cacheTime > 0.068 ||
+    t < cacheTime ||
+    cacheTime < 0 ||
+    cacheRotation.angleTo(camera.quaternion) > 0.00005 ||
+    camera.position.distanceToSquared(cachePos) > 0.000002
+  ) {
+    screen(sk, atmo)
+    cacheTime = t
+    cacheRotation.copy(camera.quaternion)
+    cachePos.copy(camera.position)
+  }
+  screen(ao, mist)
+  screen(out, comp, 0)
+  screen(bl, glow, 1)
+  screen(bl, glow2, 2)
+  screen(out, null, 3)
+}
+let treeLOD,
+  lodge,
+  land,
+  explorer,
+  frameIndex = 0,
+  last = 0,
+  time = 0,
+  fpsTimer = 0,
+  counter = 0
+function tick(ms) {
+  let dt = Math.min((ms - last) / 1000, 0.08)
+  last = ms
+  time += dt
+  explorer.advance(dt, time)
+  if (camera.position.distanceToSquared(shadowCenter) > 570) refreshLighting()
+  draw(time)
+  frameIndex++
+  counter++
+  if (ms - fpsTimer > 1700) {
+    let fps = (counter * 1000) / (ms - fpsTimer),
+      next = scale
+    counter = 0
+    fpsTimer = ms
+    if (frameIndex > 6) {
+      if (fps < 43) next = Math.max(0.585, scale - 0.085)
+      else if (fps > 56) next = Math.min(1, scale + 0.045)
+      if (scale !== next) {
+        scale = next
+        resize()
+      }
+    }
+  }
+  requestAnimationFrame(tick)
+}
+const shadowCenter = V(3, 0, -15)
+function refreshLighting() {
+  shadowCenter.set(
+    Math.round(camera.position.x / 10) * 10,
+    Math.round(camera.position.y / 10) * 10,
+    Math.round(camera.position.z / 10) * 10,
+  )
+  light.position.copy(sun).multiplyScalar(95).add(shadowCenter)
+  light.lookAt(shadowCenter)
+  light.updateMatrixWorld()
+  U.smat.value.multiplyMatrices(light.projectionMatrix, light.matrixWorldInverse)
+  treeLOD.updateTrees(true, true)
+  updateShadow()
+  treeLOD.updateTrees(true)
+}
+async function init() {
+  const [
+    joinery,
+    schist,
+    twill,
+    hide,
+    checks,
+    radiance,
+    samples,
+    bauhaus,
+    moma,
+    fjordArt,
+    painting,
+    printing,
+    chart,
+    detail,
+    field,
+    heights,
+    powder,
+  ] = await Promise.all([
+    tex('joinery.jpg', true),
+    tex('schist.jpg', true),
+    tex('twill.jpg', true),
+    tex('hide.jpg', true),
+    tex('check.jpg', true),
+    tex('room.jpg'),
+    read('lamps.gz'),
+    tex('painting-2.png'),
+    tex('poster-1.png'),
+    tex('painting-1.png'),
+    tex('mountain-print.jpg'),
+    tex('publishing.jpg'),
+    tex('fjell.jpg'),
+    tex('surf.jpg', true),
+    read('n3.raw.gz'),
+    read('map.gz'),
+    tex('powder.jpg', true),
+  ])
+  const noise3 = new T.Data3DTexture(field, 128, 128, 128)
+  noise3.wrapS = noise3.wrapT = noise3.wrapR = T.RepeatWrapping
+  noise3.format = T.RedFormat
+  noise3.needsUpdate = true
+  noise3.minFilter = noise3.magFilter = T.LinearFilter
+  elevations = new Int16Array(heights.buffer)
+  radiance.generateMipmaps = false
+  radiance.anisotropy = 1
+  radiance.minFilter = T.LinearFilter
+  add({
+    chart,
+    detail,
+    noise3,
+    powder,
+    joinery,
+    schist,
+    twill,
+    hide,
+    checks,
+    radiance,
+    bauhaus,
+    moma,
+    fjordArt,
+    painting,
+    printing,
+  })
+  screen(cm, weather)
+  terrain()
+  const distantWorld = await import('./distant.js')
+  distantWorld.woodland(elevations)
+  lodge = await import('./lodge.js')
+  land = await import('./land.js')
+  treeLOD = await import('./spruce.js')
+  const weatherEffects = await import('./effects.js')
+  const geo = await import('./geo.js')
+  lodge.lodge(samples)
+  seed = 3894572356 // Keep the terrain and forest distribution independent of furniture edits.
+  land.land()
+  treeLOD.trees()
+  weatherEffects.effects()
+  weatherEffects.spindrift(land.ground, geo.local)
+  updateShadow()
+  treeLOD.updateTrees(true)
+  explorer = await import('./explore.js')
+  explorer.controls()
+  if (!(DEBUG && location.search.includes('physics'))) draw(0)
+  loading.style.opacity = 0
+  if (DEBUG)
+    Object.assign(window, {
+      draw,
+      countFrame: () => ++frameIndex,
+      camera,
+      gl,
+      scene,
+      U,
+      V,
+      explorer,
+      weather,
+      get ready() {
+        return true
+      },
+    })
+  if (!DEBUG || !location.search.includes('test'))
+    requestAnimationFrame((ms) => {
+      last = ms
+      requestAnimationFrame(tick)
+    })
+  else loading.style.display = 'none'
+}
+init().catch((e) => {
+  document.querySelector('#loadtext').textContent = e.message
+  console.error(e)
+})

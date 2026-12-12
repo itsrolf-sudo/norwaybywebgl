@@ -1,0 +1,1 @@
+g++ -O3 -ffast-math powder.cpp -o powder && ./powder && node -e "require('sharp')(require('fs').readFileSync('powder.raw'),{raw:{width:768,height:768,channels:3}}).jpeg({quality:87,chromaSubsampling:'4:4:4'}).toFile('powder.jpg')"

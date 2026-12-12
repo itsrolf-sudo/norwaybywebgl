@@ -1,0 +1,156 @@
+// Indirect fill and solar visibility change with the weather. Fixed light
+// visibility is precomputed, including a separate response for each hearth.
+export const definitions = `
+#ifdef LODGE
+attribute vec3 baked;
+varying vec3 irradiance;
+#endif
+`
+export const materials = `
+#ifdef LODGE
+varying vec3 irradiance;
+uniform sampler2D joinery,schist,twill,hide,checks,radiance,printing,painting,bauhaus,moma,fjordArt;
+vec3 relief(vec3 n,vec3 wp,vec2 uv,vec2 slope){
+ vec3 u=dFdx(wp),v=dFdy(wp);
+ vec2 a=dFdx(uv),b=dFdy(uv);
+ vec3 t=cross(v,n),s=cross(n,u);
+ vec3 x=t*a.x+s*b.x,y=t*a.y+s*b.y;
+ return normalize(n+(x*slope.x-y*slope.y)*inversesqrt(max(1e-18,max(dot(x,x),dot(y,y)))));
+}
+float highlight(vec3 v,vec3 n,vec3 l,float rough){
+ float d2=dot(l,l)+.08;
+ vec3 h=normalize(v+l*inversesqrt(d2));
+ float cosine=sat(dot(h,n)),a2=rough*rough*rough*rough;
+ float D=a2/(.001+sq(1.+cosine*cosine*(a2-1.)));
+ return D*sat(dot(n,l)*inversesqrt(d2))/(1.+.38*d2);
+}
+vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
+ vec3 base=a.rgb;
+ float rough=.59,shine=.034,fuzz=0.,strength=1.;
+ vec2 uv=grain;
+ vec3 dat=vec3(.5);vec3 on=n;
+ vec3 bake=irradiance.z<0.?textureLod(radiance,irradiance.xy,0.).rgb:irradiance;
+ bake*=bake;
+ float ao=mix(.21,1.,bake.b);
+ if(m>=22.){
+   vec3 ink=m==22.?texture(bauhaus,uv).rgb:m==23.?texture(moma,uv).rgb:texture(fjordArt,uv).rgb;
+   base*=pow(ink,vec3(2.17));
+   rough=m==24.?.76:.49;shine=.016;
+ }else if(m==20.){
+   vec3 ink=texture(painting,uv).rgb;
+   base*=ink*ink;rough=.87;
+ }else if(m==1.){
+   uv*=vec2(.64,.419);
+   dat=texture(joinery,uv).rgb;
+   base*=.995+1.25*(dat.b-.5);
+   rough=.456;strength=2.63;
+   if(abs(p.y+.0015)<.0015 && on.y>.99){
+     float seam=abs(fract((p.z-3.8075)/.184)-.5);
+     base*=1.-.49*smoothstep(.448,.50,seam);
+     if(p.z>.03)rough-=.084;
+   }
+ }else if(m==2.){
+   uv=(p.xy+vec2(.84,.66)*p.z)*1.11+grain*.32;
+   dat=texture(schist,uv).rgb;
+   base*=.96+2.14*(dat.b-.49);
+   rough=.786;strength=2.34;
+ }else if(m==3.){
+   rough=.276;shine=.45;
+ }else if(m==4.||m==12.||m==16.){
+   uv*=m==12.?1.29:2.05;
+   dat=m==12.?texture(checks,uv).rgb:texture(twill,uv).rgb;
+   base*=max(.135,1.+(m==12.?3.08:1.33)*(dat.b-.5));
+   fuzz=.37;rough=.894;strength=1.58;
+   if(m==16. && p.z< -10.2){
+    vec2 q=p.xz-vec2(-1.32,-12.96);
+    float edge=min(1.82-abs(q.x),1.98-abs(q.y));
+    vec2 wave=abs(fract(q*vec2(2.5,1.66))-.5);
+    float stripe=abs(wave.x+wave.y-.5);
+    base*=1.-.29*smoothstep(.08,.01,stripe);
+    if(edge<.17)base*=mix(vec3(.31,.246,.17),vec3(.86),smoothstep(.1,.27,abs(fract(edge*18.)-.5)));
+   }else if(m==16.){
+    vec2 d=p.xz-vec2(.38,-3.69);
+    vec2 k=abs(fract(d*vec2(2.345,2.395))-.5);
+    float f=abs(k.x+k.y-.5);
+    float edge=min(2.46-abs(d.x),1.861-abs(d.y));
+    float seam=abs(fract(edge*14.)-.5);
+    base*=1.-.322*(1.-smoothstep(.026,.063,f))-.34*(1.-smoothstep(.024,.046,abs(f-.133)));
+    if(edge<.227)base*=mix(vec3(.284,.2,.133),vec3(.965,.877,.729),smoothstep(.09,.23,seam));
+   }
+ }else if(m==21.){
+   vec2 k=uv*vec2(4.,4.);
+   dat=texture(twill,k).rgb;
+   float edge=min(uv.y,.618-uv.y);
+   float stitch=abs(fract(uv.x*24.)-.5);
+   float border=smoothstep(.007,.002,abs(edge-.046))+smoothstep(.015,.01,abs(edge-.088));
+   float line=abs(fract(uv.y*11.+.17*stitch)-.5);
+   base*=.79+.37*dat.b-.106*(1.-smoothstep(.0,.11,line));
+   base=mix(base,vec3(.634,.429,.277),border*.77);
+   fuzz=.39;rough=.91;strength=2.34;
+ }else if(m==11.){
+   uv*=2.14;dat=texture(hide,uv).rgb;
+   base*=.991+1.17*(dat.b-.5);rough=.453;strength=1.54;shine=.081;
+ }else if(m==5.){
+   dat=texture(powder,uv*.58).rgb;
+   base*=.936+.18*(dat.b-.5);strength=.47;rough=.723;
+ }else if(m==13.||m==14.||m==15.){
+   vec3 ink=texture(printing,uv).rgb;
+   if(m==13.)base=mix(base,vec3(.86,.602,.265),ink.r);
+   else base*=ink*ink;
+   rough=.634;
+ }else if(m==17.){
+   rough=.28;shine=.056;
+   dat=texture(schist,uv*4.).rgb;
+   base*=.943+.492*(dat.b-.5);strength=.077;
+ }else if(m==18.){
+   rough=.37;shine=.072;dat=texture(schist,uv*.507).rgb;
+   base*=.95+.683*(dat.b-.5);strength=.23;
+ }else if(m==19.){
+   float lit=p.z>1.?fire1:fire2;
+   return vec3(1.,.132,.016)*lit*pow(texture(schist,uv*2.4).b,3.)*5.9+base*.13;
+ }
+ if(m!=3.&&m!=13.&&m!=14.&&m!=15.)n=relief(n,w,uv,strength*(dat.rg-.5));
+ rough=clamp(rough+.243*(.5-dat.b),.21,.935);
+ vec3 nl=room(n),vl=room(v),refl=reflect(-vl,nl);
+ float fr=pow(1.-sat(dot(n,v)),4.);
+ float indoor=smoothstep(.16,-.245,p.z)*smoothstep(5.1,4.82,p.x)*smoothstep(-9.33,-8.99,p.x)*smoothstep(-10.23,-9.91,p.z)*smoothstep(6.87,6.42,p.y+.49*abs(p.x));
+ if(p.x< -4.91)indoor*=smoothstep(3.56,3.13,p.y)*smoothstep(-.78,-1.178,p.z);
+ float suite=smoothstep(-10.,-10.24,p.z)*smoothstep(-16.62,-16.31,p.z)*smoothstep(-3.31,-3.1,p.x)*smoothstep(5.1,4.8,p.x)*smoothstep(3.14,2.75,p.y);
+ indoor=max(indoor,suite);
+ float occ=lightAt(w+on*.024)*(.156+.844*sunlit(w));
+ float ndl=sat(dot(n,solar)+.022);
+ float windowLight=exp(min(0.,p.z)*.235)+.81*smoothstep(-4.5,-9.12,p.x);
+ vec3 inside=vec3(.107,.081,.071)+vec3(.174,.224,.347)*windowLight*(.55+.405*nl.z+.184*nl.y);
+ inside=mix(inside,vec3(.119,.088,.071)+vec3(.25,.315,.48)*exp(-.26*abs(p.z+16.5))*(.62-.38*nl.z+.19*nl.y),suite);
+ vec3 ambient=mix(mix(vec3(.085,.098,.175),cold,.52+.47*n.y),inside,indoor);
+ float flick=1.+.084*sin(tm*11.)+.049*sin(tm*23.4);
+ bool outside=p.z>1.;
+ float burn=flick*(outside?fire1:fire2);
+ vec3 toFire=(outside?vec3(-5.,.93,2.68):vec3(.05,1.048,-5.467))-p;
+ vec3 toKey=(p.x< -4.88?vec3(-6.93,2.08,clamp(p.z,-6.18,-4.19)):p.y>3.2&&p.z< -6.3?vec3(2.97,4.29,-8.52):vec3(-.11,3.26,-2.16))-p;
+ if(suite>.5)toKey=(p.x>2.5?vec3(3.91,1.56,-14.57):vec3(-2.66,1.31,p.z< -12.96?-14.39:-11.53))-p;
+ vec3 warm=vec3(1.,.548,.24),orange=vec3(1.,.399,.099);
+ float sculpt=dot(nl-room(on),normalize(toKey));
+ vec3 lamps=warm*bake.r*6.*max(.53,1.+sculpt)+orange*bake.g*9.*burn*max(.5,1.+dot(nl-room(on),normalize(toFire)));
+ vec3 light=ambient*ao+lamps*mix(.61,1.,ao)+sunTint*3.36*ndl*occ;
+ if(m>=22.)light=mix(light,vec3(dot(light,vec3(.4,.4,.2))),.62)+vec3(.14,.15,.18);
+ vec3 color=base*light*(1.+fr*fuzz);
+ float gloss=highlight(vl,nl,toKey,rough);
+ float glow=highlight(vl,nl,toFire,rough);
+ vec3 specular=warm*gloss*min(1.,bake.r*17.)+orange*glow*burn*min(1.,bake.g*22.)+sunTint*highlight(v,n,solar,rough)*occ*2.;
+ vec3 sky=textureLod(envMapLocal,reflect(-v,n),rough*6.).rgb;
+ vec3 hit=p+refl*(.02-p.z)/max(.001,refl.z);
+ float pane=smoothstep(5.33,4.34,abs(hit.x))*smoothstep(-.52,.32,hit.y)*smoothstep(7.,6.1,hit.y+.49*abs(hit.x))*step(.0,refl.z);
+ if(suite>.5)pane=smoothstep(.0,.46,-refl.z);
+ vec3 environment=mix(sky*.67,vec3(.048,.038,.032)+sky*pane*.944+lamps*.188,indoor);
+ // Diffuse edge scattering in the pillar candles
+ if(m==17.&&p.y>1.88&&p.y<2.282&&abs(p.z+6.03)<.172&&abs(p.x)>.55&&abs(p.x)<1.15){
+   color+=vec3(1.,.554,.213)*(.288+.86*smoothstep(1.97,2.231,p.y));
+ }
+ float metal=step(abs(m-3.),.01);
+ color+=mix(vec3(1.),sqrt(base)*1.87,metal)*(specular*shine*.625+environment*(shine+fr*.277)*ao*(1.-.83*rough));
+ if(m==22.||m==23.)color+=sky*(.012+.096*fr);
+ return color;
+}
+#endif
+`

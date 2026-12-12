@@ -1,0 +1,297 @@
+import * as T from 'three'
+import { V, U, scene, camera } from './main.js'
+import { slider } from './lodge.js'
+import { world, local, clamp, sm, obstacles, rounds, C, S } from './geo.js'
+import { ground, step, eyeHeight } from './land.js'
+import { listen, walkSound, audio } from './sound.js'
+import { fires } from './effects.js'
+import { updateTrees } from './spruce.js'
+const { PI, hypot, cos, sin, abs, min, max, floor } = Math
+let body = document.body,
+  canvas = document.getElementById('view'),
+  keys = {},
+  dx = 0,
+  dz = 0,
+  slide = 0,
+  yaw = 0,
+  pitch = 0.041,
+  bob = 0,
+  stride = 0,
+  foot = 1,
+  autoTimer,
+  drag = null,
+  stick = null,
+  active = 0,
+  interact = -1,
+  ignition = [1, 1]
+const $ = (id) => document.getElementById(id),
+  pad = $('pad')
+let feet = ground(0, 0),
+  height = feet,
+  blend = 0
+let velocity = V()
+function deck(p) {
+  return (
+    (p.x > -3.23 && p.x < 4.99 && p.z >= -16.55 && p.z < -10.15) ||
+    (p.x > -9.28 && p.x < 6.04 && p.z > -10.22 && p.z < 3.967)
+  )
+}
+const stairs = (p) => p.z >= 3.96 && p.z <= 5.995 && p.x > 2.175 && p.x < 5.429
+function insideStair(p) {
+  return p.x <= -3.49 && p.x >= -4.483 && p.z <= -1.98 && p.z >= -6.49
+}
+function level(p, x, z) {
+  if (insideStair(p)) return clamp((-p.z - 1.98) / 4.5) * 3.125
+  if (deck(p)) {
+    if ((p.z <= -6.46 && p.x >= -4.98 && feet > 2.686) || (p.z < -5 && p.x > 3.665 && feet > 2.68))
+      return 3.125
+    return 0
+  }
+  if (stairs(p)) return -(p.z - 3.951) * 0.413 - 0.037
+  return ground(x, z)
+}
+// Follow the two cabin wings, with a narrow approach to the opening viewpoint.
+export function onProperty(p) {
+  const margin = 6 + 0.48 * sin(p.x * 0.78) + 0.55 * sin(p.z * 0.63)
+  const outside = (left, right, back, front) =>
+    hypot(max(left - p.x, 0, p.x - right), max(back - p.z, 0, p.z - front))
+  if (outside(-9.28, 6.04, -10.22, 3.97) <= margin ||
+      outside(-3.23, 4.99, -16.55, -10) <= margin) return true
+  const t = clamp((p.z - 6) / 14.53)
+  return hypot(p.x - (3.8 - 2.19 * t), p.z - (6 + 14.53 * t)) <= 4.6 - 1.5 * t
+}
+export function allowed(x, z) {
+  let p = local(x, 0, z),
+    h = level(p, x, z)
+  if (!onProperty(p)) return false
+  if (h > 2.185 && (p.x < -4.302 || p.x > 4.299)) return false
+  if (abs(h - feet) > 0.34) return false
+  if (!deck(p) && !stairs(p)) {
+    for (let o of rounds)
+      if (abs(o.x - x) < o.r + 0.31 && (x - o.x) ** 2 + (z - o.z) ** 2 < (o.r + 0.237) ** 2) return false
+  }
+  if (p.z < 6 && p.z > -17 && p.x > -10 && p.x < 6.7) {
+    if (abs(p.z) < 0.237 && abs(p.x) < 0.938 && slide < 0.69) return false
+    for (let o of obstacles) {
+      if (h + 0.123 >= o.hi || h + 1.56 < o.low) continue
+      if (abs(o.x - p.x) < o.w + 0.203 && abs(o.z - p.z) < o.d + 0.203) return false
+    }
+  }
+  return true
+}
+function move(x, z) {
+  const c = camera.position
+  let n = Math.ceil(hypot(x, z) / 0.061)
+  for (let j = 0; j < n; j++) {
+    let next = c.x + x / n
+    if (allowed(next, c.z)) c.x = next
+    next = c.z + z / n
+    if (allowed(c.x, next)) c.z = next
+    feet = level(local(c.x, 0, c.z), c.x, c.z)
+  }
+}
+function look(x, y) {
+  yaw -= x * 0.00221
+  pitch = clamp(pitch - y * 0.00217, -1.459, 1.466)
+}
+function setFire() {
+  if (interact >= 0) ignition[interact] = 1 - ignition[interact]
+}
+export function go(i = 0) {
+  let poses = [
+    [V(0, 2.45, 0), 0, 0.041],
+    [world(2.25, 1.66, 3.28), 0.92, 0.023],
+    [world(0.12, 1.66, -1.26), -0.39, -0.089],
+    [world(-2.984, 4.799, -7.258), -2.933, -0.237],
+    [world(-8.532, 1.67, 2.742), 0.524, -0.026],
+    [world(-5.25, 1.66, -2.2), 0.016, -0.124],
+    [world(1.86, 1.66, -11.182), 0.643, -0.149],
+  ]
+  let [v, y, r] = poses[i]
+  camera.position.copy(v)
+  feet = height = i === 0 ? ground(0, 0) : i == 3 ? 3.125 : 0
+  yaw = y
+  pitch = r
+  camera.rotation.set(pitch, yaw, 0, 'YXZ')
+  velocity.set(0, 0, 0)
+  bob = stride = 0
+  updateTrees(true)
+}
+function wake() {
+  active = 1
+  body.classList.add('walking')
+  body.classList.remove('guide')
+  clearTimeout(autoTimer)
+  audio()
+}
+function help() {
+  body.classList.toggle('guide')
+  if (body.classList.contains('guide') && document.pointerLockElement) document.exitPointerLock()
+}
+function full() {
+  if (document.fullscreenElement) document.exitFullscreen()
+  else document.documentElement.requestFullscreen?.().catch(() => {})
+}
+export function controls() {
+  $('sound').onclick = () => audio(true)
+  $('full').onclick = full
+  $('help').onclick = help
+  $('close').onclick = help
+  $('action').onclick = setFire
+  document.querySelectorAll('[data-pos]').forEach(
+    (button) =>
+      (button.onclick = () => {
+        go(Number(button.dataset.pos))
+        wake()
+      }),
+  )
+  canvas.addEventListener('pointerdown', (e) => {
+    wake()
+    canvas.setPointerCapture(e.pointerId)
+    if (e.pointerType === 'touch' && e.clientX < innerWidth * 0.42) {
+      stick = { x: e.clientX, y: e.clientY, id: e.pointerId }
+      pad.style.cssText = 'display:block;left:' + e.clientX + 'px;top:' + e.clientY + 'px'
+    } else {
+      drag = { x: e.clientX, y: e.clientY, id: e.pointerId }
+      if (e.pointerType === 'mouse' && !document.pointerLockElement) {
+        try {
+          canvas.requestPointerLock()?.catch(() => {})
+        } catch {}
+      }
+    }
+  })
+  document.addEventListener('pointerlockchange', () => {
+    if (!document.pointerLockElement) {
+      body.classList.remove('walking')
+      keys = {}
+      drag = null
+    }
+  })
+  document.addEventListener('mousemove', (e) => {
+    if (document.pointerLockElement) look(e.movementX, e.movementY)
+  })
+  canvas.onpointermove = (e) => {
+    if (document.pointerLockElement) return
+    if (stick?.id === e.pointerId) {
+      dx = clamp((e.clientX - stick.x) / 49, -1, 1)
+      dz = clamp((e.clientY - stick.y) / 49, -1, 1)
+      pad.firstElementChild.style.transform = 'translate(' + dx * 38 + 'px,' + dz * 38 + 'px)'
+    } else if (drag?.id === e.pointerId) {
+      look((e.clientX - drag.x) * 1.82, (e.clientY - drag.y) * 1.82)
+      drag.x = e.clientX
+      drag.y = e.clientY
+    }
+  }
+  canvas.onpointerup = canvas.onpointercancel = (e) => {
+    if (drag?.id === e.pointerId) drag = null
+    if (stick?.id === e.pointerId) {
+      dx = dz = 0
+      stick = null
+      pad.style.display = 'none'
+    }
+  }
+  addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return
+    let k = e.key.toLowerCase()
+    if (e.repeat) return
+    keys[k] = 1
+    if ('wasd'.includes(k) || k.startsWith('arrow')) wake()
+    if (k === 'h' || k === '?') help()
+    if (k === 'f') full()
+    if (k === 'e') setFire()
+    if (k === 'm') audio(true)
+    if (k === 'v') {
+      body.classList.toggle('walking')
+      body.classList.remove('guide')
+    }
+    if (k === 'r' || k === 'home') go()
+    if ('1234567'.includes(k) && k.length === 1) {
+      wake()
+      go(+k - 1)
+    }
+    if (k === 'escape') {
+      body.classList.remove('walking', 'guide')
+      keys = {}
+    }
+  })
+  addEventListener('keyup', (e) => delete keys[e.key.toLowerCase()])
+  addEventListener('blur', () => {
+    keys = {}
+    dx = dz = 0
+    drag = stick = null
+    pad.style.display = 'none'
+  })
+  if (DEBUG)
+    Object.assign(window, {
+      world,
+      local,
+      move,
+      obstacles,
+      rounds,
+      ground,
+      level,
+      getFeet: () => feet,
+      advance,
+      go,
+      look,
+    })
+  if (DEBUG) console.log({ eyeHeight, feet, start: local(0, 0, 0).toArray() })
+}
+const tmp = V()
+export function advance(dt, t) {
+  let v = camera.position,
+    p = local(v.x, 0, v.z)
+  let indoor =
+    p.z < 0 && ((p.z > -10.11 && p.x > -9.11) || (p.z > -16.5 && p.x > -3.23)) && p.x < 4.997 && feet > -0.11
+  let open = abs(p.x) < 1.52 && abs(p.z) < 2.1
+  slide = clamp(slide + dt * (open ? 2.9 : -1.85))
+  slider.position.set(-C * slide * 1.702, 0, -S * slide * 1.702)
+  yaw += ((keys.arrowleft || 0) - (keys.arrowright || 0)) * dt * 1.65
+  pitch = clamp(pitch + ((keys.arrowup || 0) - (keys.arrowdown || 0)) * dt * 1.28, -1.46, 1.46)
+  let x = (keys.d || 0) - (keys.a || 0) + dx,
+    z = (keys.s || 0) - (keys.w || 0) + dz
+  let speed = (keys.shift ? 4.36 : 2.18) * (indoor ? 0.882 : 1)
+  tmp
+    .set(x * cos(yaw) + z * sin(yaw), 0, z * cos(yaw) - x * sin(yaw))
+    .clampLength(0, 1)
+    .multiplyScalar(speed)
+  velocity.lerp(tmp, 1 - Math.exp(-dt * 14))
+  let ox = v.x,
+    oz = v.z
+  move(velocity.x * dt, velocity.z * dt)
+  const walked = hypot(ox - v.x, oz - v.z)
+  stride += walked
+  bob += walked * 4.65
+  if (stride > (keys.shift ? 0.849 : 0.681)) {
+    let wood = deck(p) || stairs(p)
+    stride = 0
+    foot *= -1
+    walkSound(wood)
+    if (!wood) step(v.x, v.z, yaw, foot)
+  }
+  blend += (min(1, walked / (dt + 0.001)) - blend) * (1 - Math.exp(-dt * 7))
+  height += (feet - height) * (1 - Math.exp(-dt * 15))
+  v.y = height + 1.663 + (eyeHeight - 1.663) * sm(5, 0, hypot(v.x, v.z)) + 0.026 * sin(bob * 2) * blend
+  if (feet > 2) v.y = Math.min(v.y, 6.432 - Math.abs(p.x) * 0.49)
+  camera.rotation.set(pitch + 0.00181 * sin(bob * 2) * blend, yaw, 0.0032 * sin(bob) * blend, 'YXZ')
+  U.exterior.value = indoor ? 0 : 1
+  U.expGain.value += ((indoor ? 1.079 : 1) - U.expGain.value) * (1 - Math.exp(-dt * 1.98))
+  interact = -1
+  for (let i = 0; i < 2; i++) {
+    let fire = U['fire' + (i + 1)]
+    fire.value += (ignition[i] - fire.value) * (1 - Math.exp(-dt * 6))
+    if (
+      v.distanceTo(fires[i]) < 2.54 &&
+      tmp.copy(fires[i]).sub(v).normalize().dot(camera.getWorldDirection(V())) > 0.34
+    )
+      interact = i
+  }
+  let msg =
+    interact < 0
+      ? ''
+      : (ignition[interact] ? 'Extinguish' : 'Light') + (interact ? ' fireplace' : ' fire pit')
+  if ($('label').textContent !== msg) $('label').textContent = msg
+  $('action').hidden = interact < 0 || !active
+  listen(indoor, t)
+  updateTrees()
+}

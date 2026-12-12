@@ -1,0 +1,179 @@
+import { fires } from './effects.js'
+import { V, U, camera } from './main.js'
+let soundtrack,
+  ctx,
+  master,
+  wind,
+  crackle = [],
+  white,
+  brown,
+  enabled = false,
+  initiated = false,
+  nextCall = 0
+function init() {
+  ctx = new AudioContext()
+  master = ctx.createGain()
+  master.connect(ctx.destination)
+  soundtrack = new Audio(resources['morning-mist.mp3'])
+  soundtrack.loop = true
+  const music = ctx.createGain()
+  music.gain.value = 0
+  soundtrack.addEventListener('playing', () => {
+    music.gain.setTargetAtTime(0.18, ctx.currentTime, 0.7)
+  })
+  ctx.createMediaElementSource(soundtrack).connect(music).connect(master)
+  white = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate)
+  brown = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate)
+  let s = white.getChannelData(0),
+    b = brown.getChannelData(0),
+    v = 0
+  for (let i = 0; i < s.length; i++) {
+    s[i] = Math.random() * 2 - 1
+    v = (v + 0.019 * s[i]) * 0.984
+    b[i] = v * 4.9
+  }
+  let layer = (src, hz, vol, rate, out, type = 'lowpass') => {
+    let tone = ctx.createBufferSource(),
+      filter = ctx.createBiquadFilter(),
+      gain = ctx.createGain()
+    tone.buffer = src
+    tone.loop = true
+    tone.playbackRate.value = rate
+    filter.type = type
+    filter.frequency.value = hz
+    tone.connect(filter)
+    filter.connect(gain)
+    gain.gain.value = vol
+    gain.connect(out)
+    tone.start()
+    return filter
+  }
+  wind = ctx.createGain()
+  wind.connect(master)
+  layer(brown, 384, 0.21, 0.694, wind)
+  layer(white, 735, 0.036, 0.839, wind, 'bandpass')
+  let whistle = layer(white, 224, 0.086, 0.327, wind, 'bandpass')
+  whistle.Q.value = 24
+  let lfo = ctx.createOscillator(),
+    amount = ctx.createGain()
+  lfo.frequency.value = 0.068
+  amount.gain.value = 23
+  lfo.connect(amount)
+  amount.connect(whistle.frequency)
+  lfo.start()
+  for (let p of fires) {
+    let pan = ctx.createPanner(),
+      gain = ctx.createGain()
+    pan.panningModel = 'equalpower'
+    pan.distanceModel = 'inverse'
+    pan.refDistance = 1.38
+    pan.rolloffFactor = 1.42
+    pan.setPosition(...p.toArray())
+    gain.connect(pan)
+    pan.connect(master)
+    layer(brown, 842, 0.284, 0.94 + Math.random() * 0.2, gain)
+    layer(white, 1318, 0.043, 1.51, gain, 'bandpass')
+    crackle.push(gain)
+  }
+  setInterval(() => {
+    if (!enabled || document.hidden || ctx.state !== 'running') return
+    for (let out of crackle)
+      if (Math.random() < 0.29)
+        burst(
+          white,
+          out,
+          0.01 + Math.random() * 0.061,
+          0.05 + Math.random() * 0.14,
+          720 + Math.random() * 4100,
+          Math.random() * 0.045,
+          'bandpass',
+        )
+    if (ctx.currentTime > nextCall) {
+      nextCall = ctx.currentTime + 22 + Math.random() * 23
+      for (let j = 0; j < 3; j++) {
+        let ch = ctx.createOscillator(),
+          g = ctx.createGain(),
+          t = ctx.currentTime + 0.25 * j,
+          q = 1640 + Math.random() * 410
+        ch.type = 'sine'
+        ch.frequency.setValueAtTime(q, t)
+        ch.frequency.exponentialRampToValueAtTime(q * 0.72, t + 0.139)
+        ch.connect(g)
+        g.connect(wind)
+        g.gain.setValueAtTime(0, t)
+        g.gain.linearRampToValueAtTime(0.004, t + 0.037)
+        g.gain.exponentialRampToValueAtTime(0.00001, t + 0.21)
+        ch.start(t)
+        ch.stop(t + 0.22)
+      }
+    }
+  }, 61)
+}
+function burst(src, out, d, vol, f, delay = 0, type = 'lowpass') {
+  let s = ctx.createBufferSource(),
+    g = ctx.createGain(),
+    l = ctx.createBiquadFilter(),
+    now = ctx.currentTime + delay
+  s.buffer = src
+  s.playbackRate.value = 0.75 + Math.random() * 0.58
+  s.connect(l)
+  l.connect(g)
+  g.connect(out)
+  l.type = type
+  l.frequency.value = f
+  g.gain.setValueAtTime(0.0001, now)
+  g.gain.linearRampToValueAtTime(vol, now + Math.min(d * 0.25, 0.012))
+  g.gain.exponentialRampToValueAtTime(0.0001, now + d)
+  s.start(now, Math.random() * 2)
+  s.stop(now + d + 0.01)
+}
+export function walkSound(onDeck) {
+  if (!enabled || !ctx) return
+  if (onDeck) {
+    burst(brown, master, 0.246, 0.534, 151)
+    burst(white, master, 0.138, 0.107, 542, 0.026)
+  } else {
+    burst(brown, master, 0.35, 0.441, 526)
+    burst(white, master, 0.321, 0.127, 1293, 0.054, 'bandpass')
+    for (let i = 0; i < 37; i++)
+      burst(
+        white,
+        master,
+        0.018 + Math.random() * 0.038,
+        0.056 + Math.random() * 0.045,
+        1288 + Math.random() * 3900,
+        Math.random() ** 1.4 * 0.221,
+        'bandpass',
+      )
+  }
+}
+export async function audio(toggle = false) {
+  if (initiated && !toggle) return
+  initiated = true
+  enabled = !enabled
+  if (!ctx) init()
+  if (enabled && soundtrack.paused) soundtrack.play().catch(console.warn)
+  if (ctx.state === 'suspended') await ctx.resume()
+  master.gain.setTargetAtTime(enabled ? 0.75 : 0, ctx.currentTime, 0.093)
+  document.body.classList.toggle('audio', enabled)
+  document.getElementById('sound').ariaLabel = enabled ? 'Mute sound' : 'Enable sound'
+}
+const dir = V()
+export function listen(indoor, t) {
+  if (!enabled || !ctx) return
+  let l = ctx.listener
+  camera.getWorldDirection(dir)
+  l.setPosition(...camera.position.toArray())
+  l.setOrientation(...dir.toArray(), 0, 1, 0)
+  wind.gain.setTargetAtTime(
+    (indoor ? 0.134 : 0.87) * (0.81 + 0.16 * Math.sin(t * 0.38) + 0.084 * Math.sin(t * 0.59)),
+    ctx.currentTime,
+    0.284,
+  )
+  crackle.forEach((f, i) =>
+    f.gain.setTargetAtTime(U['fire' + (i + 1)].value * (indoor !== !!i ? 0.32 : 0.93), ctx.currentTime, 0.11),
+  )
+}
+document.addEventListener('visibilitychange', () => {
+  if (ctx) document.hidden ? ctx.suspend() : ctx.resume()
+})

@@ -1,0 +1,62 @@
+const fs = require('fs'),
+  esbuild = require('esbuild')
+const pack = process.argv.includes('release')
+const code = esbuild.buildSync({
+  entryPoints: ['main.js'],
+  bundle: true,
+  write: false,
+  minify: pack,
+  legalComments: 'inline',
+  define: { DEBUG: String(!pack) },
+}).outputFiles[0].text
+let files = {}
+for (const n of [
+  'painting-2.png',
+  'poster-1.png',
+  'painting-1.png',
+  'morning-mist.mp3',
+  'joinery.jpg',
+  'schist.jpg',
+  'hide.jpg',
+  'twill.jpg',
+  'check.jpg',
+  'room.jpg',
+  'mountain-print.jpg',
+  'publishing.jpg',
+  'lamps.gz',
+  'fjell.jpg',
+  'map.gz',
+  'surf.jpg',
+  'powder.jpg',
+  'n3.raw.gz',
+])
+  files[n] =
+    pack || process.argv.includes('test')
+      ? 'data:' +
+        (n.endsWith('png')
+          ? 'image/png'
+          : n.endsWith('mp3')
+            ? 'audio/mpeg'
+            : n.endsWith('jpg')
+              ? 'image/jpeg'
+              : 'application/octet-stream') +
+        ';base64,' +
+        fs.readFileSync(n).toString('base64')
+      : n
+const html = fs
+  .readFileSync('layout.html', 'utf8')
+  .replace(
+    '<html lang="en">',
+    () => '<html lang="en"><!--\n' + fs.readFileSync('THREE-LICENSE.txt', 'utf8') + '\n-->',
+  )
+  .replace(
+    '<!--app-->',
+    () =>
+      '<script>const resources=' +
+      JSON.stringify(files) +
+      ';\n' +
+      code.replaceAll('</script', '<\\/script') +
+      '</script>',
+  )
+if (pack) fs.mkdirSync('dist', { recursive: true })
+fs.writeFileSync(pack ? 'dist/Vinterlys.html' : 'index.html', html)

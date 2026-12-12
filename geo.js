@@ -1,0 +1,419 @@
+import { definitions, materials } from './finishes.js'
+import * as T from 'three'
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import { V, rand, mat, near, scene, add } from './main.js'
+import { common } from './shaders.js'
+const { PI, sin, cos, floor, abs, max, min, pow, sqrt } = Math
+export const clamp = (v, a = 0, b = 1) => max(a, min(v, b))
+export const sm = (a, b, v) => {
+  let x = clamp((v - a) / (b - a))
+  return x * x * (3 - 2 * x)
+}
+const table = Array.from({ length: 32768 }, rand)
+export function noise(x, y) {
+  let i = floor(x),
+    j = floor(y),
+    k = i + 173 * j
+  let dx = x - i,
+    dy = y - j
+  dx *= dx * (3 - 2 * dx)
+  dy *= dy * (3 - 2 * dy)
+  return (
+    (1 - dy) * ((1 - dx) * table[k & 32767] + dx * table[(k + 1) & 32767]) +
+    dy * ((1 - dx) * table[(k + 173) & 32767] + dx * table[(k + 174) & 32767])
+  )
+}
+export function fbm(x, z, n = 5) {
+  let a = 0.5,
+    s = 0
+  for (let i = 0; i < n; i++) {
+    s += a * (noise(x, z) - 0.5)
+    a *= 0.54
+    let nx = x * 1.74 - z * 1.3
+    z = x * 1.3 + z * 1.74
+    x = nx
+  }
+  return s
+}
+export const stone = 2,
+  wood = 1,
+  metal = 3,
+  cloth = 4,
+  snow = 5,
+  leaf = 6,
+  emissive = 7,
+  glass = 8,
+  ice = 9,
+  bark = 10
+export const C = cos(0.39),
+  S = sin(0.39)
+export const world = (x, y, z) => V(6.32 + x * C - z * S, y, -19.6 + z * C + x * S)
+export const local = (x, y, z) => V((x - 6.32) * C + (z + 19.6) * S, y, (z + 19.6) * C - (x - 6.32) * S)
+export const cabinFrame = new T.Matrix4().makeRotationY(-0.39).setPosition(world(0, 0, 0))
+const cube = new T.BoxGeometry(),
+  cache = {},
+  col = new T.Color(),
+  v = V(),
+  n = V(),
+  q = new T.Quaternion(),
+  rot = new T.Euler(),
+  up = V(0, 1, 0),
+  mt = new T.Matrix4(),
+  nm = new T.Matrix3(),
+  one = V(1, 1, 1)
+export const quat = (x, y, z) => new T.Quaternion().setFromEuler(new T.Euler(x, y, z))
+export const tint = (c, k) => new T.Color(c).multiplyScalar(k)
+export class Batch {
+  constructor(base = new T.Matrix4()) {
+    this.base = base
+    this.p = []
+    this.i = []
+    this.a = []
+    this.n = []
+    this.u = []
+  }
+  put(g, x, y, z, sx, sy, sz, c, m = 0, r = null, ao = 1, tiling = 1) {
+    let attr = g.attributes,
+      P = attr.position,
+      N = attr.normal,
+      I = g.index,
+      offset = this.p.length / 3
+    col.set(c)
+    if (!r) q.identity()
+    else if (r.isQuaternion) q.copy(r)
+    else q.setFromEuler(rot.set(...r))
+    mt.compose(v.set(x, y, z), q, n.set(sx, sy, sz)).premultiply(this.base)
+    nm.getNormalMatrix(mt)
+    let shift = rand() * 7
+    const box = g === cube
+    if (this.panels && box) this.panels.push([offset, 4])
+    let dims = g.dimensions || [sx, sy, sz]
+    let axis = dims.indexOf(Math.max(...dims))
+    for (let j = 0; j < P.count; j++) {
+      v.fromBufferAttribute(P, j).applyMatrix4(mt)
+      n.fromBufferAttribute(N, j).applyNormalMatrix(nm).normalize()
+      let f = typeof ao === 'number' ? ao : ao(v, n, j)
+      this.p.push(v.x, v.y, v.z)
+      this.n.push(n.x, n.y, n.z)
+      this.a.push(col.r * f, col.g * f, col.b * f, typeof m === 'number' ? m : m(v, n, j))
+      let a = P.getX(j) * sx,
+        b = P.getY(j) * sy,
+        d = P.getZ(j) * sz
+      if (this.panels) {
+        if (m >= 22 || m === 20 || m === 13 || m === 14 || m === 15) {
+          this.u.push(attr.uv.getX(j), 1 - attr.uv.getY(j))
+          continue
+        }
+        let i = axis
+        let xyz = [a, b, d],
+          normal = [abs(N.getX(j)), abs(N.getY(j)), abs(N.getZ(j))]
+        if (normal[i] > 0.8) i = (i + 1) % 3
+        let other = normal[(i + 1) % 3] < normal[(i + 2) % 3] ? (i + 1) % 3 : (i + 2) % 3
+        this.u.push(shift + xyz[other], shift * 0.7 + xyz[i])
+        continue
+      }
+      this.u.push(
+        shift + tiling * (sy > sx && sy > sz ? b : a + d),
+        tiling * (sy > sx && sy > sz ? a + d : b + (Math.min(sx, sz) / Math.max(sx, sz)) * (a - d)),
+      )
+    }
+    if (I) for (let j = 0; j < I.count; j++) this.i.push(I.getX(j) + offset)
+    else for (let j = 0; j < P.count; j++) this.i.push(j + offset)
+    return this
+  }
+  box(x, y, z, w, h, d, c, m, r, bevel = 0, ao = 1) {
+    if (bevel) {
+      let key = [w, h, d, bevel].join('|')
+      let g = (cache[key] ??= new RoundedBoxGeometry(w, h, d, 1, bevel))
+      g.dimensions = [w, h, d]
+      return this.put(g, x, y, z, 1, 1, 1, c, m, r, ao)
+    }
+    return this.put(cube, x, y, z, w, h, d, c, m, r, ao)
+  }
+  ball(x, y, z, w, h, d, c, m, r, k = 8, ao = 1) {
+    let g = (cache['s' + k] ??= new T.SphereGeometry(1, k, Math.round(k * 0.66)))
+    return this.put(g, x, y, z, w, h, d, c, m, r, ao)
+  }
+  cyl(x, y, z, r, h, c, m, turn, rt = r, k = 12) {
+    let id = 'c' + k + '_' + (rt / r).toFixed(2),
+      g = (cache[id] ??= new T.CylinderGeometry(rt / r, 1, 1, k))
+    return this.put(g, x, y, z, r, h, r, c, m, turn)
+  }
+  rod(a, b, r, c, m, rt = r, k = 7) {
+    let d = b.clone().sub(a),
+      p = b.clone().lerp(a, 0.5)
+    return this.cyl(
+      p.x,
+      p.y,
+      p.z,
+      r,
+      d.length(),
+      c,
+      m,
+      new T.Quaternion().setFromUnitVectors(up, d.normalize()),
+      rt,
+      k,
+    )
+  }
+  tri(a, b, d, c, m, ao = 1) {
+    n.crossVectors(v.subVectors(b, a), d.clone().sub(a)).normalize()
+    let i = this.p.length / 3
+    col.set(c).multiplyScalar(ao)
+    for (let j of [a, b, d]) {
+      j.applyMatrix4(this.base)
+      this.p.push(j.x, j.y, j.z)
+      this.a.push(col.r, col.g, col.b, m)
+      this.n.push(n.x, n.y, n.z)
+      this.u.push(j.x, j.y)
+    }
+    this.i.push(i, i + 1, i + 2)
+  }
+  geo() {
+    let g = new T.BufferGeometry()
+    for (let [k, a, h] of [
+      ['position', this.p, 3],
+      ['normal', this.n, 3],
+      ['surface', this.a, 4],
+      ['uv', this.u, 2],
+    ])
+      g.setAttribute(k, new T.Float32BufferAttribute(a, h))
+    g.setIndex(this.i)
+    this.p = this.a = this.n = this.i = this.u = null
+    return g
+  }
+  emit(material, group = near) {
+    let mesh = new T.Mesh(this.geo(), material)
+    group.add(mesh)
+    return mesh
+  }
+}
+const vs =
+  definitions +
+  `
+attribute vec4 surface;
+varying vec4 a;
+varying vec3 w,N;
+varying vec2 grain;
+uniform float tm;
+#ifdef GROUND
+uniform sampler2D tracks;
+uniform vec2 origin;
+#endif
+void main(){
+ vec4 pos=vec4(position,1.);
+ vec3 nn=normal;
+ #ifdef USE_INSTANCING
+ pos=instanceMatrix*pos;
+ nn=mat3(instanceMatrix)*nn;
+ #endif
+ w=(modelMatrix*pos).xyz;
+ N=normalize(mat3(modelMatrix)*nn);
+ a=surface;grain=uv;
+ #ifdef LODGE
+ irradiance=baked;
+ #endif
+ #ifdef TREE
+ w.z+=.012*cos(position.y*1.76+w.x*.41+tm*1.003)*max(.0,position.y*.16);
+ w.x+=sin(w.x*.22+w.z*.29+tm*1.12)*clamp(position.y*.0035,0.,.045);
+ #endif
+ #ifdef GROUND
+ vec2 t=(w.xz-origin)/32.+.5;
+ if(all(lessThan(abs(t-.5),vec2(.497))))w.y-=texture2D(tracks,t).r*.1;
+ #endif
+ gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);
+}`
+const fs =
+  common +
+  `
+varying vec4 a;
+varying vec3 w,N;
+varying vec2 grain;
+uniform sampler2D tracks;
+uniform vec2 origin;
+uniform float fire1,fire2;
+uniform vec4 lamps[16];
+uniform sampler2D powder;
+vec3 point(vec3 n,vec3 light,vec3 p,float k,float radius){
+ vec3 delta=light-p;
+ float d=dot(delta,delta)+.001;
+ return vec3(1.,.454,.125)*(k/(radius+d))*(.129+.871*sat(dot(n,delta*inversesqrt(d))));
+}
+vec3 room(vec3 v){return vec3(.924909*v.x+.380188*v.z,v.y,.924909*v.z-.380188*v.x);}
+` +
+  materials +
+  `
+void main(){
+ vec3 n=normalize(N)*(gl_FrontFacing?1.:-1.);
+ vec3 p=room(w-vec3(6.32,0.,-19.6)),nl=room(n);
+ float dist=length(w-eye);
+ vec3 v=normalize(eye-w),r=reflect(-v,n);
+ float fresnel=pow(1.-abs(dot(n,v)),4.);
+ float m=floor(a.w+.1);
+ #ifdef WINDOW
+ vec3 ref=textureLod(envMapLocal,r,1.35).rgb;
+ ref+=vec3(1.,.64,.36)*pow(sat(dot(solar,r)),156.)*1.3;
+ vec3 col=ref*.325+vec3(.025,.035,.061);
+ gl_FragColor=vec4(col,m>8.5?.69:.069+.31*fresnel);
+ return;
+ #endif
+ #ifdef TREE
+ // Exterior trees only require skylight, sun and snow bounce.
+ float back=sat(dot(-v,solar));
+ float vis=lightAt(w+n*.034)*(.16+.84*sunlit(w));
+ float powderCap=step(4.9,m)*step(m,5.1);
+ float fres=sq(1.-sat(dot(n,v)));
+ vec3 frost=texture(powder,vec2(w.x+.53*w.y,w.z+.32*w.y)*.67).rgb;
+ float grit=frost.b-.48;
+ n=normalize(n+(frost.rbg-.5)*.39);
+ float ndl=sat(dot(n,solar)+.132);
+ vec3 fill=mix(vec3(.104,.118,.168),cold,.48+.52*n.y);
+ float scattering=.629*back*back*(.3+fres)*(.44+.56*vis);
+ vec3 skySnow=fill+(sunTint*(.053+ndl*2.97)*vis);
+ vec3 branches=a.rgb*(skySnow*(.953+grit*.5)+sunTint*scattering*powderCap);
+ branches+=sunTint*.044*vis*fres*back;
+ gl_FragColor=vec4(branches,1.);
+ return;
+ #endif
+ if(m==7.){gl_FragColor=vec4(a.rgb,1.);return;}
+ #ifdef LODGE
+ gl_FragColor=vec4(cabin(n,p,v,m),1.);return;
+ #endif
+ vec3 albedo=a.rgb;
+ vec2 uv=vec2(w.x+.33*w.y,w.z+.64*w.y);
+ vec3 noiseA=texture(detail,uv*.32).rgb;
+ vec3 coarse=texture(detail,uv*.046).rgb;
+ float rough=.76,sheen=.015;
+ float sparkle=0.,sss=0.;
+ if(m==1.||m==10.){
+  vec2 t=m==10.?vec2(w.y,(w.x+w.z)*2.):grain;
+  vec3 a1=texture(detail,t*vec2(.39,1.17)).rgb;
+  vec3 a2=texture(detail,t*vec2(.72,3.11)).rgb;
+  albedo*=.39+.57*a1.g+.38*a2.g+.23*a1.r+.144*a1.b;
+  rough=.55;sheen=.055;
+ }else if(m==2.){
+   float f=noiseA.r+.55*texture(detail,uv*1.77).r+.35*coarse.r;
+   float dust=smoothstep(.527,.768,N.y+noiseA.r*.676+noiseA.b*.162-.404);
+   if(p.z>4.&&w.y<2.)albedo=mix(albedo,vec3(.632,.71,.836),dust);
+   albedo*=.15+.87*f+.28*noiseA.b;
+   n=normalize(n+.873*(noiseA.zxy-.5));
+ }else if(m==3.){
+  rough=.29;sheen=.22;albedo+=textureCube(envMapLocal,r,3.).rgb*(.085+.25*fresnel);
+ }else if(m==4.){
+  albedo*=.75+noiseA.b*.39+.24*fresnel;
+  sheen=.048;
+ }else if(m==5.){
+   // Wind-sculpted slopes and crystal response share the same two reads.
+   vec2 lane=mat2(.891,.454,-.454,.891)*uv;
+   vec3 drift=texture(powder,lane*.245+coarse.rr*.046).rgb;
+   vec3 fine=texture(powder,uv*1.246).rgb;
+   float graininess=drift.b-.48;
+   vec2 relief=(drift.rg-.5)*vec2(.427,.68)+(fine.gr-.5)*.213;
+   relief=mat2(.891,-.454,.454,.891)*relief;
+   albedo*=(.894+.13*coarse.r+.17*graininess+.102*(fine.b-.45));
+   n=normalize(n+vec3(relief.x,0.,relief.y));
+   float flash=dot(n,normalize(v+solar));
+   sparkle=smoothstep(.72,.92,drift.b)*(.27+2.3*pow(sat(flash),14.));
+   sss=.082;rough=.64-.23*graininess;
+   sheen=.065;
+   #ifdef GROUND
+   vec2 t=(w.xz-origin)/32.+.5;
+   if(all(lessThan(abs(t-.5),vec2(.49)))){
+    vec3 tr=texture(tracks,t).rgb;
+    n=normalize(n+vec3((tr.g-.5)*1.6,0.,(tr.b-.5)*1.6));
+    albedo*=1.-.42*tr.r;
+   }
+   #endif
+ }else if(m==6.){sss=.17;}
+ float occ=lightAt(w+n*.027);
+ if(dist<25.){
+  vec3 shift=w+n*.035;float rad=.047;
+  occ=(occ+lightAt(shift+vec3(rad,0,0))+lightAt(shift-vec3(rad,0,0))+lightAt(shift+vec3(0,0,rad))+lightAt(shift-vec3(0,0,rad)))*.2;
+ }
+ float trans=sunlit(w);
+ float exposure=occ*(.194+.806*trans);
+ float shade=sat((dot(n,solar)+sss)/(1.+sss));
+ float inner=smoothstep(.32,-.36,p.z)*smoothstep(5.2,4.57,p.x)*smoothstep(-9.65,-8.97,p.x)*smoothstep(-10.55,-9.9,p.z)*smoothstep(6.85,6.36,w.y+.5*abs(p.x));
+ if(p.x<-4.9)inner*=smoothstep(3.55,3.14,w.y)*smoothstep(-.56,-1.2,p.z);
+ vec3 ambient=mix(vec3(.089,.091,.151),cold,.42+.57*n.y);
+ ambient=mix(ambient,vec3(.207,.123,.074)*(.84+.23*n.y)+vec3(.052,.061,.103)*exp(min(0.,p.z)*.37),inner);
+ vec3 direct=sunTint*(3.36*shade+.036)*exposure;
+ if(m==5.){
+    float scatter=sat(dot(-v,solar));
+    ambient*=mix(vec3(.745,.792,.914),vec3(1.075,1.014,1.),occ);
+    direct+=vec3(1.,.526,.261)*(.336*occ+.044)*scatter*scatter*scatter*(.36+.64*trans);
+ }
+ vec3 artificial=vec3(0.);
+ if(dot(p,p)<224.&&p.z<8.6){
+   vec3 pl=room(w-vec3(6.32,0.,-19.6));
+   float flick=1.+.088*sin(tm*11.)+.062*sin(tm*23.4);
+   artificial+=point(nl,vec3(-5.,.72,2.68),pl,3.8*fire1*flick,.21)*smoothstep(-1.,1.,p.z);
+   artificial+=point(nl,vec3(.05,.8,-5.95),pl,7.*fire2*flick,.21)*inner;
+   int firstLamp=p.z< -1.7?6:0;
+   int lastLamp=p.z>2.24?9:16;
+   if(p.y<4.8)for(int i=firstLamp;i<lastLamp;i++){
+    vec4 lamp=lamps[i];
+    vec3 delta=p-lamp.xyz;
+    if(dot(delta,delta)>36.)continue;
+    float spot=1.;
+    if(i<9){
+      float cosine=abs(delta.y)*inversesqrt(.001+dot(delta,delta));
+      spot=.287+2.04*cosine*cosine*cosine;
+    }
+    artificial+=point(nl,lamp.xyz,p,lamp.w*spot,.065);
+   }
+   artificial+=point(nl,vec3(-.7,4.8,-3.1),p,6.,1.4)*inner;
+   artificial+=point(nl,vec3(1.6,4.2,-7.7),p,3.4,.8)*inner;
+   artificial+=vec3(.156,.074,.025)*smoothstep(3.2,.24,abs(p.z))*smoothstep(5.75,4.4,abs(p.x));
+ }
+ float spec=pow(sat(dot(reflect(-v,n),solar)),6./sq(rough));
+ vec3 color=albedo*(ambient+direct+artificial)+sunTint*(spec*sheen+.9*sparkle)*exposure;
+ color+=sheen*artificial*.091;
+ if(m==5.)color+=albedo*vec3(.061,.034,.035)*pow(sat(dot(solar,-v)),5.)*(1.-shade);
+ gl_FragColor=vec4(color,1.);
+}`
+export function surface(defines = {}, params = {}) {
+  return mat(vs, fs, { defines, side: T.DoubleSide, ...params })
+}
+export const opaque = surface({}, { side: T.FrontSide })
+export const transparent = surface(
+  { WINDOW: 1 },
+  { transparent: true, depthWrite: false, side: T.DoubleSide, forceSinglePass: true },
+)
+export const obstacles = [],
+  rounds = []
+export function block(x, z, w, d, low = 0, hi = 2.5) {
+  obstacles.push({ x, z, w: w / 2, d: d / 2, low, hi })
+}
+export function obstacle(x, z, r) {
+  rounds.push({ x, z, r })
+}
+
+// A spatial partition of the index buffer lets the renderer reject whole
+// sections of terrain and furniture while sharing all vertex attributes.
+export function partition(mesh, size, dx = 0, dz = 0) {
+  let { geometry: g, parent, material } = mesh,
+    P = g.attributes.position,
+    I = g.index.array
+  const bins = new Map()
+  for (let j = 0; j < I.length; j += 3) {
+    let x = Math.floor((P.getX(I[j]) - dx) / size),
+      z = Math.floor((P.getZ(I[j]) - dz) / size)
+    let key = x + 256 * z
+    if (!bins.has(key)) bins.set(key, [])
+    bins.get(key).push(I[j], I[j + 1], I[j + 2])
+  }
+  const v = V()
+  parent.remove(mesh)
+  for (let idx of bins.values()) {
+    let part = new T.BufferGeometry()
+    for (let k in g.attributes) part.setAttribute(k, g.attributes[k])
+    part.setIndex(idx)
+    const bounds = new T.Box3()
+    for (let i of idx) bounds.expandByPoint(v.fromBufferAttribute(P, i))
+    part.boundingBox = bounds
+    part.boundingSphere = bounds.getBoundingSphere(new T.Sphere())
+    let piece = new T.Mesh(part, material)
+    piece.renderOrder = mesh.renderOrder
+    parent.add(piece)
+  }
+}
