@@ -304,12 +304,12 @@ export function bedroom(a, b, seat, panel) {
       )
     }
     pillow(0.008, 0.873, 1.111, 0.719, 0.309, 0.106, [-0.309, 0.014, 0.03], 0x896046, 11)
-    // Fine brass reveal and landscape woodcut
-    const printH = 1.762 * 668 / 1600
-    B(0, 1.963, 0.099, 1.985, printH + 0.223, 0.062, black, wood)
-    B(0, 1.963, 0.135, 1.952, printH + 0.19, 0.021, gold, metal)
-    B(0, 1.963, 0.151, 1.929, printH + 0.167, 0.013, ivory, cloth)
-    a.put(new T.PlaneGeometry(1.762, printH), 0, 1.963, 0.161, 1, 1, 1, 0xffffff, 20)
+    // Fine brass reveal and 2:1 musical cat poster
+    const printW = 1.68, printH = printW / 2
+    B(0, 1.963, 0.099, printW + 0.16, printH + 0.16, 0.062, black, wood)
+    B(0, 1.963, 0.135, printW + 0.127, printH + 0.127, 0.021, gold, metal)
+    B(0, 1.963, 0.151, printW + 0.104, printH + 0.104, 0.013, ivory, cloth)
+    a.put(new T.PlaneGeometry(printW, printH), 0, 1.963, 0.161, 1, 1, 1, 0xffffff, 20)
     for (let x of [-0.43, 0.43]) B(x, 2.531, 0.233, 0.019, 0.022, 0.349, gold, metal)
     B(0, 2.522, 0.405, 1.127, 0.049, 0.058, gold, metal, null, 0.016)
     B(0, 2.493, 0.405, 1.086, 0.012, 0.047, glow(3), emissive)

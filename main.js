@@ -315,7 +315,7 @@ async function init() {
     tex('poster-1.png'),
     tex('painting-3.png'),
     tex('painting-1.png'),
-    tex('mountain-print.jpg'),
+    tex('musical-cat-painting.jpg'),
     tex('book-cover.jpg'),
     tex('catphoto.png'),
     tex('publishing.jpg'),
@@ -328,12 +328,12 @@ async function init() {
   // Share the bedroom sampler so the cabin stays within WebGL's texture limit.
   const prints = document.createElement('canvas')
   prints.width = 1600
-  prints.height = 1200
+  prints.height = 1332
   const paper = prints.getContext('2d')
-  paper.drawImage(painting.image, 0, 0)
-  paper.drawImage(catPhoto.image, 0, 672, 449, 528)
+  paper.drawImage(painting.image, 0, 0, 1600, 800)
+  paper.drawImage(catPhoto.image, 0, 804, 449, 528)
   // Rotate the book into the free space next to the cat print.
-  paper.translate(1196, 672)
+  paper.translate(1196, 804)
   paper.rotate(Math.PI / 2)
   paper.drawImage(bookCover.image, 0, 0, 520, 735)
   bookCover.dispose()

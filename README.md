@@ -49,7 +49,7 @@ Open http://127.0.0.1:3741/ in a browser. While that server is running, node wal
 - shaders.js contains cloud density, solar transmittance, sky scattering, camera-ray integration through the fog, mountain and water shading and color grading.
 - geo.js contains mesh batching, the cabin coordinate system, collision bounds and the material shaders.
 - gallery.js mounts the supplied Bauhaus and MoMA posters along the bedroom passage and the landscape opposite the bedroom windows. The original PNGs are bundled at full resolution.
-- bedroom.js builds the rear bedroom and its curved textile surfaces. Run node print-bedroom.cjs to regenerate the landscape print above the bed.
+- bedroom.js builds the rear bedroom and its curved textile surfaces. The framed musical cat poster above the bed uses musical-cat-painting.jpg.
   [View the rendered window desk](office-view.jpg)
 - office.js builds the walnut desk and mesh chair in the bedroom window corner. workstation.js adds the woven panels, keyboard legends, steam and a one-time reflection capture for the display. desktop.jpg uses a rendered view of the fjord. Press 7 and turn toward the corner beyond the bed.
 - lodge.js builds the cabin and furnishings. decor.js builds ceramics, table settings, printed matter, upholstery and small objects. finishes.js shades their materials. land.js and spruce.js build nearby terrain, drifts, tracks and instanced vegetation. distant.js scatters trees around the fjord.

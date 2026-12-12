@@ -26,7 +26,7 @@ for (const n of [
   'twill.jpg',
   'check.jpg',
   'room.jpg',
-  'mountain-print.jpg',
+  'musical-cat-painting.jpg',
   'publishing.jpg',
   'lamps.gz',
   'fjell.jpg',
