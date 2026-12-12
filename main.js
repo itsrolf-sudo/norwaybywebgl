@@ -236,11 +236,13 @@ let treeLOD,
   time = 0,
   fpsTimer = 0,
   counter = 0
+let pet
 function tick(ms) {
   let dt = Math.min((ms - last) / 1000, 0.08)
   last = ms
   time += dt
   explorer.advance(dt, time)
+  pet?.update(dt)
   if (camera.position.distanceToSquared(shadowCenter) > 570) refreshLighting()
   draw(time)
   frameIndex++
@@ -399,6 +401,11 @@ async function init() {
   treeLOD.updateTrees(true)
   explorer = await import('./explore.js')
   explorer.controls()
+  const loadPet = import('./companion.js').then(async ({ companion }) => {
+    pet = await companion(await read('companion.glb.gz'))
+    if (DEBUG) window.pet = pet
+  }).catch(console.error)
+  if (DEBUG) await loadPet
   if (!(DEBUG && location.search.includes('physics'))) draw(0)
   loading.style.opacity = 0
   if (DEBUG)

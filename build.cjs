@@ -11,6 +11,7 @@ const code = esbuild.buildSync({
 }).outputFiles[0].text
 let files = {}
 for (const n of [
+  'companion.glb.gz',
   'book-cover.jpg',
   'catphoto.png',
   'painting-3.png',
@@ -50,7 +51,7 @@ const html = fs
   .readFileSync('layout.html', 'utf8')
   .replace(
     '<html lang="en">',
-    () => '<html lang="en"><!--\n' + fs.readFileSync('THREE-LICENSE.txt', 'utf8') + '\n-->',
+    () => '<html lang="en"><!--\n' + fs.readFileSync('THREE-LICENSE.txt', 'utf8') + '\n' + fs.readFileSync('MESHOPT-LICENSE.txt', 'utf8') + '\n-->',
   )
   .replace(
     '<!--app-->',

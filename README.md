@@ -120,3 +120,11 @@ Run node measure.cjs from this directory after building the development version 
 | Bedroom | — | 1820 | — | 1,724,484 |
 
 Each view has one unmeasured warm-up frame followed by six measured frames at 512 × 288, with a small rotation per frame, a fixed resolution and one weather update per six frames. The test synchronizes by reading back one pixel. Triangle counts and draw calls refer to the final frame of each view. The two versions used identical camera movement, viewport and test settings. This short rendering comparison excludes startup, walking physics and audio. Software rendering was too slow for interactive play. Use a hardware-accelerated browser for exploration.
+
+## Cabin companion
+
+The tabby starts near the lounge rug. It wanders while the player is outside or resting, and approaches when the player moves indoors. The companion uses the furniture collision boxes on both floors, with a sloped connector for the stairs. The source walk and idle clips blend according to travel speed. Paw shadows track the four toe joints on flat surfaces. Stairs use body pitch and height adjustment, so individual paws can intersect the treads.
+
+The supplied 500,000-triangle GLB was reduced to 54,000 triangles with meshoptimizer. The compressed companion.glb.gz includes the original skeleton, resampled animations, 2048 px color, 1536 px normal and 1024 px metallic-roughness maps. Three.js loads it asynchronously using its bundled Meshopt decoder (see MESHOPT-LICENSE.txt). The separate hosted asset uses a .bin suffix to avoid automatic HTTP decompression.
+
+Run node companion-test.cjs with the development server running on port 3741 to test approaches to five locations. Pass a different server origin as the first argument if needed. Earlier benchmark tables predate the companion.
