@@ -11,6 +11,7 @@ const code = esbuild.buildSync({
 }).outputFiles[0].text
 let files = {}
 for (const n of [
+  'catphoto.png',
   'painting-3.png',
   'painting-2.png',
   'poster-1.png',

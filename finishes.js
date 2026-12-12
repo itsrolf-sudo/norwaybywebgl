@@ -32,12 +32,17 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  vec3 bake=irradiance.z<0.?textureLod(radiance,irradiance.xy,0.).rgb:irradiance;
  bake*=bake;
  float ao=mix(.21,1.,bake.b);
- if(m>=22.){
+ if(m==26.){
+   vec2 q=(uv-.5)*vec2(1.07922,1.06733)+.5;
+   vec3 ink=texture(painting,(vec2(.5,672.5)+clamp(q,0.,1.)*vec2(448.,527.))/vec2(1600.,1200.)).rgb;
+   base=any(greaterThan(abs(q-.5),vec2(.5)))?vec3(.94,.89,.79):pow(ink,vec3(2.17));
+   rough=.57;shine=.018;
+ }else if(m>=22.){
    vec3 ink=m==25.?texture(winterFjord,uv).rgb:m==22.?texture(bauhaus,uv).rgb:m==23.?texture(moma,uv).rgb:texture(fjordArt,uv).rgb;
    base*=pow(ink,vec3(2.17));
    rough=m>=24.?.76:.49;shine=.016;
  }else if(m==20.){
-   vec3 ink=texture(painting,uv).rgb;
+   vec3 ink=texture(painting,uv*vec2(1.,668./1200.)).rgb;
    base*=ink*ink;rough=.87;
  }else if(m==1.){
    uv*=vec2(.64,.419);

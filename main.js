@@ -290,6 +290,7 @@ async function init() {
     winterFjord,
     fjordArt,
     painting,
+    catPhoto,
     printing,
     chart,
     detail,
@@ -309,6 +310,7 @@ async function init() {
     tex('painting-3.png'),
     tex('painting-1.png'),
     tex('mountain-print.jpg'),
+    tex('catphoto.png'),
     tex('publishing.jpg'),
     tex('fjell.jpg'),
     tex('surf.jpg', true),
@@ -316,6 +318,16 @@ async function init() {
     read('map.gz'),
     tex('powder.jpg', true),
   ])
+  // Share the bedroom sampler so the cabin stays within WebGL's texture limit.
+  const prints = document.createElement('canvas')
+  prints.width = 1600
+  prints.height = 1200
+  const paper = prints.getContext('2d')
+  paper.drawImage(painting.image, 0, 0)
+  paper.drawImage(catPhoto.image, 0, 672, 449, 528)
+  painting.image = prints
+  painting.needsUpdate = true
+  catPhoto.dispose()
   const noise3 = new T.Data3DTexture(field, 128, 128, 128)
   noise3.wrapS = noise3.wrapT = noise3.wrapR = T.RepeatWrapping
   noise3.format = T.RedFormat

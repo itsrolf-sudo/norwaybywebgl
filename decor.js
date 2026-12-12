@@ -128,7 +128,7 @@ export function workshop(a, b) {
       if (r) break
     }
   }
-  function stack(x, y, z, n = 3, scale = 1) {
+  function stack(x, y, z, n = 3, scale = 1, portrait = false) {
     for (let i = 0; i < n; i++) {
       let w = scale * (0.279 + rand() * 0.061),
         d = scale * 0.22,
@@ -139,7 +139,11 @@ export function workshop(a, b) {
         for (let s of [0.002, h - 0.002]) B(0, s, 0, w, 0.004, d, c, cloth)
         B(0, h / 2, d / 2, w, h, 0.009, c, leather)
         print(0, h / 2, d / 2 + 0.0049, h, w, [0, 0, PI / 2], ~~(rand() * 32), c)
-        if (i === n - 1) print(0, h + 0.0005, 0, w * 0.981, d * 0.977, [-PI / 2, 0, 0], 33)
+        if (portrait && i === n - 1) {
+          const height = d - 0.012
+          a.put(new T.PlaneGeometry((height - 0.014) * 898 / 1056 + 0.014, height),
+            0, h + 0.001, 0, 1, 1, 1, 0xffffff, 26, [-PI / 2, 0, 0])
+        } else if (i === n - 1) print(0, h + 0.0005, 0, w * 0.981, d * 0.977, [-PI / 2, 0, 0], 33)
       })
       y += h
     }
