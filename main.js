@@ -290,6 +290,7 @@ async function init() {
     winterFjord,
     fjordArt,
     painting,
+    bookCover,
     catPhoto,
     printing,
     chart,
@@ -310,6 +311,7 @@ async function init() {
     tex('painting-3.png'),
     tex('painting-1.png'),
     tex('mountain-print.jpg'),
+    tex('book-cover.jpg'),
     tex('catphoto.png'),
     tex('publishing.jpg'),
     tex('fjell.jpg'),
@@ -325,6 +327,11 @@ async function init() {
   const paper = prints.getContext('2d')
   paper.drawImage(painting.image, 0, 0)
   paper.drawImage(catPhoto.image, 0, 672, 449, 528)
+  // Rotate the book into the free space next to the cat print.
+  paper.translate(1196, 672)
+  paper.rotate(Math.PI / 2)
+  paper.drawImage(bookCover.image, 0, 0, 520, 735)
+  bookCover.dispose()
   painting.image = prints
   painting.needsUpdate = true
   catPhoto.dispose()

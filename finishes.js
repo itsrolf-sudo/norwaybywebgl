@@ -32,7 +32,11 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  vec3 bake=irradiance.z<0.?textureLod(radiance,irradiance.xy,0.).rgb:irradiance;
  bake*=bake;
  float ao=mix(.21,1.,bake.b);
- if(m==26.){
+ if(m==27.){
+   vec2 coverUV=vec2(1195.5-734.*uv.y,672.5+519.*uv.x)/vec2(1600.,1200.);
+   base=pow(texture(painting,coverUV).rgb,vec3(2.17));
+   rough=.52;shine=.024;
+ }else if(m==26.){
    vec2 q=(uv-.5)*vec2(1.07922,1.06733)+.5;
    vec3 ink=texture(painting,(vec2(.5,672.5)+clamp(q,0.,1.)*vec2(448.,527.))/vec2(1600.,1200.)).rgb;
    base=any(greaterThan(abs(q-.5),vec2(.5)))?vec3(.94,.89,.79):pow(ink,vec3(2.17));

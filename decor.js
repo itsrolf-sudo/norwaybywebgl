@@ -128,18 +128,33 @@ export function workshop(a, b) {
       if (r) break
     }
   }
-  function stack(x, y, z, n = 3, scale = 1, portrait = false) {
+  function stack(x, y, z, n = 3, scale = 1, cover = null) {
     for (let i = 0; i < n; i++) {
       let w = scale * (0.279 + rand() * 0.061),
         d = scale * 0.22,
         h = 0.03 + rand() * 0.021
       let c = palette[~~(rand() * palette.length)]
+      const featured = cover === 'coffee' && i === n - 1
+      if (featured) {
+        d = 0.318
+        w = (d - 0.004) * 1055 / 1491 + 0.004
+        h = 0.025
+        c = 0x942a17
+      }
       group(x, y, z, (rand() - 0.5) * 0.342, () => {
         B(0, h / 2, 0, w - 0.014, h - 0.007, d - 0.009, ivory, cloth)
         for (let s of [0.002, h - 0.002]) B(0, s, 0, w, 0.004, d, c, cloth)
+        if (featured) {
+          B(-w / 2 + 0.003, h / 2, 0, 0.009, h, d, c, leather)
+          rand() // Preserve the spine selection sequence for subsequent props.
+          B(-w / 2 + 0.008, h - 0.003, 0, 0.002, 0.002, d, c, leather)
+          a.put(new T.PlaneGeometry(w - 0.004, d - 0.004), 0, h + 0.0005, 0,
+            1, 1, 1, 0xffffff, 27, [-PI / 2, 0, 0])
+          return
+        }
         B(0, h / 2, d / 2, w, h, 0.009, c, leather)
         print(0, h / 2, d / 2 + 0.0049, h, w, [0, 0, PI / 2], ~~(rand() * 32), c)
-        if (portrait && i === n - 1) {
+        if (cover === 'cat' && i === n - 1) {
           const height = d - 0.012
           a.put(new T.PlaneGeometry((height - 0.014) * 898 / 1056 + 0.014, height),
             0, h + 0.001, 0, 1, 1, 1, 0xffffff, 26, [-PI / 2, 0, 0])
