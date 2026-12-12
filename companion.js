@@ -1,3 +1,4 @@
+import { catSize } from './finishes.js'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
@@ -110,7 +111,7 @@ export async function companion(bytes) {
   scene.add(rig)
   rig.add(body)
   body.add(model)
-  const size = 1.1, scale = 0.315 * size
+  const size = catSize, scale = 0.315 * size
   model.scale.multiplyScalar(scale)
   const mixer = new T.AnimationMixer(model)
   const [idle, walk] = animations
@@ -175,7 +176,7 @@ export async function companion(bytes) {
   )
   const joints = [...toes, model.getObjectByName('Hips'), model.getObjectByName('Spine3')]
   // Cull the whole animated rig without recomputing skinned vertex bounds.
-  const bounds = new T.Sphere(new T.Vector3(), 0.61)
+  const bounds = new T.Sphere(new T.Vector3(), 0.61 * size)
   const frustum = new T.Frustum(), clip = new T.Matrix4()
   function update(dt) {
     clock += dt
@@ -221,7 +222,7 @@ export async function companion(bytes) {
           stair(p.x, p.z) ? 0.48 : following ? clamp((gap - 0.72) * 1.1, 0.38, 1.27) : 0.52,
           route.length * 0.24,
         ) * max(0, cos(turn))
-      if (indoors && gap < 0.61) {
+      if (indoors && gap < 0.61 * size) {
         pace = 0
         route = []
       }
@@ -267,7 +268,7 @@ export async function companion(bytes) {
     }
     fire.intensity = U.fire2.value * (2.6 + 0.24 * sin(clock * 13))
     key.intensity = 0.92 + 0.56 * max(0, 1 + min(p.z, 0) / 6)
-    bounds.center.copy(body.position).applyMatrix4(cabinFrame).y += .18
+    bounds.center.copy(body.position).applyMatrix4(cabinFrame).y += .18 * size
     camera.updateMatrixWorld()
     clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     rig.visible = frustum.setFromProjectionMatrix(clip).intersectsSphere(bounds)
