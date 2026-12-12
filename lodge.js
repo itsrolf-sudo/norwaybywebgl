@@ -522,18 +522,22 @@ export function lodge(samples) {
   L(-0.284, 2.094, -6.041, 0.014, 0.014, 0.014, brass, metal)
   vase(0.283, 1.88, -6.096, 0.206, 6, 0x606058)
   function shelves(x, z, w, h, floor = 0) {
-    B(x, h / 2 + floor, z - 0.144, w, h, 0.1, frame, wood)
-    for (let s of [-1, 1]) B(x + (s * (w - 0.065)) / 2, h / 2 + floor, z, 0.065, h, 0.412, cedar, wood)
+    // Fit the back and boards between the stiles, keeping the front edges fixed.
+    const stile = 0.065
+    const span = w - 2 * stile
+    const backFace = -0.144 + 0.1 / 2
+    B(x, h / 2 + floor, z - 0.144, span, h, 0.1, frame, wood)
+    for (let s of [-1, 1]) B(x + (s * (w - stile)) / 2, h / 2 + floor, z, stile, h, 0.412, cedar, wood)
     let count = Math.round(h / 0.47)
     for (let i = 0; i < count; i++) {
       let y = floor + 0.098 + (i * (h - 0.12)) / count
-      B(x, y, z, w, 0.053, 0.409, oak, wood)
-      B(x, y - 0.025, z + 0.156, w - 0.09, 0.012, 0.026, glow(1.54), emissive)
-      B(x, y, z + 0.208, w, 0.013, 0.008, bronze, metal)
+      B(x, y, z + (0.2045 + backFace) / 2, span, 0.053, 0.2045 - backFace, oak, wood)
+      B(x, y - 0.025, z + 0.156, span, 0.012, 0.026, glow(1.54), emissive)
+      B(x, y, z + 0.2085, span, 0.013, 0.008, bronze, metal)
       curate(x, y + 0.027, z + 0.03, w, i + (x > 0 ? 2 : 0))
     }
-    B(x, floor + h - 0.037, z, w, 0.072, 0.428, oak, wood)
-    B(x, floor + h - 0.074, z + 0.159, w - 0.09, 0.015, 0.017, glow(1.54), emissive)
+    B(x, floor + h - 0.037, z + (0.214 + backFace) / 2, span, 0.072, 0.214 - backFace, oak, wood)
+    B(x, floor + h - 0.074, z + 0.159, span, 0.015, 0.017, glow(1.54), emissive)
     block(x, z, w, 0.43, floor, floor + h)
   }
   shelves(-2.102, -6.423, 1.648, 2.78)
