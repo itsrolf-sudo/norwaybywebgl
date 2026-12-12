@@ -103,8 +103,19 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    dat=texture(schist,uv*4.).rgb;
    base*=.943+.492*(dat.b-.5);strength=.077;
  }else if(m==18.){
+   if(p.x< -4.7){
+    // Continuous grain across the cut pieces of the worktop.
+    uv=vec2(p.x,p.z+p.y)*.79;
+    vec3 grainFine=texture(schist,uv*5.7).rgb;
+    dat=texture(schist,uv).rgb;
+    float vein=1.-smoothstep(.002,.019,abs(dat.b+.13*grainFine.b-.51));
+    base*=max(.35,1.+1.03*(dat.b-.5)+1.14*(grainFine.b-.5)-.18*vein);
+    dat.rg=mix(dat.rg,grainFine.rg,.52);
+    strength=.44;rough=.31+.18*grainFine.b;shine=.133;
+   }else{
    rough=.37;shine=.072;dat=texture(schist,uv*.507).rgb;
    base*=.95+.683*(dat.b-.5);strength=.23;
+   }
  }else if(m==19.){
    float lit=p.z>1.?fire1:fire2;
    return vec3(1.,.132,.016)*lit*pow(texture(schist,uv*2.4).b,3.)*5.9+base*.13;
@@ -143,6 +154,25 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  float pane=smoothstep(5.33,4.34,abs(hit.x))*smoothstep(-.52,.32,hit.y)*smoothstep(7.,6.1,hit.y+.49*abs(hit.x))*step(.0,refl.z);
  if(suite>.5)pane=smoothstep(.0,.46,-refl.z);
  vec3 environment=mix(sky*.67,vec3(.048,.038,.032)+sky*pane*.944+lamps*.188,indoor);
+ // Local reflections of the strip light and the side window, in cabin space.
+ if(p.x< -4.7 && p.z< -8.86 && (m==3.||m==18.)){
+   float blur=m==3.?.038:.13;
+   vec3 strip=vec3(0.,1.665-p.y,-9.53-p.z);
+   float band=dot(normalize(refl.yz),normalize(strip.yz));
+   float rim=smoothstep(.75,.995,-refl.x);
+   float line=smoothstep(1.-blur,1.,band);
+   if(m==3.) environment+=vec3(.83,.69,.56)*pow(abs(refl.x),16.);
+   environment+=vec3(1.,.69,.41)*line*line*2.35+vec3(.58,.72,.98)*rim;
+   if(m==3.){
+     float brush=texture(joinery,p.xy*vec2(1.,6.)+p.z).b;
+     environment*=.83+.35*brush;
+     color*=.53;
+     shine=.69;
+     if(p.y<.974 && abs(p.x+7.711)<.38 && abs(p.z+9.509)<.24){
+       environment*=.48;
+     }
+   }
+ }
  // Diffuse edge scattering in the pillar candles
  if(m==17.&&p.y>1.88&&p.y<2.282&&abs(p.z+6.03)<.172&&abs(p.x)>.55&&abs(p.x)<1.15){
    color+=vec3(1.,.554,.213)*(.288+.86*smoothstep(1.97,2.231,p.y));

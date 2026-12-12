@@ -395,7 +395,17 @@ export function partition(mesh, size, dx = 0, dz = 0) {
     P = g.attributes.position,
     I = g.index.array
   const bins = new Map()
+  // Lathed props generate coincident vertices at the poles. Skip those
+  // collapsed faces at batching time without disturbing baked vertex IDs.
+  const xyz = P.array
+  function same(i, j) {
+    return xyz[i] === xyz[j] && xyz[i + 1] === xyz[j + 1] && xyz[i + 2] === xyz[j + 2]
+  }
   for (let j = 0; j < I.length; j += 3) {
+    const a = 3 * I[j],
+      b = 3 * I[j + 1],
+      c = 3 * I[j + 2]
+    if (g.attributes.baked && (same(a, b) || same(b, c) || same(c, a))) continue
     let x = Math.floor((P.getX(I[j]) - dx) / size),
       z = Math.floor((P.getZ(I[j]) - dz) / size)
     let key = x + 256 * z

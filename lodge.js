@@ -650,39 +650,41 @@ export function lodge(samples) {
   vase(-0.058, 3.581, -8.179, 0.264, 5)
   cup(0.316, 3.581, -8.18)
   // Kitchen and dining wing
-  B(-6.85, 0.449, -9.534, 4.23, 0.898, 0.81, frame, wood)
+  B(-6.85, 0.358, -9.534, 4.23, 0.716, 0.81, frame, wood)
   block(-6.85, -9.534, 4.23, 0.819)
-  B(-6.85, 0.923, -9.533, 4.265, 0.085, 0.89, 0xc2b4a3, 18)
+  B(-6.85, 0.8, -9.102, 4.23, 0.16, 0.043, frame, wood)
   for (let i = 0; i < 7; i++) {
     let x = -8.65 + i * 0.603
-    B(x, 0.493, -9.117, 0.599, 0.767, 0.093, cedar, wood)
-    if (i !== 5) B(x, 0.755, -9.043, 0.205, 0.027, 0.044, bronze, metal)
-    B(x, 1.833, -9.478, 0.189, 0.023, 0.067, bronze, metal)
+    B(x, 0.493, -9.117, 0.598, 0.767, 0.093, 0x79492d, wood, null, 0.003)
+    if (i !== 5) B(x, 0.755, -9.043, 0.205, 0.027, 0.074, brass, metal, null, 0.002)
+    B(x, 1.833, -9.478, 0.189, 0.023, 0.067, brass, metal, null, 0.002)
 
-    B(x, 2.237, -9.764, 0.6026, 1.074, 0.51, tint(0x885737, 0.87 + rand() * 0.199), wood)
+    B(x, 2.237, -9.764, 0.599, 1.074, 0.51, tint(0x70432c, 0.87 + rand() * 0.199), wood)
     B(x + 0.295, 2.246, -9.507, 0.009, 1.052, 0.007, 0x503222, wood)
     B(x, 1.706, -9.571, 0.593, 0.029, 0.061, glow(2), emissive)
   }
   // Integrated graphite oven with steel trims and backlit controls
   B(-5.632, 0.493, -9.049, 0.817, 0.758, 0.086, black, metal, null, 0.021)
   B(-5.632, 0.438, -8.997, 0.74, 0.48, 0.023, 0x101217, ceramic)
-  for (let i = 0; i < 3; i++) B(-5.632, 0.266 + 0.129 * i, -8.981, 0.638, 0.008, 0.008, 0x393330, metal)
+  for (let i = 0; i < 3; i++)
+    B(-5.632, 0.266 + 0.129 * i, -8.981, 0.638, 0.008, 0.008, 0x393330, metal)
   for (let u of [-5.942, -5.322]) {
     R(V(u, 0.666, -9.04), V(u, 0.666, -8.905), 0.018, bronze, metal)
     R(V(u, 0.804, -9.027), V(u, 0.804, -8.948), 0.049, 0x939296, metal, 0.045, 20)
     B(u, 0.835, -8.946, 0.005, 0.023, 0.007, black, metal)
   }
   R(V(-6.014, 0.666, -8.913), V(-5.25, 0.666, -8.913), 0.024, 0xb2aaa7, metal, 0.024, 16)
-  for (let j = 0; j < 5; j++) B(-5.713 + j * 0.041, 0.803, -8.998, 0.021, 0.018, 0.017, glow(1.7), emissive)
+  for (let j = 0; j < 5; j++)
+    B(-5.713 + j * 0.041, 0.803, -8.998, 0.021, 0.018, 0.017, glow(1.7), emissive)
   // Honed slab backsplash with under-counter lighting
-  for (let j = 0; j < 8; j++)
-    B(-8.688 + 0.528 * j, 1.347, -9.891, 0.528, 0.794, 0.087, tint(0xc2b3a2, 0.75 + rand() * 0.2), 18)
+  B(-6.84, 1.355, -9.891, 4.224, 0.779, 0.087, 0x928b82, 18)
   B(-6.85, 1.701, -9.531, 4.217, 0.059, 0.058, bronze, metal)
-  B(-6.85, 1.67, -9.528, 4.202, 0.014, 0.051, glow(4.2), emissive)
+  B(-6.85, 1.67, -9.511, 4.202, 0.009, 0.051, glow(4.2), emissive)
   B(-6.847, 2.81, -9.737, 4.258, 0.087, 0.571, frame, wood)
   B(-5.635, 0.978, -9.466, 0.924, 0.022, 0.619, black, ceramic)
   for (let i of [-1, 1])
-    for (let j of [-1, 1]) ring(-5.637 + i * 0.212, 0.991, -9.46 + j * 0.147, 0.126, 0.002, 0x726960)
+    for (let j of [-1, 1])
+      ring(-5.637 + i * 0.212, 0.991, -9.46 + j * 0.147, 0.126, 0.002, 0x726960)
   // Enamel kettle, spout, bail and lid
   let kettle = 0x46574d
   pot(-5.422, 0.991, -9.388, 0.186, 0.122, kettle, [
@@ -724,44 +726,143 @@ export function lodge(samples) {
     brass,
   )
   R(V(-5.512, 1.309, -9.388), V(-5.329, 1.309, -9.388), 0.022, oak, wood)
-  // Steel undermount rim and arched mixer
-  B(-7.711, 0.969, -9.509, 0.744, 0.012, 0.463, 0x615e5a, metal)
-  B(-7.711, 0.976, -9.509, 0.701, 0.008, 0.408, 0x26262a, metal)
-  Y(-7.711, 0.984, -9.509, 0.059, 0.006, 0x918b80, metal)
-  ring(-7.711, 0.987, -9.509, 0.033, 0.003, black)
-  Y(-7.713, 1.068, -9.787, 0.041, 0.21, brass, metal)
-  wire(
-    [V(-7.713, 1.122, -9.787), V(-7.713, 1.401, -9.787), V(-7.713, 1.445, -9.559), V(-7.713, 1.272, -9.549)],
-    0.024,
-    brass,
-    metal,
-    25,
-  )
-  Y(-7.713, 1.285, -9.55, 0.033, 0.067, 0x5d5248, metal)
-  R(V(-7.713, 1.067, -9.787), V(-7.534, 1.128, -9.787), 0.012, brass, metal)
+  // Inset steel bowl. Four slabs leave the cabinet open beneath the rim.
+  const sx = -7.711,
+    sz = -9.509,
+    steel = 0x78736c,
+    satin = 0xc99a61
+  function slab(left, right, back, front) {
+    B(
+      (left + right) / 2,
+      0.923,
+      (back + front) / 2,
+      right - left,
+      0.085,
+      front - back,
+      0x89827c,
+      18,
+    )
+  }
+  slab(-8.9825, sx - 0.354, -9.978, -9.088)
+  slab(sx + 0.354, -4.7175, -9.978, -9.088)
+  slab(sx - 0.354, sx + 0.354, -9.978, sz - 0.213)
+  slab(sx - 0.354, sx + 0.354, sz + 0.213, -9.088)
+  // Rolled flange, sloped inner walls and radiused bottom, swept as one mesh.
+  const bowl = new T.BufferGeometry(),
+    vertices = [],
+    indices = []
+  const drainZ = sz - 0.09
+  const profile = [
+    [0.374, 0.233, 0.965, 0.015],
+    [0.374, 0.233, 0.969, 0.015],
+    [0.371, 0.23, 0.972, 0.014],
+    [0.351, 0.21, 0.972, 0.018],
+    [0.346, 0.205, 0.968, 0.022],
+    [0.345, 0.204, 0.96, 0.023],
+    [0.337, 0.196, 0.851, 0.026],
+    [0.334, 0.193, 0.84, 0.027],
+    [0.325, 0.184, 0.832, 0.028],
+    [0.316, 0.175, 0.829, 0.029],
+    [0.056, 0.056, 0.82, 0.055],
+  ]
+  for (const [i, [w, d, y, r]] of profile.entries()) {
+    for (let j = 0; j < 20; j++) {
+      const k = Math.floor(j / 5),
+        theta = ((k + (j % 5) / 4) * PI) / 2
+      vertices.push(
+        (k === 0 || k === 3 ? 1 : -1) * (w - r) + r * cos(theta),
+        y,
+        (k < 2 ? 1 : -1) * (d - r) + r * sin(theta) + (i === profile.length - 1 ? drainZ - sz : 0),
+      )
+      const u = i * 20 + j,
+        v = i * 20 + ((j + 1) % 20)
+      if (i) indices.push(u - 20, u, v - 20, v - 20, u, v)
+    }
+  }
+  bowl.setAttribute('position', new T.Float32BufferAttribute(vertices, 3))
+  bowl.setIndex(indices)
+  bowl.computeVertexNormals()
+  a.put(bowl, sx, 0, sz, 1, 1, 1, steel, metal)
+  Y(sx, 0.818, drainZ, 0.059, 0.005, steel, metal, null, 0.059, 32)
+  ring(sx, 0.821, drainZ, 0.052, 0.0025, satin)
+  Y(sx, 0.821, drainZ, 0.043, 0.002, 0x24201b, metal, null, 0.043, 24)
+  Y(sx, 0.823, drainZ, 0.039, 0.002, 0xa29a87, metal, null, 0.039, 24)
+  for (let j = 0; j < 14; j++) {
+    const t = (j * PI) / 7
+    B(sx + 0.029 * cos(t), 0.8245, drainZ + 0.029 * sin(t), 0.013, 0.0015, 0.005, 0x161413, metal, [
+      0,
+      -t,
+      0,
+    ])
+  }
+  Y(sx, 0.826, drainZ, 0.009, 0.005, satin, metal)
+  // Swivel spout and side lever
+  const tapZ = -9.782
+  Y(sx, 1.054, tapZ, 0.028, 0.176, satin, metal, null, 0.028, 24)
+  for (const [y, r, h] of [
+    [0.971, 0.043, 0.011],
+    [0.982, 0.032, 0.012],
+    [1.145, 0.026, 0.009],
+  ])
+    Y(sx, y, tapZ, r, h, satin, metal, null, r, 24)
+  const arch = new T.CatmullRomCurve3([
+    V(0, 1.145, 0),
+    V(0, 1.292, 0),
+    V(-0.025, 1.364, 0.036),
+    V(-0.073, 1.397, 0.11),
+    V(-0.126, 1.369, 0.19),
+    V(-0.151, 1.304, 0.227),
+    V(-0.151, 1.227, 0.227),
+  ])
+  a.put(new T.TubeGeometry(arch, 28, 0.016, 12, false), sx, 0, tapZ, 1, 1, 1, satin, metal)
+  Y(sx - 0.151, 1.222, tapZ + 0.227, 0.024, 0.058, steel, metal, null, 0.024, 20)
+  ring(sx - 0.151, 1.246, tapZ + 0.227, 0.024, 0.0025, satin)
+  Y(sx - 0.151, 1.192, tapZ + 0.227, 0.019, 0.004, black, metal)
+  R(V(sx, 1.059, tapZ), V(sx + 0.111, 1.059, tapZ), 0.026, satin, metal, 0.026, 20)
+  R(V(sx + 0.071, 1.059, tapZ), V(sx + 0.075, 1.059, tapZ), 0.027, black, metal, 0.027, 20)
+  R(V(sx + 0.093, 1.069, tapZ), V(sx + 0.149, 1.128, tapZ), 0.007, satin, metal)
   for (let i = 0; i < 3; i++) {
     let x = -8.753 + 0.186 * i,
       h = 0.191 + i * 0.042
-    Y(x, 0.966 + h / 2, -9.622, 0.077, h, i === 0 ? 0x404440 : ivory, ceramic, null, 0.077, 20)
+    Y(x, 0.966 + h / 2, -9.622, 0.077, h, i === 0 ? 0x292927 : 0xa7a19a, metal, null, 0.077, 20)
     Y(x, 0.979 + h, -9.622, 0.082, 0.028, oak, wood, null, 0.082, 20)
-    Y(x, 1.004 + h, -9.622, 0.025, 0.024, brass, metal)
+    Y(x, 1.004 + h, -9.622, 0.025, 0.024, oak, wood)
+    ring(x, 0.966 + h, -9.622, 0.077, 0.002, brass)
   }
   // Espresso machine with portafilter, gauges and drip tray
   B(-6.895, 1.242, -9.638, 0.467, 0.552, 0.282, 0x383b38, ceramic, null, 0.038)
   B(-6.895, 1.026, -9.446, 0.456, 0.109, 0.338, black, metal, null, 0.024)
-  B(-6.895, 1.436, -9.482, 0.489, 0.186, 0.319, 0x4e514c, metal, null, 0.031)
-  for (let j = 0; j < 8; j++) B(-7.063 + j * 0.05, 1.083, -9.386, 0.036, 0.006, 0.192, 0x6f6864, metal)
+  B(-6.895, 1.436, -9.482, 0.489, 0.186, 0.319, 0x353432, metal, null, 0.031)
+  for (let j = 0; j < 8; j++)
+    B(-7.063 + j * 0.05, 1.083, -9.386, 0.036, 0.006, 0.192, 0x6f6864, metal)
   for (let j of [-1, 1]) {
     let x = -6.894 + j * 0.159
-    R(V(x, 1.441, -9.348), V(x, 1.441, -9.284), 0.041, brass, metal)
-    Y(x, 1.601, -9.582, 0.054, 0.128, ivory, ceramic, null, 0.044, 16)
+    R(V(x, 1.441, -9.348), V(x, 1.441, -9.284), 0.041, brass, metal, 0.041, 8)
+    b.cyl(x, 1.59, -9.582, 0.054, 0.116, ivory, glass, null, 0.039, 16)
+    ring(x, 1.533, -9.582, 0.054, 0.0025, steel)
+    ring(x, 1.649, -9.582, 0.039, 0.003, steel)
   }
-  R(V(-6.895, 1.44, -9.339), V(-6.895, 1.44, -9.307), 0.065, ivory, ceramic, 0.065, 22)
+  R(V(-6.895, 1.44, -9.339), V(-6.895, 1.44, -9.307), 0.065, 0x19191a, ceramic, 0.065, 22)
   ring(-6.895, 1.44, -9.306, 0.061, 0.008, brass, metal, [0, 0, 0])
-  R(V(-6.895, 1.44, -9.302), V(-6.928, 1.472, -9.302), 0.003, black, metal)
+  R(V(-6.895, 1.44, -9.302), V(-6.928, 1.472, -9.302), 0.003, 0xf48d43, metal)
   Y(-6.895, 1.315, -9.395, 0.073, 0.111, brass, metal, null, 0.079, 20)
   R(V(-6.895, 1.307, -9.395), V(-6.774, 1.299, -9.143), 0.017, black, wood, 0.029)
-  cup(-6.902, 1.088, -9.384)
+  for (let i = 0; i < 13; i++) {
+    const t = (i - 6) * 0.35
+    B(
+      -6.895 + 0.048 * sin(t),
+      1.44 + 0.048 * cos(t),
+      -9.304,
+      0.0025,
+      0.009,
+      0.002,
+      ivory,
+      ceramic,
+      [0, 0, -t],
+    )
+  }
+  Y(-6.902, 1.087, -9.384, 0.093, 0.008, ivory, ceramic, null, 0.097, 24)
+  cup(-6.902, 1.091, -9.384)
   for (let j = 0; j < 2; j++) {
     let x = -6.405 + j * 0.221
     B(x, 1.167, -9.762, 0.266, 0.423 - j * 0.084, 0.042, oak, wood, [-0.143, 0, 0.036], 0.021)
