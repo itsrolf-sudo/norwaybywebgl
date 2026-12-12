@@ -110,7 +110,7 @@ export async function companion(bytes) {
   scene.add(rig)
   rig.add(body)
   body.add(model)
-  const scale = 0.315
+  const size = 1.1, scale = 0.315 * size
   model.scale.multiplyScalar(scale)
   const mixer = new T.AnimationMixer(model)
   const [idle, walk] = animations
@@ -256,9 +256,9 @@ export async function companion(bytes) {
           : 0
     const incline = ramp ? clamp(min(-1.98 - p.z, p.z + 6.49) * 4, 0, 1) : 0
     const pitch = incline * atan2(cos(yaw) * 3.125, 4.5)
-    body.position.set(p.x, p.y + rug + 0.011 + incline * 0.085, p.z)
+    body.position.set(p.x, p.y + rug + size * 0.011 + incline * 0.085, p.z)
     body.rotation.set(pitch, yaw, 0, 'YXZ')
-    model.position.z = -0.072 - 0.088 * blend
+    model.position.z = size * (-0.072 - 0.088 * blend)
     // Sample the final blended pose after applying the body pitch and stride
     // offset. Share the same world matrices used to skin this frame.
     rig.updateMatrixWorld(true)

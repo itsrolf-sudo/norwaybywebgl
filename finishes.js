@@ -17,12 +17,12 @@ float catContact(vec3 pos, float up){
  vec3 axis=catJoints[5]-catJoints[4];
  float t=clamp(-dot(offset.xz,axis.xz)/max(dot(axis.xz,axis.xz),.0001),0.,1.);
  vec3 trunk=offset+t*axis;
- float shade=.42*exp(-dot(trunk.xz,trunk.xz)*69.)*smoothstep(.035,.15,trunk.y)
+ float shade=.42*exp(-dot(trunk.xz,trunk.xz)*57.)*smoothstep(.035,.15,trunk.y)
              *(1.-smoothstep(.24,.49,trunk.y));
  for(int i=0;i<4;i++){
    vec3 d=catJoints[i]-pos;
-   float lift=max(0.,d.y-.021);
-   float radius=.032+.44*lift;
+   float lift=max(0.,d.y-.0231);
+   float radius=.0352+.44*lift;
    float contact=exp(-dot(d.xz,d.xz)/(radius*radius)-lift*34.);
    shade+=.68*contact*smoothstep(-.092,-.008,d.y);
  }
