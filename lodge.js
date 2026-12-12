@@ -823,10 +823,10 @@ export function lodge(samples) {
   pendant(-0.111, 3.761, -2.172, 6.71, 2.65, 0.175)
   pendant(0.593, 3.012, -2.229, 6.421, 2.11, 0.143)
   pendant(-6.158, 2.46, -8.223, 3.28, 2.5)
-  // A framed woven hanging beside the lounge
+  // Framed winter fjord painting beside the lounge
   B(4.827, 1.986, -3.636, 0.091, 1.614, 2.212, frame, wood, null, 0.028)
   B(4.773, 1.986, -3.636, 0.034, 1.462, 2.057, ivory, cloth)
-  print(4.754, 1.986, -3.636, 1.853, 1.269, [0, -PI / 2, 0], 32)
+  a.put(new T.PlaneGeometry(1.853, 1.853 * 941 / 1672), 4.754, 1.986, -3.636, 1, 1, 1, 0xffffff, 25, [0, -PI / 2, 0])
   for (let i of [-1, 1]) B(4.634, 2.857, -3.636 + i * 0.33, 0.332, 0.023, 0.026, bronze, metal)
   B(4.484, 2.836, -3.636, 0.081, 0.065, 0.946, bronze, metal, null, 0.024)
   B(4.484, 2.801, -3.636, 0.069, 0.012, 0.936, glow(2), emissive)

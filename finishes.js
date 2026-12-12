@@ -9,7 +9,7 @@ varying vec3 irradiance;
 export const materials = `
 #ifdef LODGE
 varying vec3 irradiance;
-uniform sampler2D joinery,schist,twill,hide,checks,radiance,printing,painting,bauhaus,moma,fjordArt;
+uniform sampler2D joinery,schist,twill,hide,checks,radiance,printing,painting,bauhaus,moma,fjordArt,winterFjord;
 vec3 relief(vec3 n,vec3 wp,vec2 uv,vec2 slope){
  vec3 u=dFdx(wp),v=dFdy(wp);
  vec2 a=dFdx(uv),b=dFdy(uv);
@@ -33,9 +33,9 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  bake*=bake;
  float ao=mix(.21,1.,bake.b);
  if(m>=22.){
-   vec3 ink=m==22.?texture(bauhaus,uv).rgb:m==23.?texture(moma,uv).rgb:texture(fjordArt,uv).rgb;
+   vec3 ink=m==25.?texture(winterFjord,uv).rgb:m==22.?texture(bauhaus,uv).rgb:m==23.?texture(moma,uv).rgb:texture(fjordArt,uv).rgb;
    base*=pow(ink,vec3(2.17));
-   rough=m==24.?.76:.49;shine=.016;
+   rough=m>=24.?.76:.49;shine=.016;
  }else if(m==20.){
    vec3 ink=texture(painting,uv).rgb;
    base*=ink*ink;rough=.87;
