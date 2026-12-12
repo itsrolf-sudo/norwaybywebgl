@@ -1,3 +1,4 @@
+import { skis } from './skis.js'
 import { office } from './office.js'
 import { gallery } from './gallery.js'
 import { bedroom } from './bedroom.js'
@@ -381,33 +382,8 @@ export function lodge(samples) {
       )
     }
   }
-  // Keep tips clear of the stone return and leave the door pull between skis.
-  group(0, 0.014, -0.101, 0, () => {
-    for (let i = 0; i < 2; i++) {
-      let x = 3.87 + i * 0.26
-      B(x, 0.951, 0.36, 0.139, 1.932, 0.057, 0xb77530, wood, [-0.129, 0, 0.115], 0.027)
-      B(x, 0.79, 0.438, 0.104, 0.326, 0.075, black, metal, [-0.129, 0, 0.115])
-      for (let j of [-1, 1]) {
-        let u = x - j * 0.021 + 0.013,
-          v = 0.821 + 0.183 * j
-        B(u, v, 0.508 - j * 0.024, 0.123, 0.097, 0.137, 0x292326, metal, [-0.129, 0, 0.115], 0.018)
-        B(u, v + 0.015, 0.584 - j * 0.024, 0.091, 0.057, 0.025, 0xd4b48a, metal, [-0.129, 0, 0.115])
-      }
-      for (let j = 0; j < 3; j++)
-        B(
-          x - 0.069 - j * 0.007,
-          1.565 + j * 0.066,
-          0.315 - j * 0.008,
-          0.135,
-          0.036,
-          0.027,
-          j === 1 ? 0xa23319 : black,
-          cloth,
-          [-0.129, 0, 0.115],
-        )
-      B(x - 0.104, 1.921, 0.278, 0.133, 0.175, 0.049, 0xdda44d, wood, [0.47, 0, 0.115], 0.021)
-    }
-  })
+  // Preserve the procedural seed for the rest of the cabin.
+  for (let i = 0; i < 20; i++) rand()
   block(4, 0.31, 0.65, 0.44, 0, 2.04)
   // Stainless shoe plates and timber threshold at the glazed entrance
   for (let s of [-1, 1]) {
@@ -1091,6 +1067,7 @@ export function lodge(samples) {
   B(tvX, chin - 0.009, tvZ - 0.003, 0.004, 0.002, 0.002, 0x902617, emissive)
   add({ lamps, fire1: 1, fire2: 1 })
   for (const mount of downlights) mount()
+  skis(a, b)
   const officeStart = a.i.length
   office(a, b)
   let bake = unwrap(a, samples)
