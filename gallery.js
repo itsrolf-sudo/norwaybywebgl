@@ -16,8 +16,8 @@ export function gallery(a, b) {
       for (const s of [-1, 1]) {
         box((s * (W + rail)) / 2, 0, 0.036, rail, H, 0.068, finish, wood, null, 0.003)
         box(0, (s * (H + rail)) / 2, 0.036, W + 2 * rail, rail, 0.068, finish, wood, null, 0.003)
-        box((s * (W - 0.004)) / 2, 0, 0.052, 0.006, H, 0.012, 0xb69260, metal)
-        box(0, (s * (H - 0.004)) / 2, 0.052, W, 0.006, 0.012, 0xb69260, metal)
+        box((s * (W - 0.004)) / 2, 0, 0.052, 0.006, H - 0.014, 0.012, 0xb69260, metal)
+        box(0, (s * (H - 0.004)) / 2, 0.052, W - 0.002, 0.006, 0.012, 0xb69260, metal)
       }
       // Irradiance samples across the print pick up the lamp's falloff.
       a.put(new T.PlaneGeometry(w, h, 40, 36), 0, 0, 0.039, 1, 1, 1, 0xffffff, slot)

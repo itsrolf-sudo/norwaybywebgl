@@ -146,10 +146,12 @@ export function workshop(a, b) {
     return y
   }
   function photo(x, y, z, w, h, k) {
+    // The framed images occupy square cells in the lower half of the atlas.
+    w = h = Math.min(w, h)
     group(x, y, z, [-0.122, rand() * 0.118 - 0.06, 0], () => {
       B(0, h * 0.5, 0, w, h, 0.03, black, wood)
       B(0, h * 0.5, 0.017, w - 0.022, h - 0.022, 0.006, ivory, cloth)
-      print(0, h * 0.5, 0.021, w - 0.061, h - 0.069, null, k)
+      print(0, h * 0.5, 0.021, w - 0.061, h - 0.061, null, k)
       B(0, 0.067, -0.066, 0.028, 0.164, 0.012, black, wood, [0.831, 0, 0])
     })
   }

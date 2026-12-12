@@ -925,12 +925,15 @@ export function lodge(samples) {
   pendant(0.593, 3.012, -2.229, 6.421, 2.11, 0.143)
   pendant(-6.158, 2.46, -8.223, 3.28, 2.5)
   // Framed winter fjord painting beside the lounge
-  B(4.827, 1.986, -3.636, 0.091, 1.614, 2.212, frame, wood, null, 0.028)
-  B(4.773, 1.986, -3.636, 0.034, 1.462, 2.057, ivory, cloth)
-  a.put(new T.PlaneGeometry(1.853, 1.853 * 941 / 1672), 4.754, 1.986, -3.636, 1, 1, 1, 0xffffff, 25, [0, -PI / 2, 0])
-  for (let i of [-1, 1]) B(4.634, 2.857, -3.636 + i * 0.33, 0.332, 0.023, 0.026, bronze, metal)
-  B(4.484, 2.836, -3.636, 0.081, 0.065, 0.946, bronze, metal, null, 0.024)
-  B(4.484, 2.801, -3.636, 0.069, 0.012, 0.936, glow(2), emissive)
+  const printW = 1.853, printH = printW * 941 / 1672
+  const matW = printW + 2 * 0.102, matH = printH + 2 * 0.102
+  const lightY = 1.986 + matH / 2 + 0.14
+  B(4.827, 1.986, -3.636, 0.091, matH + 0.155, matW + 0.155, frame, wood, null, 0.028)
+  B(4.773, 1.986, -3.636, 0.034, matH, matW, ivory, cloth)
+  a.put(new T.PlaneGeometry(printW, printH), 4.754, 1.986, -3.636, 1, 1, 1, 0xffffff, 25, [0, -PI / 2, 0])
+  for (let i of [-1, 1]) B(4.634, lightY, -3.636 + i * 0.33, 0.332, 0.023, 0.026, bronze, metal)
+  B(4.484, lightY - 0.021, -3.636, 0.081, 0.065, 0.946, bronze, metal, null, 0.024)
+  B(4.484, lightY - 0.056, -3.636, 0.069, 0.012, 0.936, glow(2), emissive)
 
   Y(2.973, 3.164, -8.519, 0.267, 0.045, frame, metal)
   Y(2.973, 3.762, -8.519, 0.022, 1.186, bronze, metal)

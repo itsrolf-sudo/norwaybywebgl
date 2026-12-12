@@ -96,7 +96,7 @@ int main(int argc,char**argv){
  for(float x:{-2.1f,2.17f})for(int i=0;i<6;i++)light({x,.476f+i*.443f,-6.14f},.109f);
  for(float x:{-3.98f,-1.97f,0.0f,2.f,3.96f})light({x,2.69f,-.48f},.54f);
  for(float z=-1.8;z> -9.84;z-=2.23)light({5.43f,2.02f,z},1.75f);
- light({4.33f,2.62f,-3.631f},1.61f);
+ light({4.33f,2.513f,-3.631f},1.61f);
  light({-5.33f,.36f,3.477f},.34f);light({1.9f,.39f,3.51f},.36f);light({5.72f,.37f,3.437f},.28f);
  light({.724f,.67f,-3.26f},.181f);for(float x:{-.813f,.913f})light({x,2.241f,-6.0f},.415f);
  for(float x:{-3.78f,-1.77f,1.77f,3.78f})light({x,6.47f-.49f*abs(x),.51f},2.51f);
