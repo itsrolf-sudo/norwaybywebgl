@@ -180,6 +180,7 @@ export const mountain =
   `
 varying vec3 w;
 void main(){
+ if(w.y < -300.) discard;
  vec3 alb=texture(chart,atlas(w.xz)).rgb;
  vec2 p=(w.xy+vec2(.41,-.67)*w.z)*.0024;
  vec3 crag=texture(detail,vec2(p.x+p.y*.5,p.y)*vec2(1.9,.89)).rgb;
@@ -202,19 +203,40 @@ export const ocean =
   common +
   `
 varying vec3 w;
+uniform sampler2D shoreMap;
+uniform mat4 shoreVP;
 void main(){
  vec3 rd=normalize(w-eye);
- vec2 q=w.xz*vec2(.00091,.0034);
- vec2 ripple=textureLod(detail,q+tm*.0021,1.125).rb + textureLod(detail,q.yx*1.92+tm*.0011,1.375).br-1.;
- float breeze=texture(detail,q*.121).r;
- vec3 n=normalize(vec3(ripple.x*.19,1.,ripple.y*.14));
- vec3 r=reflect(rd,n);
- vec3 ref=textureCube(envMapLocal,r,1.45).rgb;
- float spot=exp(-abs(r.x-solar.x)*31.)*(.32+.68*smoothstep(0.,.3,r.y));
- float gold=exp(-sq((rd.x-solar.x-.041)/.027));
- float sun=sunlit(w);
- vec3 v=vec3(.029,.043,.078)+ref*vec3(.39,.426,.54)+vec3(.051,.022,.014)*breeze;
- v+=vec3(1.,.47,.176)*(.59+.43*sun)*(.46+sat(breeze))*(.036+.16*spot+6.22*gold*sat(.32+ripple.y*1.54));
+ vec2 axis=normalize(solar.xz), across=vec2(-axis.y,axis.x);
+ vec2 p=vec2(dot(w.xz,across),dot(w.xz,axis));
+ vec2 flow=p*vec2(.00066,.0031);
+ float wind=noise(vec3(p*.0012,tm*.003));
+ float bands=noise(vec3(flow*1.55,tm*.009));
+ float chop=smoothstep(.27,.76,.54*wind+.46*bands);
+ vec2 waves=texture(detail,flow+vec2(.00031,-.0011)*tm).rb
+           +texture(detail,flow*vec2(-2.1,1.76)+tm*.0016).br-1.;
+ float swell=(bands-.5)*.011;
+ vec2 slope=waves*(.026+.053*chop)+vec2(swell*.36,swell);
+ vec4 proj=shoreVP*vec4(w,1.);
+ vec2 uv=.5+.5*proj.xy/max(1.,proj.w);
+ vec2 edge=min(uv,1.-uv);
+ float valid=smoothstep(.0,.05,min(edge.x,edge.y))*step(1.,proj.w);
+ vec2 tap=uv+vec2(slope.x*.16,-slope.y*1.48);
+ vec3 ref=texture(shoreMap,tap).rgb*.5+
+     .25*(texture(shoreMap,tap+vec2(0,.006)).rgb+texture(shoreMap,tap-vec2(0,.006)).rgb);
+ ref=mix(vec3(.069,.092,.143),ref,valid);
+ float facing=dot(normalize(rd.xz),axis);
+ float az=dot(normalize(rd.xz),across);
+ float glancing=pow(1.-abs(rd.y),4.);
+ vec3 v=vec3(.011,.023,.044)+ref*(.39+.44*glancing);
+ v+=vec3(.075,.073,.096)*(.15+.84*chop)*(.52+glancing);
+ float offset=az+slope.x*.94;
+ float gloss=exp(-sq(offset/(.019+.025*chop)));
+ float spark=exp(-sq((rd.y+solar.y+2.*slope.y)/.077));
+ float halo=exp(-abs(offset)*10.);
+ float power=(.28+1.2*sunlit(w))*smoothstep(.8,.98,facing);
+ v+=power*(vec3(.56,.225,.084)*halo*(.32+chop)+
+   vec3(1.,.402,.087)*gloss*(.72+spark*7.9)*clamp(.92+waves.y*4.8+1.55*(textureLod(detail,flow*4.+tm*.003,1.).b-.5),.06,2.4));
  gl_FragColor=vec4(v,1.);
 }`
 export const air =
@@ -241,11 +263,14 @@ void main(){
   float sun=sunlit(p);
   float a=(1.-smoothstep(665.,1280.,p.y))*smoothstep(60.,552.,length(p-eye));
   float bank=exp(-sq((p.y-93.+.048*p.x)/89.))+.88*exp(-sq((p.y-388.-.24*p.x)/76.));
+  // Thin inversion layers following the lower slopes and inlets.
+  float low=exp(-sq((p.y+228.+.031*p.x+24.*sin(p.z*.007))/46.));
+  bank+=low*.86;
   float f=0.;
   if(bank>.017){
    vec3 c=(p-vec3(2.85,0.,.9)*tm)*vec3(.00095,.00211,.0014);
    float d=noise(c)+noise(c*3.9)*.33;
-   f=smoothstep(.824,1.002,d)*bank*smoothstep(850.,2050.,float(i)*ds);
+   f=smoothstep(.78-.063*low,1.002,d)*bank*smoothstep(390.,1350.,float(i)*ds);
   }
   fog+=f*ds;
   rayL+=sun*a*ds*(1.+2.85*f);

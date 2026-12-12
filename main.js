@@ -13,7 +13,8 @@ if (
     preserveDrawingBuffer: DEBUG,
   })
 ) {
-  document.getElementById('loadtext').textContent = 'Enable WebGL 2 and hardware acceleration to enter'
+  document.getElementById('loadtext').textContent =
+    'Enable WebGL 2 and hardware acceleration to enter'
   throw new Error('WebGL 2 unavailable')
 }
 const gl = new T.WebGLRenderer({
@@ -119,7 +120,8 @@ const resize = () => {
   cacheTime = -1
   const w = innerWidth,
     h = innerHeight
-  ratio = Math.min(devicePixelRatio, Math.sqrt((software && !DEBUG ? 940000 : 2560000) / (w * h))) * scale
+  ratio =
+    Math.min(devicePixelRatio, Math.sqrt((software && !DEBUG ? 940000 : 2560000) / (w * h))) * scale
   camera.aspect = w / h
   camera.fov = Math.min(82, Math.max(46, (2 * Math.atan(0.79 / camera.aspect) * 180) / Math.PI))
   camera.updateProjectionMatrix()
@@ -180,7 +182,10 @@ function terrain() {
   add({ envMapLocal: reflecting.texture })
   distant.background = null
   scene.add(distant)
-  let water = new T.Mesh(new T.PlaneGeometry(15000, 15000).rotateX(-Math.PI / 2), mat(worldVert, ocean))
+  let water = new T.Mesh(
+    new T.PlaneGeometry(15000, 15000).rotateX(-Math.PI / 2),
+    mat(worldVert, ocean),
+  )
   water.renderOrder = 3
   water.position.y = -300
   scene.add(water)
@@ -339,6 +344,21 @@ async function init() {
   terrain()
   const distantWorld = await import('./distant.js')
   distantWorld.woodland(elevations)
+  // Reflect the distant shore once from the mirrored cabin viewpoint.
+  const mirror = new T.PerspectiveCamera(36, 3.5, 20, 12000)
+  mirror.position.set(0, -602, 0)
+  mirror.rotation.set(0.285, 0.51, 0, 'YXZ')
+  mirror.updateMatrixWorld()
+  const shore = new T.WebGLRenderTarget(2048, 576, { type: format })
+  add({
+    shoreMap: shore.texture,
+    shoreVP: new T.Matrix4().multiplyMatrices(mirror.projectionMatrix, mirror.matrixWorldInverse),
+  })
+  distant.background = new T.Color(0.35, 0.25, 0.23)
+  gl.setRenderTarget(shore)
+  gl.render(distant, mirror)
+  gl.setRenderTarget(null)
+  distant.background = null
   lodge = await import('./lodge.js')
   land = await import('./land.js')
   treeLOD = await import('./spruce.js')
