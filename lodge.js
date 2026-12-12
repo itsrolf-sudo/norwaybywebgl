@@ -7,7 +7,7 @@ const ceramic = 17,
 import { workshop } from './decor.js'
 import { unwrap } from './lightmap.js'
 import * as T from 'three'
-import { V, rand, mat, near, scene, add } from './main.js'
+import { U, V, rand, mat, near, scene, add } from './main.js'
 import {
   Batch,
   surface,
@@ -39,6 +39,8 @@ const frame = 0x392b29,
   ivory = 0xf6ede2,
   linen = 0xd3bfa6,
   slate = 0x676069
+const tvX = 0.05, tvY = 4.53, tvZ = -7.55
+const screenW = 1.952, screenH = screenW * 9 / 16
 export let slider
 let bedding
 export function bedroomVisibility(eye) {
@@ -1064,6 +1066,19 @@ export function lodge(samples) {
   }
   bedroom(a, b, seat, panel)
   gallery(a, b)
+  // Loft television, facing the two reading chairs. Stand the panel clear
+  // of the irregular masonry on two recessed steel mounting rails.
+  for (const side of [-1, 1]) {
+    B(tvX + side * 0.31, tvY, -7.436, 0.058, 0.564, 0.155, black, metal)
+    B(tvX, tvY + side * 0.18, -7.504, 0.862, 0.041, 0.024, black, metal)
+  }
+  B(tvX, tvY, tvZ + 0.042, 1.58, 0.814, 0.042, 0x151619, metal, null, 0.016)
+  B(tvX, tvY, tvZ + 0.016, screenW + 0.028, screenH + 0.028, 0.031, 0x454649, metal, null, 0.007)
+  B(tvX, tvY, tvZ, screenW + 0.018, screenH + 0.018, 0.005, 0x08090b, ceramic, null, 0.002)
+  const chin = tvY - screenH / 2 - 0.014
+  B(tvX, chin, tvZ + 0.006, screenW + 0.022, 0.012, 0.019, 0x343438, metal, null, 0.003)
+  B(tvX, chin - 0.009, tvZ + 0.006, 0.069, 0.01, 0.016, black, ceramic, null, 0.003)
+  B(tvX, chin - 0.009, tvZ - 0.003, 0.004, 0.002, 0.002, 0x902617, emissive)
   add({ lamps, fire1: 1, fire2: 1 })
   let bake = unwrap(a, samples)
   const mesh = a.emit(surface({ LODGE: 1 }, { side: T.FrontSide }))
@@ -1091,4 +1106,59 @@ export function lodge(samples) {
   }
   b.emit(transparent, scene)
   return bake
+}
+
+// A static loft needs only one reflection capture. Project reflected rays
+// onto the rear wall to retain parallax as the viewer moves past the glass.
+export function loftScreen(renderer, target) {
+  const probe = new T.PerspectiveCamera(124, target.width / target.height, 0.04, 8)
+  probe.position.copy(world(tvX, tvY, tvZ - 0.012))
+  probe.quaternion.setFromRotationMatrix(cabinFrame)
+  const previousEye = U.eye.value
+  const previousTarget = renderer.getRenderTarget()
+  U.eye.value = probe.position
+  renderer.setRenderTarget(target)
+  renderer.render(near, probe)
+  renderer.setRenderTarget(previousTarget)
+  U.eye.value = previousEye
+
+  const glassPanel = new T.ShaderMaterial({
+    uniforms: {
+      roomImage: { value: target.texture },
+      projectionScale: { value: new T.Vector2(
+        probe.projectionMatrix.elements[0], probe.projectionMatrix.elements[5],
+      ) },
+    },
+    vertexShader: `
+      varying vec3 toEye;
+      varying vec2 panel;
+      void main() {
+        vec4 wp=modelMatrix*vec4(position,1.);
+        panel=position.xy;
+        toEye=(cameraPosition-wp.xyz)*mat3(modelMatrix);
+        gl_Position=projectionMatrix*viewMatrix*wp;
+      }`,
+    fragmentShader: `
+      uniform sampler2D roomImage;
+      uniform vec2 projectionScale;
+      varying vec3 toEye;
+      varying vec2 panel;
+      void main() {
+        vec3 v=normalize(toEye);
+        vec2 ray=panel/1.96-v.xy/max(v.z,.001);
+        vec2 uv=.5+.5*vec2(-1.,1.)*projectionScale*ray;
+        vec2 edge=min(uv,1.-uv);
+        float coverage=smoothstep(.0,.085,min(edge.x,edge.y));
+        vec3 room=textureLod(roomImage,uv,1.32).rgb;
+        float fresnel=pow(1.-clamp(v.z,0.,1.),4.);
+        vec3 coated=vec3(.0024,.0027,.0036)+fresnel*vec3(.019,.021,.027);
+        vec3 reflected=room/(1.+room*.52)*(.062+.26*fresnel);
+        gl_FragColor=vec4(coated+reflected*coverage,1.);
+      }`,
+  })
+  const screen = new T.Mesh(new T.PlaneGeometry(screenW, screenH), glassPanel)
+  screen.position.copy(world(tvX, tvY, tvZ - 0.0035))
+  screen.quaternion.copy(probe.quaternion)
+  screen.rotateY(PI)
+  near.add(screen)
 }

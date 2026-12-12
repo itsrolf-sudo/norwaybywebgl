@@ -386,6 +386,9 @@ async function init() {
   weatherEffects.effects()
   weatherEffects.spindrift(land.ground, geo.local)
   updateShadow()
+  lodge.loftScreen(gl, new T.WebGLRenderTarget(512, 256, {
+    type: format, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter,
+  }))
   treeLOD.updateTrees(true)
   explorer = await import('./explore.js')
   explorer.controls()
