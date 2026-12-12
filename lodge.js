@@ -245,15 +245,24 @@ export function lodge(samples) {
     B(s * 5.71, 4.043, -4.95, 0.19, 0.391, 11.63, frame, wood)
   }
   B(0, 6.632, -4.94, 0.236, 0.325, 11.64, frame, wood)
-  for (let z of [-0.25, -5.84, -9.62])
-    for (let s of [-1, 1]) {
-      B(2.44 * s, 5.425 + 0.016, z, 4.96 * slope, 0.14, 0.185, frame, wood, [0, 0, -s * angle])
-      for (let i = 0; i < 4; i++)
-        B(s * (1.25 + i * 0.91), 5.74 - i * 0.447, z + 0.135, 0.081, 0.032, 0.093, glow(4), emissive, [
-          0,
-          0,
-          -s * angle,
-        ])
+  // Build each downlight in beam coordinates, measured from its underside.
+  const downlights = []
+  const beamDepth = 0.14
+  for (const z of [-0.25, -5.84, -9.62])
+    for (const s of [-1, 1]) {
+      const onBeam = (fn) => group(2.44 * s, 5.441, z, [0, 0, -s * angle], fn)
+      onBeam(() => {
+        B(0, 0, 0, 4.96 * slope, beamDepth, 0.185, frame, wood)
+        for (let i = 0; i < 4; i++) {
+          const x = s * (1.25 + i * 0.91 - 2.44) * slope
+          const underside = -beamDepth / 2
+          B(x, underside - 0.019, 0, 0.081, 0.008, 0.093, glow(4), emissive)
+          // Add trim after furnishing so seeded material choices remain stable.
+          downlights.push(() => onBeam(() => {
+            B(x, underside - 0.008, 0, 0.111, 0.022, 0.123, bronze, metal, null, 0.004)
+          }))
+        }
+      })
     }
   B(-7.12, 3.29, -5.13, 5.64, 0.31, 10.73, frame, wood, [0, 0, 0.089])
   B(-7.13, 3.591, -5.13, 5.83, 0.34, 10.96, 0xffffff, snow, [0, 0, 0.089], 0.161)
@@ -414,10 +423,11 @@ export function lodge(samples) {
       R(V(x, y, 0.926), V(x, y, 0.973), 0.017, 0x73574a, metal, 0.017, 8)
     }
     for (let u of [1.77, 3.78]) {
-      let x = u * s,
-        y = 6.678 - 0.49 * u
-      Y(x, y - 0.037, 0.513, 0.094, 0.077, black, metal, [0, 0, -s * angle], 0.094, 16)
-      Y(x, y - 0.081, 0.513, 0.073, 0.017, glow(5), emissive, [0, 0, -s * angle], 0.073, 16)
+      // The eave trim and lens share the cladding normal.
+      group(u * s, 6.737 - 0.49 * u, 0.513, [0, 0, -s * angle], () => {
+        Y(0, -0.054, 0, 0.094, 0.077, black, metal, null, 0.094, 16)
+        Y(0, -0.096, 0, 0.073, 0.017, glow(5), emissive, null, 0.073, 16)
+      })
     }
   }
   for (let j = 0; j < 3; j++) B(0, 0.013, 0.114 + j * 0.034, 1.67, 0.024, 0.016, bronze, metal)
@@ -1080,6 +1090,7 @@ export function lodge(samples) {
   B(tvX, chin - 0.009, tvZ + 0.006, 0.069, 0.01, 0.016, black, ceramic, null, 0.003)
   B(tvX, chin - 0.009, tvZ - 0.003, 0.004, 0.002, 0.002, 0x902617, emissive)
   add({ lamps, fire1: 1, fire2: 1 })
+  for (const mount of downlights) mount()
   let bake = unwrap(a, samples)
   const mesh = a.emit(surface({ LODGE: 1 }, { side: T.FrontSide }))
   mesh.geometry.setAttribute('baked', new T.BufferAttribute(bake.light, 3))
