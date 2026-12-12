@@ -123,7 +123,7 @@ Each view has one unmeasured warm-up frame followed by six measured frames at 51
 
 ## Cabin companion
 
-The tabby starts near the lounge rug. It wanders while the player is outside or resting, and approaches when the player moves indoors. The companion uses the furniture collision boxes on both floors, with a sloped connector for the stairs. The source walk and idle clips blend according to travel speed. Paw shadows track the four toe joints on flat surfaces. Stairs use body pitch and height adjustment, so individual paws can intersect the treads.
+The tabby starts near the lounge rug. It wanders while the player is outside or resting, and approaches when the player moves indoors. The companion uses the furniture collision boxes on both floors, with a sloped connector for the stairs. The source walk and idle clips blend according to travel speed. Paw shadows follow the four animated toes in world space on floors, rugs and individual steps. The body shadow follows the hips and spine. Stairs use body pitch and height adjustment, so individual paws can intersect the treads.
 
 The supplied 500,000-triangle GLB was reduced to 54,000 triangles with meshoptimizer. The compressed companion.glb.gz includes the original skeleton, resampled animations, 2048 px color, 1536 px normal and 1024 px metallic-roughness maps. Three.js loads it asynchronously using its bundled Meshopt decoder (see MESHOPT-LICENSE.txt). The separate hosted asset uses a .bin suffix to avoid automatic HTTP decompression.
 

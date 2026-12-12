@@ -173,29 +173,7 @@ export async function companion(bytes) {
   const toes = ['LeftFront', 'RightFront', 'LeftHind', 'RightHind'].map((name) =>
     model.getObjectByName(name + 'ToeBase'),
   )
-  const contacts = toes.map(() => new T.Vector3())
-  const shade = new T.Mesh(
-    new T.PlaneGeometry(0.46, 0.86).rotateX(-Math.PI / 2),
-    new T.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      uniforms: { contacts: { value: contacts } },
-      vertexShader:
-        'varying vec2 q;void main(){q=uv-.5;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader: `
-     varying vec2 q;
-     uniform vec3 contacts[4];
-     void main(){
-       float opacity=.56*exp(-dot(q,q)*17.);
-       for(int i=0;i<4;i++){
-         vec2 d=q*vec2(.46,.86)-contacts[i].xz;
-         opacity+=.62*exp(-dot(d,d)*690.-max(contacts[i].y-.023,0.)*36.);
-       }
-       gl_FragColor=vec4(.006,.003,.002,min(.87,opacity));
-     }`,
-    }),
-  )
-  rig.add(shade)
+  const joints = [...toes, model.getObjectByName('Hips'), model.getObjectByName('Spine3')]
   // Cull the whole animated rig without recomputing skinned vertex bounds.
   const bounds = new T.Sphere(new T.Vector3(), 0.61)
   const frustum = new T.Frustum(), clip = new T.Matrix4()
@@ -231,7 +209,6 @@ export async function companion(bytes) {
       route.shift()
       if (!route.length) rest = clock + 3 + Math.random() * 6
     }
-    const ramp = stair(p.x, p.z)
     let pace = 0
     if (route.length) {
       const n = route[0],
@@ -241,7 +218,7 @@ export async function companion(bytes) {
       yaw += clamp(turn, -4 * dt, 4 * dt)
       pace =
         min(
-          ramp ? 0.48 : following ? clamp((gap - 0.72) * 1.1, 0.38, 1.27) : 0.52,
+          stair(p.x, p.z) ? 0.48 : following ? clamp((gap - 0.72) * 1.1, 0.38, 1.27) : 0.52,
           route.length * 0.24,
         ) * max(0, cos(turn))
       if (indoors && gap < 0.61) {
@@ -258,6 +235,7 @@ export async function companion(bytes) {
       p.z += (n.z - p.z) * f
       p.y = stair(p.x, p.z) ? stairY(p.z) : n.y > 2.9 ? 3.13 : 0
     }
+    const ramp = stair(p.x, p.z)
     const moving = clamp(speed / 0.29, 0, 1)
     blend += (moving - blend) * (1 - Math.exp(-dt * 13))
     idle.weight = 1 - blend
@@ -281,11 +259,11 @@ export async function companion(bytes) {
     body.position.set(p.x, p.y + rug + 0.011 + incline * 0.085, p.z)
     body.rotation.set(pitch, yaw, 0, 'YXZ')
     model.position.z = -0.072 - 0.088 * blend
-    shade.position.set(p.x, p.y + rug + 0.006, p.z)
-    shade.rotation.y = yaw
-    shade.visible = !ramp
-    if (!ramp && gap < 7) {
-      for (let i = 0; i < 4; i++) body.worldToLocal(toes[i].getWorldPosition(contacts[i]))
+    // Sample the final blended pose after applying the body pitch and stride
+    // offset. Share the same world matrices used to skin this frame.
+    rig.updateMatrixWorld(true)
+    for (let i = 0; i < joints.length; i++) {
+      U.catJoints.value[i].setFromMatrixPosition(joints[i].matrixWorld)
     }
     fire.intensity = U.fire2.value * (2.6 + 0.24 * sin(clock * 13))
     key.intensity = 0.92 + 0.56 * max(0, 1 + min(p.z, 0) / 6)

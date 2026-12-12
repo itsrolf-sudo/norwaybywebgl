@@ -65,6 +65,7 @@ export function add(params) {
 add({
   tm: 0,
   solar: sun,
+  catJoints: Array.from({ length: 6 }, () => V(0, -100, 0)),
   inv: new T.Matrix4(),
   eye: camera.position,
   res: new T.Vector2(),

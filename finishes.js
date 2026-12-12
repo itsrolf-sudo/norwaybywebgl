@@ -9,6 +9,25 @@ varying vec3 irradiance;
 export const materials = `
 #ifdef LODGE
 varying vec3 irradiance;
+// World-space contact on the visible receiver, including split levels.
+uniform vec3 catJoints[6];
+float catContact(vec3 pos, float up){
+ vec3 offset=catJoints[4]-pos;
+ if(up<.68 || dot(offset,offset)>.72) return 1.;
+ vec3 axis=catJoints[5]-catJoints[4];
+ float t=clamp(-dot(offset.xz,axis.xz)/max(dot(axis.xz,axis.xz),.0001),0.,1.);
+ vec3 trunk=offset+t*axis;
+ float shade=.42*exp(-dot(trunk.xz,trunk.xz)*69.)*smoothstep(.035,.15,trunk.y)
+             *(1.-smoothstep(.24,.49,trunk.y));
+ for(int i=0;i<4;i++){
+   vec3 d=catJoints[i]-pos;
+   float lift=max(0.,d.y-.021);
+   float radius=.032+.44*lift;
+   float contact=exp(-dot(d.xz,d.xz)/(radius*radius)-lift*34.);
+   shade+=.68*contact*smoothstep(-.092,-.008,d.y);
+ }
+ return 1.-min(.88,shade);
+}
 uniform sampler2D joinery,schist,twill,hide,checks,radiance,printing,painting,bauhaus,moma,fjordArt,winterFjord;
 vec3 relief(vec3 n,vec3 wp,vec2 uv,vec2 slope){
  vec3 u=dFdx(wp),v=dFdy(wp);
@@ -189,7 +208,7 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  float metal=step(abs(m-3.),.01);
  color+=mix(vec3(1.),sqrt(base)*1.87,metal)*(specular*shine*.625+environment*(shine+fr*.277)*ao*(1.-.83*rough));
  if(m==22.||m==23.)color+=sky*(.012+.096*fr);
- return color;
+ return color*catContact(w,on.y);
 }
 #endif
 `
