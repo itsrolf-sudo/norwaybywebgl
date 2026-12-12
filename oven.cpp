@@ -107,6 +107,7 @@ int main(int argc,char**argv){
  light({3.92f,2.48f,-9.19f},1.46f);
  for(float z:{-8.41f,-7.13f})light({4.52f,2.30f,z},.696f);
  for(float x:{-.924f,-.369f,.186f})light({x,2.294f,-10.55f},.45f);
+ light({-2.337f,1.001f,-15.818f},.87f);
  rtcCommitGeometry(g);rtcAttachGeometry(scene,g);rtcCommitScene(scene);
  vector<Pixel> verts(nv),map(2048*2560);
  #pragma omp parallel for schedule(dynamic,128)

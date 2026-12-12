@@ -170,6 +170,7 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  vec3 toFire=(outside?vec3(-5.,.93,2.68):vec3(.05,1.048,-5.467))-p;
  vec3 toKey=(p.x< -4.88?vec3(-6.93,2.08,clamp(p.z,-6.18,-4.19)):p.y>3.2&&p.z< -6.3?vec3(2.97,4.29,-8.52):vec3(-.11,3.26,-2.16))-p;
  if(suite>.5)toKey=(p.x>2.5?vec3(3.91,1.56,-14.57):vec3(-2.66,1.31,p.z< -12.96?-14.39:-11.53))-p;
+ if(suite>.5 && p.z < -15.2 && p.x < -.35)toKey=vec3(-2.337,1.001,-15.818)-p;
  vec3 warm=vec3(1.,.548,.24),orange=vec3(1.,.399,.099);
  float sculpt=dot(nl-room(on),normalize(toKey));
  vec3 lamps=warm*bake.r*6.*max(.53,1.+sculpt)+orange*bake.g*9.*burn*max(.5,1.+dot(nl-room(on),normalize(toFire)));
@@ -202,6 +203,17 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
        environment*=.48;
      }
    }
+ }
+ // Brushed brass reflects both windows and the mullion between them.
+ if(m==3. && p.y>.79 && p.y<1.16 && distance(p.xz,vec2(-2.337,-15.818))<.196){
+   float brushing=texture(joinery,vec2(p.y*18.,p.x+p.z)).b;
+   float panes=smoothstep(.05,.65,-refl.z)+.73*smoothstep(.43,.92,-refl.x);
+   float rim=pow(max(0.,dot(refl,normalize(vec3(-.67,.43,-.78)))),22.);
+   environment=vec3(.085,.05,.026)+vec3(1.,.81,.61)*(.39*panes+2.6*rim)
+               +vec3(1.,.49,.14)*.82*pow(1.-abs(refl.y),8.);
+   environment*=.76+.44*brushing;
+   color*=.42;
+   shine=.76;
  }
  // Diffuse edge scattering in the pillar candles
  if(m==17.&&p.y>1.88&&p.y<2.282&&abs(p.z+6.03)<.172&&abs(p.x)>.55&&abs(p.x)<1.15){

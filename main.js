@@ -281,6 +281,7 @@ function refreshLighting() {
 }
 async function init() {
   const [
+    desktop,
     joinery,
     schist,
     twill,
@@ -302,6 +303,7 @@ async function init() {
     heights,
     powder,
   ] = await Promise.all([
+    tex('desktop.jpg'),
     tex('joinery.jpg', true),
     tex('schist.jpg', true),
     tex('twill.jpg', true),
@@ -399,6 +401,10 @@ async function init() {
   lodge.loftScreen(gl, new T.WebGLRenderTarget(512, 256, {
     type: format, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter,
   }))
+  const { workstation } = await import('./workstation.js')
+  workstation(gl, new T.WebGLRenderTarget(384, 192, {
+    type: format, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter,
+  }), desktop)
   treeLOD.updateTrees(true)
   explorer = await import('./explore.js')
   explorer.controls()

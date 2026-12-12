@@ -1,3 +1,4 @@
+import { office } from './office.js'
 import { gallery } from './gallery.js'
 import { bedroom } from './bedroom.js'
 import { partition } from './geo.js'
@@ -1090,6 +1091,8 @@ export function lodge(samples) {
   B(tvX, chin - 0.009, tvZ - 0.003, 0.004, 0.002, 0.002, 0x902617, emissive)
   add({ lamps, fire1: 1, fire2: 1 })
   for (const mount of downlights) mount()
+  const officeStart = a.i.length
+  office(a, b)
   let bake = unwrap(a, samples)
   const mesh = a.emit(surface({ LODGE: 1 }, { side: T.FrontSide }))
   mesh.geometry.setAttribute('baked', new T.BufferAttribute(bake.light, 3))
@@ -1099,10 +1102,15 @@ export function lodge(samples) {
       bed = new T.BufferGeometry(),
       idx = g.index.array
     for (let k in g.attributes) bed.setAttribute(k, g.attributes[k])
-    bed.setIndex(new T.BufferAttribute(idx.slice(a.beddingStart, a.beddingEnd), 1))
+    // Combine the two bedroom ranges without duplicating vertex data.
+    const bedCount = a.beddingEnd - a.beddingStart
+    const suite = new Uint32Array(bedCount + idx.length - officeStart)
+    suite.set(idx.subarray(a.beddingStart, a.beddingEnd))
+    suite.set(idx.subarray(officeStart), bedCount)
+    bed.setIndex(new T.BufferAttribute(suite, 1))
     const rest = new Uint32Array(idx.length - bed.index.count)
     rest.set(idx.subarray(0, a.beddingStart))
-    rest.set(idx.subarray(a.beddingEnd), a.beddingStart)
+    rest.set(idx.subarray(a.beddingEnd, officeStart), a.beddingStart)
     g.setIndex(new T.BufferAttribute(rest, 1))
     bedding = new T.Mesh(bed, mesh.material)
     bedding.renderOrder = -1
