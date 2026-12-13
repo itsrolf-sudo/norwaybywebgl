@@ -1,3 +1,4 @@
+import { a9Scale } from './speaker-scale.js'
 import * as T from 'three'
 import { block } from './geo.js'
 
@@ -20,6 +21,7 @@ export function beoplay(batch) {
   a.panels = []
   a.uvShift = 0
   const stand = new T.Matrix4().makeRotationY(yaw).setPosition(x, -0.0015, z)
+  stand.scale(V(a9Scale, a9Scale, a9Scale))
   const frame = batch.base.clone().multiply(stand)
   const tilt = new T.Matrix4().makeRotationX(-0.345).setPosition(0, 0.578, 0)
   a.base = frame.clone().multiply(tilt)
@@ -164,6 +166,6 @@ export function beoplay(batch) {
       .clone()
       .lerp(V(0, 0, -0.045), 0.36)
       .applyMatrix4(stand)
-    block(p.x, p.z, 0.32, 0.31, 0, 0.91)
+    block(p.x, p.z, 0.32 * a9Scale, 0.31 * a9Scale, 0, 0.91 * a9Scale)
   }
 }

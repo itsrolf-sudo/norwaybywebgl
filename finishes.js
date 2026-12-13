@@ -1,3 +1,4 @@
+import { a9Scale } from './speaker-scale.js'
 export const catSize = 1.232
 // Indirect fill and solar visibility change with the weather. Fixed light
 // visibility is precomputed, including a separate response for each hearth.
@@ -113,7 +114,7 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
      if(uv.y<-.034){
        // Signed distance from the moulding to the three tapered oak inserts.
        vec2 local=mat2(-.572215,-.820104,.820104,-.572215)*(p.xz-vec2(4.06,-1.12));
-       vec3 v0=vec3(abs(local.x),p.y+.0015,local.y);
+       vec3 v0=vec3(abs(local.x),p.y+.0015,local.y)/${a9Scale};
        vec3 front=v0-vec3(.274,0.,-.066),back=v0-vec3(0.,0.,-.403);
        vec3 f=normalize(vec3(-.192,.36492,-.024255)),b=normalize(vec3(0.,.42703,.29042));
        float lip=min(length(cross(front,f))-.0197*dot(front,f),length(cross(back,b))-.0183*dot(back,b));
@@ -972,7 +973,7 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    environment+=vec3(.18,.19,.22)+vec3(1.,.87,.74)*strip+warm*.78*pow(sat(dot(refl,normalize(toKey))),21.);
  }
  if(m==1. && p.y<.001 && p.x>3.5 && p.z>-1.7 && p.z<-.5){
-   vec2 q=mat2(-.572215,-.820104,.820104,-.572215)*(p.xz-vec2(4.06,-1.12));
+   vec2 q=mat2(-.572215,-.820104,.820104,-.572215)*(p.xz-vec2(4.06,-1.12))/${a9Scale};
    float d=min(length(vec2(abs(q.x)-.274,q.y+.066)),length(q+vec2(0.,.403)));
    color*=1.-.72*exp(-d*72.)-.16*exp(-d*19.);
  }

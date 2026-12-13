@@ -1,3 +1,4 @@
+import { a9Scale } from './speaker-scale.js'
 import * as T from 'three'
 
 const V = (...p) => new T.Vector3(...p)
@@ -61,6 +62,7 @@ export function power(batch) {
   const port = new T.Matrix4()
     .makeRotationY(-2.18)
     .setPosition(4.06, floor, -1.12)
+    .scale(V(a9Scale, a9Scale, a9Scale))
     .multiply(new T.Matrix4().makeRotationX(-0.345).setPosition(0, 0.578, 0))
   const inlet = V(-0.013, -0.165, -0.159).applyMatrix4(port)
   const tail = V(-0.032, -0.188, -0.174).applyMatrix4(port)

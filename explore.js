@@ -1,3 +1,4 @@
+import { a9Scale } from './speaker-scale.js'
 import { taps, updateTaps } from './taps.js'
 import * as T from 'three'
 import { V, U, scene, camera } from './main.js'
@@ -325,7 +326,7 @@ export function advance(dt, t, cat) {
       tmp.copy(bin.position).sub(v).normalize().dot(camera.getWorldDirection(V())) > .65)
     interact = 3
   if (p.z < -0.13 && p.x > 2 && p.x < 4.91 && feet < 1) {
-    speaker.copy(world(4.06, .58, -1.12))
+    speaker.copy(world(4.06, .578 * a9Scale - .0015, -1.12))
     if (v.distanceToSquared(speaker) < 5.3 &&
         tmp.copy(speaker).sub(v).normalize().dot(camera.getWorldDirection(dirA9)) > .37)
       interact = speakerId
