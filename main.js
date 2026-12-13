@@ -294,7 +294,7 @@ async function init() {
     vinylPaint,
     vinylDetail,
     bauhaus,
-    moma,
+    moma, village, norway,
     winterFjord,
     fjordArt,
     painting,
@@ -321,7 +321,7 @@ async function init() {
     tex('vinyl.jpg'),
     tex('vinyl-detail.jpg'),
     tex('painting-2.png'),
-    tex('poster-1.png'),
+    tex('poster-1.png'), tex('village.jpg'), tex('norway.jpg'),
     tex('painting-3.png'),
     tex('painting-1.png'),
     tex('musical-cat-painting.jpg'),
@@ -336,6 +336,19 @@ async function init() {
     read('map.gz'),
     tex('powder.jpg', true),
   ])
+  // Pair each new print with an existing texture to stay at 16 samplers.
+  for (const [original, extra] of [[bauhaus,village],[moma,norway]]) {
+    const atlas = document.createElement('canvas')
+    const w = original.image.width
+    atlas.width = w + 8 + extra.image.width
+    atlas.height = Math.max(original.image.height,extra.image.height)
+    const ctx = atlas.getContext('2d')
+    ctx.drawImage(original.image,0,0,w,atlas.height)
+    ctx.drawImage(extra.image,w+8,0,extra.image.width,atlas.height)
+    original.image = atlas
+    original.needsUpdate = true
+    extra.dispose()
+  }
   // Share the bedroom sampler so the cabin stays within WebGL's texture limit.
   const prints = document.createElement('canvas')
   prints.width = 1600

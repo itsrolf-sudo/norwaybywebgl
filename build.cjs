@@ -20,7 +20,7 @@ for (const n of [
   'catphoto.png',
   'painting-3.png',
   'painting-2.png',
-  'poster-1.png',
+  'poster-1.png', 'village.jpg', 'norway.jpg',
   'painting-1.png',
   'morning-mist.mp3',
   'loft-tv.mp4',
