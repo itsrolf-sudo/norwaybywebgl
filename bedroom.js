@@ -1,4 +1,3 @@
-import { saucer } from './saucer.js'
 import { chisel } from './chisel.js'
 import * as T from 'three'
 import { V, rand } from './main.js'
@@ -21,6 +20,19 @@ export function bedroom(a, b, seat, panel) {
     R = (...p) => a.rod(...p),
     L = (...p) => a.ball(...p),
     Y = (...p) => a.cyl(...p)
+  // Flush trim with a dark, tapered baffle shielding the warm recessed lens.
+  function spot(x, z, oldParts) {
+    // Preserve the seeded upholstery and timber variations.
+    for (let i = 0; i < oldParts; i++) rand()
+    const fixture = Object.create(a)
+    fixture.uvShift = 0
+    fixture.cyl(x, 2.826, z, .063, .008, 0x302822, metal, null, .064, 32)
+    const bevel = new T.LatheGeometry(
+      [[.061, 2.823], [.059, 2.819], [.048, 2.819], [.035, 2.821]].reverse()
+        .map(([r,h]) => new T.Vector2(r,h)), 32)
+    fixture.put(bevel, x, 0, z, 1, 1, 1, 0x796048, metal)
+    fixture.cyl(x, 2.822, z, .0355, .003, glow(1.55), emissive, null, .0355, 32)
+  }
   a.suiteStart = a.p.length / 3
   // Floor, plinth and snow-covered low roof below the loft window
   B(0.85, -2.91, -13.48, 8.22, 5.56, 6.18, ash, stone)
@@ -34,7 +46,7 @@ export function bedroom(a, b, seat, panel) {
     B(-3.68 + j * 0.181, 2.852, -13.57, 0.181, 0.048, 7.09, tint(oak, 0.69 + 0.26 * rand()), wood)
   for (let z of [-10.28, -12.13, -14.07, -16.37]) B(0.85, 2.748, z, 8.36, 0.174, 0.164, ash, wood)
   for (let x of [-1.22, 1.2, 3.91])
-    for (let z of [-11.02, -14.8]) saucer(a, x, 2.405, z, .74, 2.828, 0, 2)
+    for (let z of [-11.02, -14.8]) spot(x, z, 2)
   // 39 boards, preserving the seeded bedroom decoration. Leave a door pocket.
   panel(4.911, 1.42, -13.99, 0.036, 2.84, 5.02)
   panel(4.98, 2.587, -10.9, 0.174, 0.506, 1.16)
@@ -143,7 +155,7 @@ export function bedroom(a, b, seat, panel) {
       B(j * 0.068, 1.404, 0.051, 0.052, 2.808, 0.053, tint(walnut, 0.711 + 0.48 * rand()), wood)
     }
     B(0, 0.639, 0.128, 3.963, 1.231, 0.091, ash, wood)
-    B(0, 1.254, 0.125, 3.801, 0.019, 0.059, glow(1.96), emissive)
+    B(0, 1.254, 0.125, 3.801, 0.019, 0.059, glow(.86), emissive)
     B(0, 1.278, 0.172, 3.982, 0.054, 0.066, oak, wood)
     for (let j = -5; j <= 5; j++) B(j * 0.201, 0.857, 0.203, 0.199, 0.751, 0.119, 0x96745c, 11, null, 0.044)
     B(0, 0.164, 1.245, 1.811, 0.271, 1.961, black, wood, null, 0.043)
@@ -315,14 +327,14 @@ export function bedroom(a, b, seat, panel) {
     a.put(new T.PlaneGeometry(printW, printH), 0, 1.963, 0.161, 1, 1, 1, 0xffffff, 20)
     for (let x of [-0.43, 0.43]) B(x, 2.531, 0.233, 0.019, 0.022, 0.349, gold, metal)
     B(0, 2.522, 0.405, 1.127, 0.049, 0.058, gold, metal, null, 0.016)
-    B(0, 2.493, 0.405, 1.086, 0.012, 0.047, glow(3), emissive)
+    B(0, 2.493, 0.405, 1.086, 0.012, 0.047, glow(1.25), emissive)
     for (let s of [-1, 1]) {
       const x = s * 1.43
       B(x, 0.412, 0.406, 0.654, 0.253, 0.461, walnut, wood, null, 0.022)
       B(x, 0.411, 0.641, 0.625, 0.222, 0.028, oak, wood)
       B(x, 0.453, 0.671, 0.163, 0.014, 0.031, gold, metal)
       B(x, 0.551, 0.419, 0.686, 0.045, 0.489, 0x998674, 18)
-      saucer(a, x, 1.431, .478, .535, 2.828, 0, 6)
+      spot(x, .478, 6)
       if (s < 0) {
         stack(x - 0.065, 0.574, 0.415, 2, 0.94)
         candle(x + 0.168, 0.574, 0.478, 0.109, 0.043)

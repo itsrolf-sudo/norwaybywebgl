@@ -278,7 +278,7 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  float ndl=sat(dot(n,solar)+.022);
  float windowLight=exp(min(0.,p.z)*.235)+.81*smoothstep(-4.5,-9.12,p.x);
  vec3 inside=vec3(.107,.081,.071)+vec3(.174,.224,.347)*windowLight*(.55+.405*nl.z+.184*nl.y);
- inside=mix(inside,vec3(.119,.088,.071)+vec3(.25,.315,.48)*exp(-.26*abs(p.z+16.5))*(.62-.38*nl.z+.19*nl.y),suite);
+ inside=mix(inside,vec3(.061,.046,.041)+vec3(.21,.255,.4)*exp(-.34*abs(p.z+16.5))*(.62-.38*nl.z+.19*nl.y),suite);
  if(bath)inside=vec3(.214,.19,.179);
  vec3 ambient=mix(mix(vec3(.085,.098,.175),cold,.52+.47*n.y),inside,indoor);
  float flick=1.+.084*sin(tm*11.)+.049*sin(tm*23.4);
@@ -286,7 +286,13 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  float burn=flick*(outside?fire1:fire2);
  vec3 toFire=(outside?vec3(-5.,.93,2.68):vec3(.05,1.048,-5.467))-p;
  vec3 toKey=(p.x< -4.88?vec3(-6.93,2.08,clamp(p.z,-6.18,-4.19)):p.y>3.2&&p.z< -6.3?vec3(2.97,4.29,-8.52):vec3(0.,3.49,-2.18))-p;
- if(suite>.5)toKey=(p.x>2.5?vec3(3.91,1.56,-14.57):vec3(-2.66,1.431,p.z< -12.96?-14.39:-11.53))-p;
+ if(suite>.5){
+   // Match the specular source to the closest ceiling row or reading spot.
+   float x=p.x< -1.94?-2.66:p.x<0.?-1.22:p.x<2.555?1.2:3.91;
+   float z=x< -2.?(p.z< -12.96?-14.39:-11.53):(p.z< -12.91?-14.8:-11.02);
+   toKey=vec3(x,2.775,z)-p;
+   if(p.x>3.25 && p.z< -14.1 && p.y<1.9)toKey=vec3(3.91,1.56,-14.57)-p;
+ }
  if(suite>.5 && p.z < -15.2 && p.x < -.35)toKey=vec3(-2.337,1.001,-15.818)-p;
  if(bath){
    vec2 k=clamp(round((p.xz-vec2(7.26,-12.68))/vec2(1.32,1.53)),-1.,1.);
@@ -322,8 +328,8 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    // Soft grazing reflection of the bedroom glazing and ceiling lights.
    float glass=smoothstep(.1,.83,-refl.z)*(1.-smoothstep(.48,.97,abs(refl.y)));
    environment+=vec3(.39,.42,.47)*glass;
-   vec3 spot=normalize(vec3(1.2,2.405,-14.8)-p);
-   specular+=warm*.93*pow(max(0.,dot(refl,spot)),15.);
+   vec3 spot=normalize(vec3(1.2,2.775,-14.8)-p);
+   specular+=warm*.34*pow(max(0.,dot(refl,spot)),15.);
  }else if(m==34.){
    // Broad, soft reflection of the glazing across the polished curves.
    float window=smoothstep(.12,.95,refl.z)*(1.-smoothstep(.52,.98,abs(refl.y)));
