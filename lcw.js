@@ -6,8 +6,8 @@ const vec = (...p) => new T.Vector3(...p)
 // between both skins, with continuous normals and grain along each bend.
 export function lcw(a) {
   const base = a.base,
-    scale = 1.368,
-    x = -1.625,
+    scale = 1.5048,
+    x = -1.58,
     z = -3.824,
     turn = Math.PI * 0.42
   a.base = base

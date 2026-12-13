@@ -90,8 +90,9 @@ function corner(u, v, radius) {
 
 export function chisel(batch, x, z, yaw) {
   const base = batch.base
+  const scale = 1.45
   const floor = -0.0015
-  batch.base = base.clone().multiply(new T.Matrix4().makeRotationY(yaw).setPosition(x, floor, z))
+  batch.base = base.clone().multiply(new T.Matrix4().makeRotationY(yaw).setPosition(x, floor, z)).scale(V(scale, scale, scale))
   let cuts = 0
   function fit(part, shade) {
     const { g, depth } = part
@@ -201,5 +202,5 @@ export function chisel(batch, x, z, yaw) {
   for (let i = cuts; i < 123; i++) rand()
   const c = abs(cos(yaw)),
     s = abs(sin(yaw))
-  block(x, z, 0.63 * c + 0.65 * s, 0.63 * s + 0.65 * c, floor, 0.697)
+  block(x, z, scale * (0.63 * c + 0.65 * s), scale * (0.63 * s + 0.65 * c), floor, floor + scale * 0.699)
 }
