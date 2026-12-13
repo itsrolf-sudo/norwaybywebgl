@@ -40,11 +40,11 @@ export function gallery(a, b) {
   frame(4.894, -7.13, -Math.PI / 2, 23, (1.12 * 1056) / 1490, 1.12, 0.066, 0x211e1d)
   // Bedroom wall opposite the corner window, west of the sliding door.
   frame(-0.369, -10.155, Math.PI, 24, 2.028, (2.028 * 962) / 1635, 0.044, 0x603d29)
-  // Equal print heights with the gap centred over the sculpture.
+  // Equal print heights, with the left print offset toward the kitchen.
   const shift = a.uvShift
   a.uvShift = 0
   const h = 1.1, left = h * 1112 / 1415, right = h * 1006 / 1542
-  frame(1.571 - left / 2, -9.945, 0, 22, left, h, .054, 0x271e1b, true)
+  frame(1.321 - left / 2, -9.945, 0, 22, left, h, .054, 0x271e1b, true)
   frame(2.049 + right / 2, -9.945, 0, 23, right, h, .054, 0x271e1b, true)
   a.uvShift = shift
 }
