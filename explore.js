@@ -1,3 +1,4 @@
+import { bowl, fill } from './feeding.js'
 import { a9Scale } from './speaker-scale.js'
 import { taps, updateTaps } from './taps.js'
 import * as T from 'three'
@@ -101,9 +102,10 @@ function look(x, y) {
   yaw -= x * 0.00221
   pitch = clamp(pitch - y * 0.00217, -1.459, 1.466)
 }
-const speakerId = 4 + taps.length
+const speakerId = 4 + taps.length, bowlId = speakerId + 1
 const speaker = new T.Vector3(), dirA9 = new T.Vector3()
 function interactNearby() {
+  if (interact === bowlId) return fill()
   if (interact === speakerId) return toggleSpeaker(speaker)
   if (interact >= 4) {
     const tap = taps[interact-4]
@@ -331,9 +333,12 @@ export function advance(dt, t, cat) {
         tmp.copy(speaker).sub(v).normalize().dot(camera.getWorldDirection(dirA9)) > .37)
       interact = speakerId
   }
+  if(cat && !bowl.full && feet<1 && p.z< -1.1 && p.x> -9 && hypot(p.x-bowl.x,p.z-bowl.z)<1.8 &&
+    tmp.copy(world(bowl.x,.05,bowl.z)).sub(v).normalize().dot(camera.getWorldDirection(dirA9))>.54)interact=bowlId
   const target = updateTaps(dt,p)
   if (target >= 0) interact = target + 4
   let msg = target >= 0 ? (taps[target].on ? 'Turn tap off' : 'Turn tap on') :
+    interact === bowlId ? 'Fill Cat Bowl' :
     interact === speakerId ? (speakerOn ? 'Stop A9' : 'Play A9') :
     interact === 3 ? (bin.open ? 'Close bin' : 'Open bin') :
     interact === 2 ? (television.on ? 'Turn TV off' : 'Turn TV on') :

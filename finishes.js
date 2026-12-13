@@ -67,7 +67,19 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    strength=1.62;
    shine=.057;
  #else
- if(m>=100.){
+ if(m==106.){
+   rough=.226;shine=.095;strength=.045;
+   dat=texture(hide,uv*3.).rgb;
+   vec2 offset=p.xz-vec2(-8.32,-1.76);
+   if(length(offset)>.094){
+     vec2 q=vec2(abs(dot(offset,vec2(.53,.848))),p.y-.036);
+     if(dot(offset,vec2(.848,-.53))>.08){
+       float paw=min(length((q-vec2(.006,.013))*vec2(1.24,1.)),length((q-vec2(.017,.005))*vec2(1.28,1.)))-.006;
+       paw=min(paw,length(vec2(q.x*.79,q.y+.005+q.x*q.x*30.))-.011);
+       base*=mix(.023,1.,smoothstep(-.0005,.0005,paw));
+     }
+   }else base*=.74+.26*smoothstep(.02,.058,p.y);
+ }else if(m>=100.){
    // A9. Baffle coordinates in metres keep the textile stable across the dome.
    if(m==100.){
      vec2 cloth=uv;
@@ -748,6 +760,7 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  }
  if(m>=100.){
    light=mix(light,vec3(dot(light,vec3(.36,.49,.15))),.37)+vec3(.135,.152,.18)*ao;
+   if(m==106.)light=mix(light,vec3(.74,.68,.61)*(.89+.22*nl.y-.14*nl.x),.72);
    if(m==100.)light=mix(light,vec3(dot(light,vec3(.36,.49,.15))),.53);
    if(m==102.||m==103.)light=mix(light,vec3(.38,.39,.414)*(.92+.28*nl.y),.56);
    if(m==101.)light*=.39;
@@ -968,6 +981,8 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
      if(m==84.)color+=vec3(.52,.036,.02)*shineFold*ao;
    }
  }
+ if(m==106.)environment+=vec3(1.5,1.57,1.66)*smoothstep(.65,.91,max(-refl.x,refl.z))*(1.-smoothstep(.22,.51,abs(refl.y)));
+ if(m==1.&&p.y<.001&&p.x< -8.)color*=1.-.76*exp(-max(0.,length(p.xz-vec2(-8.32,-1.76))-.106)*93.);
  if(m==101.){
    float strip=pow(sat(dot(refl,normalize(vec3(-.62,.39,.71)))),12.);
    environment+=vec3(.18,.19,.22)+vec3(1.,.87,.74)*strip+warm*.78*pow(sat(dot(refl,normalize(toKey))),21.);
