@@ -356,7 +356,7 @@ async function init() {
   {
     const page = document.createElement('canvas')
     page.width = 2048
-    page.height = 2688
+    page.height = 2944
     const ctx = page.getContext('2d')
     ctx.drawImage(printing.image, 0, 0)
     ctx.drawImage(grocery.image, 0, 2048)

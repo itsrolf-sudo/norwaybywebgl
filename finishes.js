@@ -68,14 +68,23 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  #else
  if(m>=91.){
    // Packed grocery labels, kraft, waxy fruit, lacquer and floury crust.
-   if(m<=92.)base*=pow(texture(printing,uv).rgb,vec3(2.17));
+   if(m<=92.||m>=96.)base*=pow(texture(printing,uv).rgb,vec3(2.17));
    uv=(p.xy+p.z*vec2(.64,.89))*4.;
    dat=texture(hide,uv).rgb;
-   bool gloss=m==92.||m==94.;
+   bool gloss=m==92.||m==94.||m==96.||m==97.;
    rough=(gloss?.28:.78)+.13*(dat.b-.5);
    strength=gloss?.16:.72;
    shine=gloss?.054:.021;
    base*=.85+.3*dat.b;
+   if(m==96.){ // crinkled transparent film, contents precomposited
+     dat=texture(schist,uv*.63).rgb;
+     rough=.24+.12*dat.b;
+     strength=.72;
+     shine=.073;
+   }
+   if(m==97.){rough=.21;shine=.096;strength=.07;}
+   if(m==98.){rough=.376;shine=.057;strength=.46;}
+   if(m==99.){rough=.61;strength=.87;fuzz=.12;}
    if(m==95.){
      dat=texture(schist,uv*1.6).rgb;
      base*=.53+dat.b;
@@ -520,7 +529,7 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    dat=texture(powder,uv*.58).rgb;
    base*=.936+.18*(dat.b-.5);strength=.47;rough=.723;
  }else if(m==13.||m==14.||m==15.){
-   vec3 ink=texture(printing,uv*vec2(1.,2048./2688.)).rgb;
+   vec3 ink=texture(printing,uv*vec2(1.,2048./2944.)).rgb;
    if(m==13.)base=mix(base,vec3(.86,.602,.265),ink.r);
    else base*=ink*ink;
    rough=.634;
@@ -697,6 +706,10 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  if(bath)pane=0.;
  else if(suite>.5)pane=smoothstep(.0,.46,-refl.z);
  vec3 environment=mix(sky*.67,vec3(.048,.038,.032)+sky*pane*.944+lampLight*.188,indoor);
+ if(m>=96.&&m<=98.){
+   float strip=smoothstep(.34,.82,-refl.x)*(1.-smoothstep(.32,.65,abs(refl.y)));
+   environment+=vec3(.92,1.,1.14)*strip+vec3(2.,1.5,.9)*pow(sat(dot(refl,normalize(toKey))),36.);
+ }
  #ifdef VINYL
    // Broad reflection of the living room windows and nearby warm lamps.
    environment+=vec3(.38,.42,.51)*smoothstep(.43,.96,refl.z)*(1.-smoothstep(.42,.85,abs(refl.y)));
