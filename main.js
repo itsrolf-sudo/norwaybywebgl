@@ -1,3 +1,4 @@
+import {valleyFlock} from "./valley-flock.js"
 import { printMasks } from './gift-paper.js'
 import * as T from 'three'
 import { sky, cloudmap, mountain, ocean, air, finish, blur, worldVert } from './shaders.js'
@@ -203,9 +204,10 @@ export function updateShadow() {
   gl.render(shadowScene, light)
   scene.add(near)
 }
-let updateChristmas
+let updateChristmas, updateFlock
 function draw(t) {
   updateChristmas?.(camera)
+  updateFlock?.(t,camera)
   U.tm.value = t
   camera.updateMatrixWorld()
   U.inv.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse)
@@ -507,6 +509,7 @@ async function init() {
     type: format, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter,
   }), desktop)
   treeLOD.updateTrees(true)
+  updateFlock = valleyFlock(scene,U)
   explorer = await import('./explore.js')
   const loadPet = import('./companion.js').then(async ({ companion }) => {
     pet = await companion(await read('companion.glb.gz'))
@@ -517,7 +520,17 @@ async function init() {
   if (!(DEBUG && location.search.includes('physics'))) draw(0)
   explorer.startTV()
   const testing = DEBUG && location.search.includes('test')
+  let previewFrame
+  function preview(ms) {
+    previewFrame=requestAnimationFrame(preview)
+    if(ms-last<40)return
+    time+=Math.min((ms-last)*.001,.08)
+    last=ms
+    draw(time)
+    frameIndex++
+  }
   function enter(event) {
+    cancelAnimationFrame(previewFrame)
     document.getElementById('game').inert = false
     explorer.controls()
     if (testing) {
@@ -540,6 +553,8 @@ async function init() {
     loading.setAttribute('aria-label', 'Start Norway by WebGL')
     loading.addEventListener('click', enter, { once: true })
     loading.disabled = false
+    last=performance.now()
+    previewFrame=requestAnimationFrame(preview)
   }
   if (DEBUG)
     Object.assign(window, {
