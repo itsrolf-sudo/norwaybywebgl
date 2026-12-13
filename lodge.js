@@ -1,3 +1,4 @@
+import { hearth } from './hearth.js'
 import { kitchenBin } from './bin.js'
 import { monstera } from './monstera.js'
 import { patioChairs } from './vaughn.js'
@@ -471,65 +472,25 @@ export function lodge(samples, sculpture) {
   block(-3.49, -4.224, 0.09, 4.531, 0, 3.71)
   masonry(0.05, 0, -6.943, 2.22, 6.32, 0.87)
   block(0.05, -6.95, 2.35, 1.12, 0, 6.5)
-  // Black steel firebox, refractory lining, shadow reveal and stone hearth
-  B(0.05, 0.987, -6.358, 1.822, 1.414, 0.283, 0x1d1716, metal)
-  for (let j = 0; j < 9; j++) {
-    let w = 1.665 / (j % 2 ? 5 : 6)
-    for (let i = 0; i < (j % 2 ? 5 : 6); i++)
-      B(
-        -0.783 + (i + 0.5) * w,
-        0.442 + j * 0.129,
-        -6.196,
-        w - 0.002,
-        0.126,
-        0.043,
-        tint(0x261b19, 0.71 + rand() * 0.41),
-        stone,
-      )
-  }
-  for (let s of [-1, 1]) {
-    let x = 0.05 + s * 0.865
-    B(x, 0.995, -6.063, 0.118, 1.381, 0.435, black, metal)
-    B(x, 0.998, -5.842, 0.078, 1.316, 0.022, 0x3a3334, metal)
-    B(x - s * 0.046, 1.014, -5.839, 0.009, 1.314, 0.012, bronze, metal)
-  }
-  B(0.05, 1.617, -6.046, 1.846, 0.16, 0.459, black, metal)
-  B(0.05, 1.643, -5.806, 1.816, 0.036, 0.03, 0x625449, metal)
-  B(0.05, 0.17, -6.121, 2.443, 0.34, 1.126, 0x373639, stone)
-  B(0.05, 0.349, -6.102, 2.54, 0.07, 1.173, 0x756865, 18)
-  B(0.05, 0.401, -6.036, 1.86, 0.039, 0.423, black, metal)
-  B(0.05, 1.819, -6.149, 2.325, 0.122, 0.811, 0x935c36, wood)
-  B(0.05, 1.739, -6.149, 2.274, 0.047, 0.723, black, metal)
-  for (let i = 0; i < 11; i++)
-    R(V(i * 0.134 - 0.62, 0.398, -6.164), V(i * 0.134 - 0.62, 0.47, -5.797), 0.013, 0x433533, metal)
-  R(V(-0.734, 0.48, -5.787), V(0.823, 0.48, -5.787), 0.022, 0x40302c, metal)
-
-  block(0.05, -6.067, 2.48, 1.046)
-  for (let s of [-1, 1])
-    for (let j = 0; j < 3; j++)
-      candle(
-        0.05 + s * (0.712 + 0.138 * j),
-        1.88,
-        -6.057 + 0.117 * cos(j * 3),
-        0.113 + 0.089 * ((j + 1) % 3),
-        0.049,
-      )
+  hearth(a)
+  // Retain the seeded layout of the original furnishings.
+  for (let i = 0; i < 149; i++) rand()
   // Mantel clock with brass bezel, hands and ebonised base
   B(-0.284, 1.913, -6.147, 0.367, 0.065, 0.191, frame, wood, null, 0.021)
   R(V(-0.284, 2.094, -6.195), V(-0.284, 2.094, -6.081), 0.182, black, metal, 0.182, 36)
-  R(V(-0.284, 2.094, -6.081), V(-0.284, 2.094, -6.071), 0.16, ivory, ceramic, 0.16, 36)
+  R(V(-0.284, 2.094, -6.081), V(-0.284, 2.094, -6.071), 0.16, 0x241f1a, ceramic, 0.16, 36)
   ring(-0.284, 2.094, -6.064, 0.162, 0.014, brass, metal, [0, 0, 0], 36)
   for (let i = 0; i < 12; i++) {
     let t = (i * PI) / 6
-    B(-0.284 + 0.129 * sin(t), 2.094 + 0.129 * cos(t), -6.062, 0.008, 0.028, 0.008, black, metal, [0, 0, -t])
+    B(-0.284 + 0.129 * sin(t), 2.094 + 0.129 * cos(t), -6.062, 0.008, 0.028, 0.008, brass, metal, [0, 0, -t])
   }
   for (let [u, v] of [
     [-0.061, 0.037],
     [0.069, 0.084],
   ])
-    R(V(-0.284, 2.094, -6.046), V(-0.284 + u, 2.094 + v, -6.046), 0.006, black, metal)
+    R(V(-0.284, 2.094, -6.046), V(-0.284 + u, 2.094 + v, -6.046), 0.006, brass, metal)
   L(-0.284, 2.094, -6.041, 0.014, 0.014, 0.014, brass, metal)
-  vase(0.283, 1.88, -6.096, 0.206, 6, 0x606058)
+  vase(0.283, 1.88, -6.096, 0.206, 6, 0x443127)
   function shelves(x, z, w, h, floor = 0) {
     // Fit the back and boards between the stiles, keeping the front edges fixed.
     const stile = 0.065
@@ -993,17 +954,15 @@ export function lodge(samples, sculpture) {
   ring(-5, 0.468, 2.68, 0.749, 0.014, 0x996744, metal, [PI / 2, 0, 0], 48)
   Y(-5, 0.345, 2.68, 0.592, 0.048, 0x372323, 19, null, 0.61, 32)
   block(-5, 2.68, 1.43, 1.43)
-  for (let [x, z] of [
-    [-5, 2.68],
-    [0.05, -5.964],
-  ]) {
+  {
+    const x = -5, z = 2.68
     for (let j = 0; j < 19; j++) {
       let u = rand() * 6.28,
         d = rand() * 0.543
       L(
         x + cos(u) * d,
         0.44 + rand() * 0.036,
-        z + sin(u) * d * (x < 0 ? 0.78 : 0.284),
+        z + sin(u) * d * 0.78,
         0.085,
         0.046,
         0.062,
@@ -1015,15 +974,15 @@ export function lodge(samples, sculpture) {
     }
     for (let i = 0; i < 7; i++) {
       let u = rand() * 6.28
-      if (x > 0) u = PI * 0.5 + rand() * 0.437 - 0.219
       let vec = V(sin(u), 0.024 + i * 0.016, cos(u))
-      let v = V(x + rand() * 0.42 - 0.21, 0.465 + i * 0.024, z + (rand() - 0.5) * (x < 0 ? 0.316 : 0.188))
+      let v = V(x + rand() * 0.42 - 0.21, 0.465 + i * 0.024, z + (rand() - 0.5) * 0.316)
       let end = v.clone().addScaledVector(vec, 0.331),
         start = v.clone().addScaledVector(vec, -0.33)
       R(start, end, 0.063, i % 2 ? 0x36291e : 0x281e1a, stone, 0.067)
       R(end, end.clone().addScaledVector(vec, 0.006), 0.059, 0x80482e, wood)
     }
   }
+  for (let i = 0; i < 118; i++) rand()
   // Split birch beside the hearth
   for (let i = 0; i < 3; i++)
     for (let j = 0; j < 4 - i; j++) {

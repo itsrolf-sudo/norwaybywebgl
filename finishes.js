@@ -66,7 +66,35 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    strength=1.62;
    shine=.057;
  #else
- if(m==65.){
+ if(m==72.){
+   float pulse=sin(12.*tm+31.*p.x)*.09+sin(27.*tm+15.*p.z)*.05;
+   return vec3(14.,6.,1.15)*(1.+pulse);
+ }else if(m==71.){
+   rough=.49;shine=.07; base*=.68;
+ }else if(m==70.){
+   uv=vec2((p.y+p.z)*1.23,p.x*.31);
+   uv.x+=.009*sin(11.*p.x+4.*p.z);
+   dat=texture(joinery,uv).rgb;
+   vec3 pores=texture(schist,uv*vec2(7.,2.)).rgb;
+   base*=vec3(.305,.43,.52)*max(.1,1.+(dat.b-.5)*2.57+(pores.b-.5)*2.13);
+   dat.rg=mix(dat.rg,pores.rg,.4);strength=1.47;rough=.57;
+ }else if(m==67.||m==68.||m==69.){
+   uv=(p.xy+p.z*vec2(.78,.34))*(m==67.?1.37:4.7);
+   dat=texture(schist,uv).rgb;
+   float grit=texture(schist,uv*3.9).b;
+   base*=max(.18,.95+2.2*(dat.b-.5)+1.63*(grit-.5));
+   strength=1.85;rough=.86;
+   if(m==67.)base*=.275*(1.-.85*smoothstep(.68,1.43,p.y+.27*(grit-.5)));
+   else{
+     float heat=noise(p*1.5+vec3(0.,-.14*tm,0.));
+     float fissure=1.-smoothstep(.013,.069,abs(dat.b+.24*grit-.62));
+     float live=m==69.?.12+heat:smoothstep(.44,.83,heat+.19*sin(49.*p.y));
+     float ember=fire2*live*(.062+fissure*2.12)*(.31+grit);
+     float ash=(.18+.52*sat(dot(room(n),vec3(-.36,.72,.54)))+.29*fire2)*ao;
+     return base*(.52+grit)*ash+vec3(1.,.118+.067*ember,.006)*ember;
+   }
+ }else if(m==65.){
+
    rough=.35;strength=0.;
  }else if(m==66.){
    uv=vec2(uv.x*3.6,uv.y*.82);
@@ -345,6 +373,11 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    rough=.786;strength=2.34;
  }else if(m==3.){
    rough=.276;shine=.45;
+   if(abs(p.x-.05)<1.02 && p.y<1.74 && abs(p.z+6.)<.4){
+     vec3 pit=texture(schist,p.xy*4.31+p.z*2.18).rgb;
+     base*=.44+.68*(pit.b-.5);
+     rough=.48+.26*(pit.b-.5);shine=.24;
+   }
  }else if(m==4.||m==12.||m==16.){
    uv*=m==12.?1.29:2.05;
    dat=m==12.?texture(checks,uv).rgb:texture(twill,uv).rgb;
@@ -447,7 +480,7 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  vec3 warm=vec3(1.,.548,.24),orange=vec3(1.,.399,.099);
  if(bath)warm=vec3(.86,.603,.405);
  float sculpt=dot(nl-room(on),normalize(toKey));
- vec3 lampLight=warm*bake.r*6.*max(.53,1.+sculpt)+orange*bake.g*9.*burn*max(.5,1.+dot(nl-room(on),normalize(toFire)));
+ vec3 lampLight=warm*bake.r*6.*max(.53,1.+sculpt)+orange*bake.g*(outside?9.:11.3)*burn*max(.5,1.+dot(nl-room(on),normalize(toFire)));
  vec3 light=ambient*ao+lampLight*mix(.61,1.,ao)+sunTint*3.36*ndl*occ;
  if((m>=22.&&m<28.)||m==37.)light=mix(light,vec3(dot(light,vec3(.4,.4,.2))),.62)+vec3(.14,.15,.18);
  if(m>=43. && m<=46.){
@@ -501,6 +534,29 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    vec2 q=mat2(.9759,-.21823,.21823,.9759)*(p.xz+vec2(4.951,9.263));
    float gap=length(max(abs(q)-1.1*vec2(.041,.031),0.));
    light*=1.-.76*exp(-gap*126.);
+ }
+ // Firebrick bounce inside the opening, independent of the room light bake.
+ if(abs(p.x-.05)<1.42 && p.z> -6.62 && p.z< -5.19 && p.y<3.){
+   if(p.y<1.74){
+     vec3 ray=vec3(.05+.12*sin(5.2*tm),.788,-6.04)-p;
+     ray.x*=.63;
+     float response=.19+.81*sat(dot(nl,normalize(ray)));
+     float cover=m==67.?.84:.13;
+     light+=vec3(1.,.245,.048)*burn*response*cover*1.95/(.123+dot(ray,ray));
+   }
+   if(p.y>1.78){
+     const vec3 candles[5]=vec3[5](vec3(-.966,2.06,-6.018),vec3(-.839,2.196,-6.078),
+        vec3(-.685,2.119,-6.01),vec3(.802,2.156,-6.076),vec3(.994,2.041,-5.989));
+     for(int i=0;i<5;i++){
+       vec3 ray=candles[i]-p;
+       float r2=dot(ray,ray);
+       float pulse=1.+.084*sin(tm*9.+float(i)*4.)+.045*sin(tm*21.+p.x);
+       float wrap=m==71.?.45:.095;
+       float diffuse=wrap+.82*sat(dot(nl,normalize(ray)));
+       float gleam=pow(sat(dot(refl,normalize(ray))),24.)*shine;
+       light+=vec3(1.,.445,.115)*(.074*pulse/(.009+r2))*(diffuse+gleam*6.);
+     }
+   }
  }
  vec3 color=base*light*(1.+fr*fuzz);
  float gloss=highlight(vl,nl,toKey,rough);
@@ -610,10 +666,6 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    vec3 d=vec3(-4.4995,1.196,-9.114)-p;
    float pool=exp(-sq(d.x*11.)-sq(d.y*5.8));
    color+=vec3(.19,.206,.225)*pool*(.31+.69*sat(dot(nl,normalize(d))))*ao;
- }
- // Diffuse edge scattering in the pillar candles
- if(m==17.&&p.y>1.88&&p.y<2.282&&abs(p.z+6.03)<.172&&abs(p.x)>.55&&abs(p.x)<1.15){
-   color+=vec3(1.,.554,.213)*(.288+.86*smoothstep(1.97,2.231,p.y));
  }
  if(m==66.){
    float folds=texture(schist,uv).b;

@@ -6,17 +6,16 @@ export const fires = [world(-5, 0.424, 2.68), world(0.05, 0.411, -5.957)]
 const chimney = world(2.99, 7.62, -0.063)
 export function effects() {
   add({ bowl: fires[0], hearth: fires[1], flue: chimney })
-  for (let i = 0; i < 2; i++) {
+  {
     let flame = mat(
       worldVert,
       common +
         `
    varying vec3 w;
-   uniform vec3 bowl,hearth;uniform float fire1,fire2;
+   uniform vec3 bowl;uniform float fire1;
    void main(){
-    const int typeid=${i};
-    vec3 center=typeid==0?bowl:hearth;
-    float live=typeid==0?fire1:fire2;
+    vec3 center=bowl;
+    float live=fire1;
     if(live<.005)discard;
     vec3 dir=normalize(w-eye);
     float t=dot(center-eye,dir);
@@ -27,7 +26,7 @@ export function effects() {
      if(y>0.&&y<1.22){
       vec3 s=p;
       s.x+=.097*sin(4.8*y-4.1*tm)*y;
-      float d=length(s.xz*vec2(1.,typeid==1?1.74:1.08));
+      float d=length(s.xz*vec2(1.,1.08));
       float a=noise(s*vec3(.54,.229,.54)+vec3(.091,-tm*.38,.44))+.37*noise(s*.99-tm*vec3(.13,.624,.07));
       float f=a-d*.811-y*.662+.058;
       float tendrils=noise(s*vec3(2.331,.72,2.44)+vec3(.121,-tm*.61,.546));
@@ -44,10 +43,52 @@ export function effects() {
       { transparent: true, depthWrite: false, blending: T.AdditiveBlending, premultipliedAlpha: true },
     )
     let mesh = new T.Mesh(new T.BoxGeometry(1.53, 1.34, 1.53), flame)
-    mesh.position.copy(fires[i]).y += 0.63
+    mesh.position.copy(fires[0]).y += 0.63
     mesh.renderOrder = 2
     scene.add(mesh)
   }
+  // Each flame layer is depth tested against the logs, grate and brick returns.
+  const sheets = new T.BufferGeometry()
+  const vertices = [], coords = []
+  for (let k = 0; k < 5; k++) {
+    for (const [u,v] of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]) {
+      vertices.push((u-.5)*1.49,v*1.061,(k-2)*.082)
+      coords.push(u,v,k)
+    }
+  }
+  sheets.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
+  sheets.setAttribute('plume',new T.Float32BufferAttribute(coords,3))
+  const tongues = mat(`
+    attribute vec3 plume;
+    varying vec3 q;
+    void main(){q=plume;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
+  `,common+`
+    uniform float fire2;
+    varying vec3 q;
+    void main(){
+      if(fire2<.005)discard;
+      float x=q.x-.5, y=q.y/fire2, k=q.z;
+      float flow=tm*(.39+.037*k);
+      vec3 seed=vec3(x*1.49,y*.54-flow,.19*k);
+      float curl=noise(seed*.73)-.5;
+      x+=curl*(.09+.29*y)+.024*sin(y*13.-flow*8.+k)*y;
+      float plume=noise(vec3(3.2*x,.49*y-flow,.171*k));
+      float detail=noise(vec3(x*7.8,y*1.7-1.8*flow,k*.24));
+      float fuel=.54+.24*cos(17.*x+.9*k)+.13*sin(38.*x-k);
+      float falloff=1.-smoothstep(.13,.49,abs(x));
+      float height=(fuel*.68+plume*.58+curl*.31)*falloff*(1.-.18*abs(k-2.));
+      float field=height-1.14*y+.37*(plume-.5)+.23*(detail-.5);
+      float edge=smoothstep(-.038,.057,field)*smoothstep(.006,.12,y)*falloff*(1.-smoothstep(.87,1.,y));
+      float hot=smoothstep(.01,.39,field);
+      vec3 emission=mix(vec3(2.1,.20,.008),vec3(5.4,2.21,.26),hot);
+      emission+=vec3(1.9,1.6,.79)*pow(hot,4.);
+      gl_FragColor=vec4(emission*edge*fire2*(.15+.61*detail)*(k>3.5?.032:k>2.5?.45:1.),edge);
+    }`,{transparent:true,depthWrite:false,blending:T.AdditiveBlending,premultipliedAlpha:true})
+  const flames = new T.Mesh(sheets,tongues)
+  flames.position.copy(world(.05,.451,-6.077))
+  flames.rotation.y=-.39
+  flames.renderOrder=2
+  scene.add(flames)
   const particle = `
  attribute vec4 prm;
  uniform float tm,fire1,fire2;
@@ -80,7 +121,7 @@ export function effects() {
   }else{
    bool inside=k>2.5;
    t=fract(u+tm*(.55+v*.36));
-   p=(inside?hearth:bowl)+vec3((j-.5)*.82+sin(8.*t+u*26.)*.14,(inside?.998:1.77)*t,(v-.5)*.52);
+   p=(inside?hearth:bowl)+vec3((j-.5)*.82+sin(8.*t+u*26.)*.14,(inside?.998:1.77)*t,(v-.5)*(inside?.18:.52));
    size=.017*(1.-t*.51);c=vec4(5.,1.59,.1,(inside?fire2:fire1)*(1.-t));
   }
   vec4 q=viewMatrix*vec4(p,1.);
