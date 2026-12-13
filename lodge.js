@@ -546,7 +546,8 @@ export function lodge(samples, sculpture) {
     B(x, floor + h - 0.074, z + 0.159, span, 0.015, 0.017, glow(1.54), emissive)
     block(x, z, w, 0.43, floor, floor + h)
   }
-  shelves(-2.102, -6.423, 1.648, 2.78)
+  // Keep the seeded book arrangements and furnishings beyond the removed left shelf.
+  for (let i = 0; i < 1179; i++) rand()
   shelves(2.17, -6.423, 1.817, 2.78)
   shelves(0.27, -9.73, 2.59, 2.248, 3.135)
   function seat(x, y, z, turn, w, c, blanket = false) {
