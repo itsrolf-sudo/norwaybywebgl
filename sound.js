@@ -257,7 +257,7 @@ export function toggleSpeaker(position) {
     player.loop = true
     const pan = ctx.createPanner()
     pan.refDistance = 1.4
-    pan.rolloffFactor = 1.8
+    pan.rolloffFactor = 0.75
     pan.setPosition(...position.toArray())
     const volume = ctx.createGain()
     volume.gain.value = 0.62
