@@ -34,6 +34,7 @@ for (const n of [
   'musical-cat-painting.jpg',
   'publishing.jpg',
   'lamps.gz',
+  'circuits.gz',
   'fjell.jpg',
   'map.gz',
   'surf.jpg',

@@ -71,6 +71,7 @@ export function fitBath(g, material, index, trimIndex) {
   const count = door.geometry.attributes.position.count
   const light = new T.BufferAttribute(new Float32Array(3 * count), 3)
   for (let i = 0; i < count; i++) light.setXYZ(i, 0.34, 0, 0.94)
+  door.geometry.setAttribute('circuit', new T.BufferAttribute(new Uint8Array(count), 1))
   door.geometry.setAttribute('baked', light)
   // Two planes with low-iron edge tint and glancing reflections of the downlights.
   const glass = new T.ShaderMaterial({

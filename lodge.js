@@ -81,7 +81,7 @@ export function bedroomVisibility(eye) {
   // bed from this part of the lodge. Always include it in the solar pass.
   bedding.visible = !(p.z > -9.92 && p.x > -8.95 && p.x < 3.27 && p.y < 3.1 && p.y > 0.04)
 }
-export function lodge(samples, sculpture) {
+export function lodge(samples, sculpture, circuits) {
   let a = new Batch(cabinFrame),
     b = new Batch(cabinFrame)
   a.panels = []
@@ -1063,6 +1063,8 @@ export function lodge(samples, sculpture) {
   mesh.geometry.setAttribute('baked', new T.BufferAttribute(bake.light, 3))
   mesh.renderOrder = -1
   if (samples) {
+    if (circuits.length !== mesh.geometry.attributes.position.count) throw Error('Stale cabin light bake')
+    mesh.geometry.setAttribute('circuit', new T.BufferAttribute(circuits, 1))
     mountBin(mesh.material)
     const g = mesh.geometry,
       bed = new T.BufferGeometry(),

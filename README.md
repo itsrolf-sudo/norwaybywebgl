@@ -12,12 +12,14 @@ The supplied Morning Mist soundtrack loops in the background and shares the M mu
 
 Walk diagonally right to the illuminated steps. Cross the deck toward the middle glass panel. It opens automatically. The staircase on the left leads up to the loft. Walk past the end of the stairs on the left to reach the dining table and kitchen. Walk to the right of the fireplace and through the open timber door for the bedroom. The en-suite is through the timber pocket door beside the bedroom wardrobe. Approach from either side to slide it open. Both the terrace bowl and the living-room hearth can be lit and extinguished from nearby.
 
+Both downstairs lighting circuits start on. Face the ivory rocker beside the large living room painting or on the kitchen window post next to the counter. Press E or tap the prompt. The living room circuit includes the mantel candles and Christmas tree. The fireplace, loft and bedroom remain independent.
+
 | Input | Action |
 | --- | --- |
 | WASD and Shift | Walk and move faster |
 | Mouse or arrow keys | Look around |
 | Esc | Release the pointer |
-| E | Toggle the nearby fire |
+| E | Use the nearby interaction, including wall switches and fires |
 | H | Open controls and viewpoints |
 | 1 to 7 | Go to the trail, terrace, hearth, loft, fjord lookout, kitchen or bedroom |
 | R | Return to the opening view |
@@ -70,9 +72,9 @@ node -e "require('sharp')(require('fs').readFileSync('n2.raw'),{raw:{width:1024,
 
 The release includes all prepared assets. The extra tools in this section are optional for anyone changing the model.
 
-The fixed opaque geometry casts shadows in an offline ray visibility pass. The three channels in room.jpg store square-root encoded lamp response, fire response and local ambient visibility on flat surfaces. lamps.gz stores the corresponding values for vertices on curved objects and small details. lightmap.js builds the same secondary UVs at runtime. The shader modulates firelight with the two live fire controls. The sunlight shadow map and cloud transmittance stay dynamic. Room reflections combine an environment lookup, approximated window visibility and highlights from local lights.
+The fixed opaque geometry casts shadows in an offline ray visibility pass. The three channels in room.jpg store square-root encoded lamp response, fire response and local ambient visibility on flat surfaces. lamps.gz stores the corresponding values for vertices on curved objects and small details. circuits.gz records each lamp circuit’s fraction of that response, with four bits each for the living room and kitchen. Panel weights occupy the unused lightmap alpha channel and mesh weights use one byte per vertex. The shader decodes panel weights before interpolation to preserve light spill. lightmap.js builds the same secondary UVs at runtime. The shader modulates firelight with the two live fire controls. The sunlight shadow map and cloud transmittance stay dynamic. Room reflections combine an environment lookup, approximated window visibility and highlights from local lights.
 
-After changing cabin geometry, emitters or object order, regenerate both lighting files together. Run the following on Linux with GCC, OpenMP, gzip and the Embree 4 runtime installed as libembree4.so.4. Use bash bake.sh without the argument for a quick test. The offline copy of the scene in dump.js uses the same procedural seed as the browser. Changes to random number consumption before cabin construction must be mirrored in dummy.js.
+After changing cabin geometry, emitters or object order, regenerate all three lighting files together. Run the following on Linux with GCC, OpenMP, gzip and the Embree 4 runtime installed as libembree4.so.4. Use bash bake.sh without the argument for a quick test. The offline copy of the scene in dump.js uses the same procedural seed as the browser. Changes to random number consumption before cabin construction must be mirrored in dummy.js.
 
 ```sh
 bash bake.sh full

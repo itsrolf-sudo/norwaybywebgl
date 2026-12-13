@@ -9,6 +9,7 @@ vec2 atlas(vec2 p){
  return .15625+.6875*(x-lo)/(hi-lo)+.15625*(p-x)/mix(vec2(5880.,3870.),vec2(5880.,8640.),step(hi,p))+.5/4096.;
 }
 uniform float tm,exterior;
+uniform vec2 roomLights;
 uniform vec3 solar,eye;
 uniform mat4 smat;
 uniform sampler2DShadow shadowTex;

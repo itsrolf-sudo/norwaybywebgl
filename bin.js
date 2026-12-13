@@ -137,6 +137,7 @@ export function kitchenBin(batch) {
       const count = mesh.geometry.attributes.position.count
       const light = new Float32Array(count * 3)
       for (let i = 0; i < count; i++) light.set([0.23, 0.08, 0.93], i * 3)
+      mesh.geometry.setAttribute('circuit', new T.BufferAttribute(new Uint8Array(count).fill(15), 1))
       mesh.geometry.setAttribute('baked', new T.BufferAttribute(light, 3))
       return mesh
     }

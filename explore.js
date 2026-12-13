@@ -1,4 +1,5 @@
 import {flyby,preloadBirds} from "./flyby.js"
+import { installSwitches, flipSwitch, updateSwitches, switchPrompt } from './switches.js'
 let birdsPending=true
 import {pantryBlocks,pantryPrompt,startPantry,updatePantry} from "./pantry.js"
 import {pantrySound} from "./sound.js"
@@ -109,7 +110,9 @@ function look(x, y) {
 }
 const speakerId = 4 + taps.length, bowlId = speakerId + 1
 const speaker = new T.Vector3(), dirA9 = new T.Vector3()
+const switchId = bowlId + 2
 function interactNearby() {
+  if (interact >= switchId) return flipSwitch(interact - switchId)
   if(interact===bowlId+1)return startPantry(kitchenLabel,pantrySound)
   if (interact === bowlId) return fill()
   if (interact === speakerId) return toggleSpeaker(speaker)
@@ -174,6 +177,7 @@ export function activate(e) {
   enableTVSound()
 }
 export function controls() {
+  installSwitches()
   preloadBirds()
   $('sound').onclick = () => audio(true)
   $('full').onclick = full
@@ -188,7 +192,7 @@ export function controls() {
       }),
   )
   canvas.addEventListener('pointerdown', (e) => {
-    if(document.pointerLockElement && e.button===0 && interact===bowlId+1)return interactNearby()
+    if(document.pointerLockElement && e.button===0 && interact>=bowlId+1)return interactNearby()
     wake()
     canvas.setPointerCapture(e.pointerId)
     if (e.pointerType === 'touch' && e.clientX < innerWidth * 0.42) {
@@ -357,6 +361,11 @@ export function advance(dt, t, cat) {
     interact < 0
       ? ''
       : (ignition[interact] ? 'Extinguish' : 'Light') + (interact ? ' fireplace' : " fire pit"))
+  const light = updateSwitches(dt, p)
+  if (light >= 0) {
+    interact = switchId + light
+    msg = switchPrompt(light)
+  }
   if ($('label').textContent !== msg) $('label').textContent = msg
   $('action').hidden = interact < 0 || !active
   listen(indoor, t)

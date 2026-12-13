@@ -39,11 +39,12 @@ export function appendVinyl(batch, bytes) {
   const scale = height / (max - min)
   batch.put(g, x, floor - min * scale, z, scale, scale, scale, 0xffffff, 36)
 }
-export function displayVinyl(bytes, light) {
+export function displayVinyl(bytes, light, circuits) {
   const batch = new Batch(cabinFrame)
   batch.panels = []
   appendVinyl(batch, bytes)
   const mesh = batch.emit(surface({ LODGE: 1, VINYL: 1 }, { side: T.FrontSide }))
+  mesh.geometry.setAttribute('circuit', new T.BufferAttribute(circuits, 1))
   mesh.geometry.setAttribute('baked', new T.BufferAttribute(light, 3, true))
   mesh.renderOrder = -1
 }

@@ -300,7 +300,11 @@ export async function companion(bytes) {
       U.catJoints.value[i].setFromMatrixPosition(joints[i].matrixWorld)
     }
     fire.intensity = U.fire2.value * (2.6 + 0.24 * sin(clock * 13))
-    key.intensity = 0.92 + 0.56 * max(0, 1 + min(p.z, 0) / 6)
+    const lamps = U.roomLights.value
+    const t = clamp((p.x + 6.1) / 3, 0, 1)
+    const circuit = p.y > 3 || p.z < -10 ? 1 : lamps.y + t * (lamps.x - lamps.y)
+    fill.intensity = .65 + .8 * circuit
+    key.intensity = .46 + .46 * circuit + 0.56 * max(0, 1 + min(p.z, 0) / 6)
     bounds.center.copy(body.position).applyMatrix4(cabinFrame).y += 0.18 * size
     camera.updateMatrixWorld()
     clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)

@@ -215,6 +215,12 @@ void main(){
  a=surface;grain=uv;
  #ifdef LODGE
  irradiance=baked;
+ #ifndef USE_INSTANCING
+ if(baked.z>=0.){
+   vec2 shares=vec2(floor(circuit/16.),mod(circuit,16.))/15.;
+   irradiance.r*=sqrt(max(0.,1.-dot(shares,1.-roomLights)));
+ }
+ #endif
  // Pivot just the mixer lever vertices in the shared, baked mesh.
  if(surface.w>=77. && surface.w<=79.){
    bool kitchen=surface.w==77.;
@@ -301,7 +307,14 @@ void main(){
  gl_FragColor=vec4(branches,1.);
  return;
  #endif
- if(m==7.){gl_FragColor=vec4(a.rgb,1.);return;}
+ if(m==7.){
+   float power=1.;
+   if(p.z<-.11 && p.z> -10.04 && p.x<5. && !(p.z< -6.4 && p.y>3.12))
+     power=p.x< -4.8 || (p.x< -3.75 && p.z< -8.96) ? roomLights.y : roomLights.x;
+   if(a.r>20. && power==0.)discard;
+   gl_FragColor=vec4(mix(vec3(.04,.042,.044),a.rgb,power),1.);
+   return;
+ }
  #ifdef LODGE
  gl_FragColor=vec4(cabin(n,p,v,m),1.);return;
  #else
@@ -386,11 +399,11 @@ void main(){
       float cosine=abs(delta.y)*inversesqrt(.001+dot(delta,delta));
       spot=.287+2.04*cosine*cosine*cosine;
     }
-    artificial+=point(nl,lamp.xyz,p,lamp.w*spot,.065);
+    artificial+=point(nl,lamp.xyz,p,lamp.w*spot*(i<9?1.:i<12?roomLights.y:roomLights.x),.065);
    }
-   artificial+=point(nl,vec3(-.7,4.8,-3.1),p,6.,1.4)*inner;
+   artificial+=point(nl,vec3(-.7,4.8,-3.1),p,6.,1.4)*inner*roomLights.x;
    artificial+=point(nl,vec3(1.6,4.2,-7.7),p,3.4,.8)*inner;
-   artificial+=vec3(.156,.074,.025)*smoothstep(3.2,.24,abs(p.z))*smoothstep(5.75,4.4,abs(p.x));
+   artificial+=vec3(.156,.074,.025)*roomLights.x*smoothstep(3.2,.24,abs(p.z))*smoothstep(5.75,4.4,abs(p.x));
  }
  float spec=pow(sat(dot(reflect(-v,n),solar)),6./sq(rough));
  vec3 color=albedo*(ambient+direct+artificial)+sunTint*(spec*sheen+.9*sparkle)*exposure;

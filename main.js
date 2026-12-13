@@ -66,6 +66,7 @@ export function add(params) {
 }
 add({
   tm: 0,
+  roomLights: new T.Vector2(1, 1), // Living room, kitchen
   tapAngles: V(0,0,0),
   solar: sun,
   catJoints: Array.from({ length: 6 }, () => V(0, -100, 0)),
@@ -311,7 +312,8 @@ async function init() {
     twill,
     hide,
     checks,
-    radiance,
+    roomMap,
+    shares,
     samples,
     vinylData,
     vinylPaint,
@@ -339,6 +341,7 @@ async function init() {
     tex('hide.jpg', true),
     tex('check.jpg', true),
     tex('room.jpg'),
+    read('circuits.gz'),
     read('lamps.gz'),
     read('vinyl.gz'),
     tex('vinyl.jpg'),
@@ -437,6 +440,22 @@ async function init() {
   noise3.needsUpdate = true
   noise3.minFilter = noise3.magFilter = T.LinearFilter
   elevations = new Int16Array(heights.buffer)
+  // Keep the existing sampler count. Pack the two circuit weights into
+  // the unused alpha channel without premultiplying the lightmap RGB.
+  const { width, height } = roomMap.image
+  const sheet = document.createElement('canvas')
+  sheet.width = width
+  sheet.height = height
+  const buffer = sheet.getContext('2d')
+  buffer.drawImage(roomMap.image, 0, 0)
+  const pixels = buffer.getImageData(0, 0, width, height).data
+  sheet.width = 0
+  roomMap.dispose()
+  for (let i = 0; i < width * height; i++) pixels[4 * i + 3] = shares[i]
+  const circuits = shares.slice(width * height)
+  const radiance = new T.DataTexture(new Uint8Array(pixels.buffer), width, height)
+  radiance.magFilter = T.LinearFilter
+  radiance.needsUpdate = true
   radiance.generateMipmaps = false
   radiance.anisotropy = 1
   radiance.minFilter = T.LinearFilter
@@ -487,9 +506,10 @@ async function init() {
   const geo = await import('./geo.js')
   // The sculpture is baked last, but culled separately at runtime.
   const vinylStart = samples.length - 3 * new DataView(vinylData.buffer).getUint16(0, true)
-  lodge.lodge(samples.subarray(0, vinylStart))
+  const split = circuits.length - (samples.length - vinylStart) / 3
+  lodge.lodge(samples.subarray(0, vinylStart), undefined, circuits.subarray(0, split))
   const { displayVinyl } = await import('./vinyl.js')
-  displayVinyl(vinylData, samples.slice(vinylStart))
+  displayVinyl(vinylData, samples.slice(vinylStart), circuits.subarray(split))
   seed = 3894572356 // Keep the terrain and forest distribution independent of furniture edits.
   await stage(80)
   land.land()

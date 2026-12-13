@@ -65,24 +65,32 @@ const { chromium } = require('playwright-core')
         go(2)
         for (let point of [
           [1.54, -1.15],
-          [3.93, -1.15],
+          // Pass the A9 on the sofa side before turning toward the switch.
+          [3.39, -1.15],
+          [3.39, -1.94],
+          [3.96, -5.4],
           [3.93, -6.8],
           [3.93, -10.65],
           [2.18, -11.19],
           [0.59, -11.81],
           [0.59, -14.24],
-          [-1.85, -14.95],
-          [-1.85, -15.67],
+          // Approach the desk along the clear side of the chair.
+          [-0.72, -14.95],
+          [0.23, -14.95],
           [0.37, -15.67],
           [0.59, -14.19],
           [0.59, -11.18],
           [3.93, -11.04],
           [3.93, -9.12],
-          [3.93, -1.17],
+          [3.39, -1.94],
+          [3.39, -1.17],
         ])
           place(...point)
         go(6)
         for (let [x, z] of [
+          [3.93, -1.15],
+          [-1.49, -14.94],
+          [-1.85, -15.67],
           [-2, -13],
           [0, -12.96],
           [1, -16.45],
@@ -103,6 +111,24 @@ const { chromium } = require('playwright-core')
         return result
       }),
     )
+    await p.evaluate(() => {
+      const levels = () => U.roomLights.value.toArray().join()
+      if (levels() !== '1,1') throw Error('Both rooms should start lit')
+      for (const [kitchen, expected] of [[false, '0,1'], [true, '0,0'], [false, '1,0'], [true, '1,1']]) {
+        go(2)
+        camera.position.copy(world(kitchen ? -8.15 : 3.96, 1.66, kitchen ? -8.35 : -5.4))
+        if (!explorer.allowed(camera.position.x, camera.position.z)) throw Error('Blocked switch')
+        look((kitchen ? -1 : 1) * Math.PI / 2 / .00221, .29 / .00217)
+        advance(.01, 1)
+        const action = document.getElementById('action')
+        if (!action.textContent.includes(kitchen ? 'kitchen lights' : 'living room lights'))
+          throw Error('Missing switch prompt')
+        if (kitchen) action.click()
+        else dispatchEvent(new KeyboardEvent('keydown', { key: 'e' }))
+        for (let i = 0; i < 15; i++) advance(1 / 60, 2 + i / 60)
+        if (levels() !== expected || U.fire2.value !== 1) throw Error('Room lighting leaked')
+      }
+    })
     await p.keyboard.press('1')
     await p.keyboard.down('w')
     console.log(
@@ -117,16 +143,21 @@ const { chromium } = require('playwright-core')
     await p.keyboard.up('w')
     await p.keyboard.press('3')
     await p.evaluate(() => {
-      move(-0.925 * 1.171, -0.38 * 1.171)
-      move(0.38 * 3.72, -0.925 * 3.72)
-      look(354, 205)
+      // Use the right aisle to avoid the lounge chair and Christmas tree.
+      for (const [x,z] of [[1.51,-1.26], [1.51,-4.89], [.12,-4.89]]) {
+        const target = world(x,0,z)
+        move(target.x-camera.position.x, target.z-camera.position.z)
+      }
+      look(0, 265)
       advance(0.016, 2)
     })
-    console.log('Fire prompt', await p.locator('#action').textContent())
+    if (!(await p.locator('#action').textContent()).includes('Extinguish fireplace'))
+      throw Error('Missing fireplace prompt')
     await p.keyboard.press('e')
     console.log(
       await p.evaluate(() => {
         for (let i = 0; i < 19; i++) advance(0.063, 4 + i * 0.063)
+        if (U.fire2.value > .01 || U.roomLights.value.x !== 1) throw Error('Fire did not extinguish independently')
         return [U.fire2.value, camera.position.toArray()]
       }),
     )
@@ -134,6 +165,7 @@ const { chromium } = require('playwright-core')
     console.log(
       await p.evaluate(() => {
         for (let i = 0; i < 19; i++) advance(0.063, 6 + i * 0.063)
+        if (U.fire2.value < .99) throw Error('Fire did not relight')
         return [U.fire2.value]
       }),
     )

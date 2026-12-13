@@ -323,3 +323,16 @@ export function windowCall(p,tit){
   }
   setTimeout(()=>pan.disconnect(),420)
 }
+
+export function switchClick(position, on) {
+  if (!enabled || !ctx) return
+  const pan = ctx.createPanner()
+  pan.setPosition(...position.toArray())
+  pan.refDistance = 1.25
+  pan.connect(master)
+  // Detent snapping over centre, followed by the rocker hitting the stop.
+  burst(white, pan, .021, .17, on ? 3800 : 3250, 0, 'bandpass')
+  burst(brown, pan, .046, .31, on ? 940 : 800, .013)
+  burst(white, pan, .028, .074, 1680, .015, 'bandpass')
+  setTimeout(() => pan.disconnect(), 350)
+}

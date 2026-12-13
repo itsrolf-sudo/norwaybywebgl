@@ -28,11 +28,18 @@ bool lit(V p,V dir,float range){
  return r.far>0;
 }
 struct Panel{float x,y,w,h;V p,u,v,n;};
-struct Lamp{V p;float k;};
+enum Circuit { Independent, Living, Kitchen };
+struct Lamp{V p;float k;Circuit circuit=Independent;};
+// Classify at the source, before converting to world space. The loft and
+// exterior, like the bedroom suite, are separate from the downstairs circuits.
+Circuit circuitFor(V p){
+ if(p.z>=0 || p.z<=-10 || p.x>5 || (p.y>3.12f && p.z< -6.4f))return Independent;
+ return p.x< -4.8f ? Kitchen : Living;
+}
 vector<Lamp> lamps;
 int spots, bedside, bedroom;
 V world(V p){return {6.32f+.924909f*p.x-.380188f*p.z,p.y,-19.6f+.380188f*p.x+.924909f*p.z};}
-struct Pixel{unsigned char warm,fire,sky;};
+struct Pixel{unsigned char warm,fire,sky,shares;};
 unsigned char enc(float a){return min(255.f,sqrtf(max(0.f,a))*255+.5f);}
 int quality;
 V hemi[64],disk[32];
@@ -50,7 +57,7 @@ Pixel bake(V p,V n,int id,bool vertex){
   ao+=lit(p,dir,.048f+.79f*(((i*11)%k+.5f)/k));
  }
  ao/=k;
- float warm=0,fire=0;
+ float warm=0,fire=0,living=0,kitchen=0;
  for(int j=0;j<(int)lamps.size();j++){
   auto l=lamps[j];V delta=l.p-p;
   float d2=delta.dot(delta);
@@ -76,8 +83,13 @@ Pixel bake(V p,V n,int id,bool vertex){
   }
   w*=seen/count;
   if(flame)fire+=w;else warm+=w;
+  if(l.circuit==Living)living+=w;
+  if(l.circuit==Kitchen)kitchen+=w;
  }
- return{enc(warm/6),enc(fire/9),enc(ao)};
+ // Two 4-bit visibility fractions. Preserve all three original channels.
+ int a=warm?lroundf(15*living/warm):0;
+ int kitchenShare=warm?min(15-a,int(lroundf(15*kitchen/warm))):0;
+ return{enc(warm/6),enc(fire/9),enc(ao),static_cast<unsigned char>(16*a+kitchenShare)};
 }
 int main(int argc,char**argv){
  quality=argc>1;
@@ -95,8 +107,8 @@ int main(int argc,char**argv){
  vector<V>N(nv),uv(nv);vector<Panel>panel(np);
  read(P,12*nv);read(N.data(),12*nv);read(I,nt*12);read(uv.data(),nv*12);read(panel.data(),np*sizeof(Panel));
  lamps={{world({-5,.81,2.68}),3.85},{world({.05,1.048,-5.467}),6.45}};
- for(int i=0;i<nl;i++){Lamp l;read(&l,16);l.p=world(l.p);lamps.push_back(l);}
- auto light=[](V p,float watts){lamps.push_back({world(p),watts});};
+ for(int i=0;i<nl;i++){Lamp l;read(&l.p,12);read(&l.k,4);l.circuit=circuitFor(l.p);l.p=world(l.p);lamps.push_back(l);}
+ auto light=[](V p,float watts){lamps.push_back({world(p),watts,circuitFor(p)});};
  light({2.97,4.27,-8.5},2.4);light({-1.74,4.69,-3.38},2.8);light({1.85,4.74,-4.6},3.2);
  light({-3.97,3.75,-4.26},2.2);light({-1.89,4.98,-8.31},1.84);
  for(float x=-8.6;x< -4.8;x+=.58)light({x,1.636,-9.53},.39);
@@ -139,5 +151,12 @@ int main(int argc,char**argv){
   for(int j=-1;j<=h;j++)for(int i=-1;i<=w;i++)if(i<0||i==w||j<0||j==h)
    map[(y+j)*2048+x+i]=map[(y+clamp(j,0,int(h)-1))*2048+x+clamp(i,0,int(w)-1)];
  }
- ofstream("radiance.bin",ios::binary).write((char*)map.data(),map.size()*3);
+ ofstream masks("circuits.bin",ios::binary);
+ vector<unsigned char> rgb(map.size()*3);
+ for(size_t i=0;i<map.size();++i){
+   memcpy(&rgb[3*i],&map[i],3);
+   masks.put(map[i].shares);
+ }
+ for(auto v:verts)masks.put(v.shares);
+ ofstream("radiance.bin",ios::binary).write((char*)rgb.data(),rgb.size());
 }
