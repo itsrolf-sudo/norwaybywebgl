@@ -186,7 +186,7 @@ export function lodge(samples, sculpture) {
     for (let s of [-1, 1]) {
       B(3.8 + s * 1.42, y - 0.082, z + 0.212, 0.337, 0.047, 0.032, glow(9), emissive)
       if (i % 2 === 0) lamp(3.8 + s * 1.42, y + 0.084, z + 0.278, 0.315)
-      L(3.8 + s * 1.596, y + 0.008, z, 0.17 + rand() * 0.22, 0.065 + rand() * 0.07, 0.256, 0xfafaff, snow)
+      for (let k = 0; k < 3; k++) rand() // preserve the original furniture seed
     }
   }
   function rail(x, z, x2, z2, h = 1.045, floor = 0) {
@@ -217,18 +217,8 @@ export function lodge(samples, sculpture) {
   rail(-9.29, 3.855, -4.95, 3.855)
   rail(-9.29, 3.855, -9.29, -1)
   rail(6.02, 3.82, 6.02, -10.29)
-  for (let x of [-7.9, -4.3, -1.2, 1.45, 5.9]) L(x, -0.049, 3.81, 0.42 + rand(), 0.092, 0.288, 0xffffff, snow)
-  for (let i = 0; i < 23; i++)
-    L(
-      rand() * 13 - 8,
-      -0.031,
-      3.77 - rand() * 1.23,
-      0.13 + rand() * 0.42,
-      0.035 + rand() * 0.038,
-      0.123 + rand() * 0.16,
-      ivory,
-      snow,
-    )
+  // Snow is now a continuous surface in thaw.js. Retain the seeded layout.
+  for (let k = 0; k < 148; k++) rand()
   // Pitched roof, verge flashing, projecting eaves
   let angle = atan(0.49),
     slope = sqrt(1 + 0.49 * 0.49)

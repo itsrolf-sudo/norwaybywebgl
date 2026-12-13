@@ -448,6 +448,8 @@ async function init() {
   land.land()
   treeLOD.trees()
   weatherEffects.effects()
+  const { terraceSnow } = await import("./thaw.js")
+  terraceSnow()
   weatherEffects.spindrift(land.ground, geo.local)
   updateShadow()
   lodge.loftScreen(gl, new T.WebGLRenderTarget(512, 256, {
