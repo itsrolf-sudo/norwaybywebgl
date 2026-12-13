@@ -235,11 +235,9 @@ export async function companion(bytes) {
       const angle = atan2((n.x + ahead.x) * 0.5 - p.x, (n.z + ahead.z) * 0.5 - p.z)
       const turn = atan2(sin(angle - yaw), cos(angle - yaw))
       yaw += clamp(turn, -4 * dt, 4 * dt)
-      pace =
-        min(
-          stair(p.x, p.z) ? 0.48 : following ? clamp((gap - 0.72) * 1.1, 0.38, 1.27) : 0.52,
-          route.length * 0.24,
-        ) * max(0, cos(turn))
+      const cruise = feeding ? 1.04 : following ? clamp((gap - 0.72) * 1.1, 0.38, 1.27) : 0.52
+      const stairPace = feeding ? 0.68 : 0.48
+      pace = min(stair(p.x, p.z) ? stairPace : cruise, route.length * 0.24) * max(0, cos(turn))
       if (!feeding && indoors && gap < 0.61 * size) {
         pace = 0
         route = []
