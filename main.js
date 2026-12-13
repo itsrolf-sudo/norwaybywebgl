@@ -299,6 +299,7 @@ async function init() {
     painting,
     bookCover,
     hiroCover,
+    brunostLabel,
     catPhoto,
     printing,
     chart,
@@ -325,6 +326,7 @@ async function init() {
     tex('musical-cat-painting.jpg'),
     tex('book-cover.jpg'),
     tex('hiro-book-cover.jpg'),
+    tex('brunost.jpg'),
     tex('catphoto.png'),
     tex('publishing.jpg'),
     tex('fjell.jpg'),
@@ -359,6 +361,10 @@ async function init() {
   // Rotate the book into the free space next to the cat print.
   paper.drawImage(hiroCover.image, 1210, 804, 348, 522)
   hiroCover.dispose()
+  // Overlap the halves by eight pixels so filtering continues across the fold.
+  for (let i = 0; i < 2; i++)
+    paper.drawImage(brunostLabel.image, 0, i * 198, 504, 206, 350 + i * 536, 1335, 504, 206)
+  brunostLabel.dispose()
   paper.translate(1196, 804)
   paper.rotate(Math.PI / 2)
   paper.drawImage(bookCover.image, 0, 0, 520, 735)

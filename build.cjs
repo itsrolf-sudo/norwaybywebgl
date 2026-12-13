@@ -16,6 +16,7 @@ for (const n of [
   'desktop.jpg',
   'book-cover.jpg',
   'hiro-book-cover.jpg',
+  'brunost.jpg',
   'catphoto.png',
   'painting-3.png',
   'painting-2.png',

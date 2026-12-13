@@ -1,3 +1,4 @@
+import { brunost } from './brunost.js'
 import { bonsaiSofa } from './sofa.js'
 import { saucer } from './saucer.js'
 import { refrigerator } from './refrigerator.js'
@@ -1094,6 +1095,7 @@ export function lodge(samples, sculpture) {
   office(a, b)
   const officeEnd = a.i.length
   refrigerator(a)
+  brunost(a)
   const {start:bathStart,lining} = bathroom(a,b)
   vinylBounds()
   if (sculpture) appendVinyl(a, sculpture)

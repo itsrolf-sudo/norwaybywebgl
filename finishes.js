@@ -65,7 +65,26 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    strength=1.62;
    shine=.057;
  #else
- if(m>=43. && m<=46.){
+ if(m>=47. && m<=50.){
+   // Original printed artwork on the paper, with fine independent grain.
+   if(m==48.){
+     vec2 scale=vec2(1600.,1544.);
+     vec2 label=uv*vec2(503.,403.)/scale;
+     vec2 offset=vec2(350.5,1335.5)+step(.5,uv.y)*vec2(536.,-198.);
+     vec3 ink=textureGrad(painting,label+offset/scale,dFdx(label),dFdy(label)).rgb;
+     base=pow(ink,vec3(2.17));
+   }
+   uv=vec2(p.x+.56*p.z,p.y-.81*p.z)*9.3;
+   dat=texture(schist,uv).rgb;
+   if(m==47.){
+     float cut=texture(joinery,uv*vec2(.38,2.2)).b-.5;
+     base*=vec3(.81,.79,.81)*(1.+.32*(dat.b-.5)+.26*cut);
+     rough=.436+.12*cut;shine=.047;strength=.18;
+   }else{
+     base*=1.+.105*(dat.b-.5);
+     rough=.593;shine=.026;strength=.14;
+   }
+ }else if(m>=43. && m<=46.){
    // Bonsai upholstery. The cross-grain and nap follow each rolled section.
    vec2 fabric=uv;
    uv=mat2(.823,.568,-.568,.823)*fabric*2.14;
@@ -332,6 +351,16 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    // Soft skylight scattered through the raised fibres at grazing angles.
    light+=vec3(.074,.135,.168)*ao*(.48+.52*nl.y);
    light=mix(light,vec3(dot(light,vec3(.35,.52,.13))),.31);
+ }
+ if(m>=47. && m<=50.){
+   light=mix(light,vec3(dot(light,vec3(.36,.52,.12))),.45);
+   toKey=vec3(-5.02,1.67,-9.511)-p;
+ }
+ // Resolve the small contact patch below the lightmap texel scale.
+ if(m==18. && abs(p.y-.9655)<.001 && abs(p.x+4.951)<.15){
+   vec2 q=mat2(.9759,-.21823,.21823,.9759)*(p.xz+vec2(4.951,9.263));
+   float gap=length(max(abs(q)-vec2(.041,.031),0.));
+   light*=1.-.76*exp(-gap*126.);
  }
  vec3 color=base*light*(1.+fr*fuzz);
  float gloss=highlight(vl,nl,toKey,rough);
