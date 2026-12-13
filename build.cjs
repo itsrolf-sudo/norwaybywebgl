@@ -53,6 +53,8 @@ for (const n of [
       : n
 const html = fs
   .readFileSync('layout.html', 'utf8')
+  .replace('PRELOADER_BG', 'data:image/jpeg;base64,' + fs.readFileSync('preloader-bg.jpg').toString('base64'))
+  .replace('PRELOADER_LOGO', 'data:image/svg+xml;base64,' + fs.readFileSync('norway-by-webgl.svg').toString('base64'))
   .replace(
     '<html lang="en">',
     () => '<html lang="en"><!--\n' + fs.readFileSync('THREE-LICENSE.txt', 'utf8') + '\n' + fs.readFileSync('MESHOPT-LICENSE.txt', 'utf8') + '\n-->',

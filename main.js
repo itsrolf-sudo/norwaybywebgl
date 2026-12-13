@@ -445,14 +445,35 @@ async function init() {
   }), desktop)
   treeLOD.updateTrees(true)
   explorer = await import('./explore.js')
-  explorer.controls()
   const loadPet = import('./companion.js').then(async ({ companion }) => {
     pet = await companion(await read('companion.glb.gz'))
     if (DEBUG) window.pet = pet
   }).catch(console.error)
   if (DEBUG) await loadPet
   if (!(DEBUG && location.search.includes('physics'))) draw(0)
-  loading.style.opacity = 0
+  const testing = DEBUG && location.search.includes('test')
+  function enter(event) {
+    document.getElementById('game').inert = false
+    explorer.controls()
+    if (testing) {
+      loading.remove()
+      return
+    }
+    loading.classList.add('entered')
+    setTimeout(() => loading.remove(), 500)
+    requestAnimationFrame(ms => {
+      fpsTimer = last = ms
+      requestAnimationFrame(tick)
+    })
+    explorer.activate(event)
+  }
+  if (testing) enter()
+  else {
+    document.getElementById('loadtext').textContent =
+      matchMedia('(pointer: coarse)').matches ? 'Tap to enter' : 'Click to enter'
+    loading.addEventListener('click', enter, { once: true })
+    loading.disabled = false
+  }
   if (DEBUG)
     Object.assign(window, {
       draw,
@@ -468,12 +489,6 @@ async function init() {
         return true
       },
     })
-  if (!DEBUG || !location.search.includes('test'))
-    requestAnimationFrame((ms) => {
-      last = ms
-      requestAnimationFrame(tick)
-    })
-  else loading.style.display = 'none'
 }
 init().catch((e) => {
   document.querySelector('#loadtext').textContent = e.message

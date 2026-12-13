@@ -134,6 +134,17 @@ function full() {
   if (document.fullscreenElement) document.exitFullscreen()
   else document.documentElement.requestFullscreen?.().catch(() => {})
 }
+function lockMouse(e) {
+  if (e.pointerType === 'mouse' && !document.pointerLockElement) {
+    try {
+      canvas.requestPointerLock()?.catch(() => {})
+    } catch {}
+  }
+}
+export function activate(e) {
+  lockMouse(e)
+  wake()
+}
 export function controls() {
   $('sound').onclick = () => audio(true)
   $('full').onclick = full
@@ -155,11 +166,7 @@ export function controls() {
       pad.style.cssText = 'display:block;left:' + e.clientX + 'px;top:' + e.clientY + 'px'
     } else {
       drag = { x: e.clientX, y: e.clientY, id: e.pointerId }
-      if (e.pointerType === 'mouse' && !document.pointerLockElement) {
-        try {
-          canvas.requestPointerLock()?.catch(() => {})
-        } catch {}
-      }
+      lockMouse(e)
     }
   })
   document.addEventListener('pointerlockchange', () => {

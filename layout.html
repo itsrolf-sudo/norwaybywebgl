@@ -1,9 +1,14 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><link rel="icon" href="data:,"><title>Vinterlys · Sognefjord</title><style>
 body{margin:0;background:#171a27;color:#f9f2ec;overflow:hidden;touch-action:none;font-family:system-ui,sans-serif;user-select:none}
 canvas{display:block;width:100vw;height:100dvh}
-#loading{position:fixed;inset:0;display:grid;place-content:center;text-align:center;letter-spacing:.42em;font:300 19px Georgia;letter-spacing:.42em;background:radial-gradient(ellipse at 40% 120%,#a26e58,#484259 40%,#191c2c 75%);transition:opacity .6s;pointer-events:none;z-index:10}
-#loading small{font:10px system-ui;text-transform:uppercase;letter-spacing:.25em;margin-top:15px}
-</style><body><div id="loading">VINTERLYS<small id="loadtext">Sognefjord · Norway</small></div><canvas id="view"></canvas>
+#loading{position:fixed;inset:0;width:100%;height:100%;padding:0;border:0;display:grid;place-items:center;background:#191c2c url("PRELOADER_BG") center/cover no-repeat;color:white;z-index:10;backdrop-filter:none;transition:opacity .45s}
+#loading:disabled{cursor:wait}
+#loading img{width:min(68vw,66dvh,460px);pointer-events:none}
+#loading small{position:absolute;bottom:max(9dvh,24px);font:500 12px system-ui;text-transform:uppercase;letter-spacing:.22em;text-shadow:0 1px 6px #0008}
+#loading:focus-visible small{outline:1px solid;outline-offset:10px}
+#loading.entered{opacity:0;pointer-events:none}
+@media(prefers-reduced-motion:reduce){#loading{transition:none}}
+</style><body><button id="loading" disabled><img src="PRELOADER_LOGO" alt="Norway by WebGL"><small id="loadtext" aria-live="polite">Loading…</small></button><div id="game" inert><canvas id="view"></canvas>
 <style>
 *{box-sizing:border-box}button{color:inherit;cursor:pointer;border:1px solid #ffffff36;background:rgba(17,16,25,.46);font:inherit;backdrop-filter:blur(18px);transition:background .24s}button:hover,button:focus-visible{background:#463d46da;border-color:#fff9}
 nav{position:fixed;top:max(23px,env(safe-area-inset-top));right:24px;display:flex;gap:9px;transition:opacity .45s}
@@ -48,4 +53,4 @@ section .list button:hover{color:#ffcf96}
 <button data-pos="5">Kitchen &amp; dining <kbd>6</kbd></button>
 <button data-pos="6">Bedroom <kbd>7</kbd></button>
 </div></section></aside>
-<!--app--></body></html>
+</div><!--app--></body></html>
