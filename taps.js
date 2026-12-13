@@ -1,3 +1,4 @@
+import { sinkX, drainZ } from "./kitchen-sink.js"
 import * as T from 'three'
 import { U, V, camera, scene } from './main.js'
 import { world, clamp } from './geo.js'
@@ -5,7 +6,7 @@ import { runningWater } from './sound.js'
 import { mirrorZ } from './bathroom.js'
 
 export const taps = [
-  [world(-7.862,1.191,-9.555),world(-7.711,.8285,-9.599)],
+  [world(sinkX,1.191,drainZ),world(sinkX,.8285,drainZ)],
   ...[-1,1].map(s => {
     const z = mirrorZ+s*.636
     return [world(8.905,1.027,z),world(8.827,.7945,z)]

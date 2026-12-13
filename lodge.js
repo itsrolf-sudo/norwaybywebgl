@@ -1,3 +1,4 @@
+import { sinkX as sx, sinkZ as sz, drainZ } from "./kitchen-sink.js"
 import { slicer } from './slicer.js'
 import { hearth } from './hearth.js'
 import { kitchenBin } from './bin.js'
@@ -699,9 +700,7 @@ export function lodge(samples, sculpture) {
   )
   R(V(-5.512, 1.309, -9.388), V(-5.329, 1.309, -9.388), 0.022, oak, wood)
   // Inset steel bowl. Four slabs leave the cabinet open beneath the rim.
-  const sx = -7.711,
-    sz = -9.509,
-    steel = 0x78736c,
+  const steel = 0x78736c,
     satin = 0xc99a61
   function slab(left, right, back, front) {
     B(
@@ -723,7 +722,6 @@ export function lodge(samples, sculpture) {
   const bowl = new T.BufferGeometry(),
     vertices = [],
     indices = []
-  const drainZ = sz - 0.09
   const profile = [
     [0.374, 0.233, 0.965, 0.015],
     [0.374, 0.233, 0.969, 0.015],
@@ -777,19 +775,20 @@ export function lodge(samples, sculpture) {
     [1.145, 0.026, 0.009],
   ])
     Y(sx, y, tapZ, r, h, satin, metal, null, r, 24)
+  const reach = drainZ - tapZ
   const arch = new T.CatmullRomCurve3([
     V(0, 1.145, 0),
     V(0, 1.292, 0),
-    V(-0.025, 1.364, 0.036),
-    V(-0.073, 1.397, 0.11),
-    V(-0.126, 1.369, 0.19),
-    V(-0.151, 1.304, 0.227),
-    V(-0.151, 1.227, 0.227),
+    V(0, 1.364, reach * .15),
+    V(0, 1.397, reach * .5),
+    V(0, 1.369, reach * .85),
+    V(0, 1.304, reach),
+    V(0, 1.227, reach),
   ])
   a.put(new T.TubeGeometry(arch, 28, 0.016, 12, false), sx, 0, tapZ, 1, 1, 1, satin, metal)
-  Y(sx - 0.151, 1.222, tapZ + 0.227, 0.024, 0.058, steel, metal, null, 0.024, 20)
-  ring(sx - 0.151, 1.246, tapZ + 0.227, 0.024, 0.0025, satin)
-  Y(sx - 0.151, 1.192, tapZ + 0.227, 0.019, 0.004, black, metal)
+  Y(sx, 1.222, drainZ, 0.024, 0.058, steel, metal, null, 0.024, 20)
+  ring(sx, 1.246, drainZ, 0.024, 0.0025, satin)
+  Y(sx, 1.192, drainZ, 0.019, 0.004, black, metal)
   R(V(sx, 1.059, tapZ), V(sx + 0.111, 1.059, tapZ), 0.026, satin, metal, 0.026, 20)
   R(V(sx + 0.071, 1.059, tapZ), V(sx + 0.075, 1.059, tapZ), 0.027, black, metal, 0.027, 20)
   R(V(sx + 0.093, 1.069, tapZ), V(sx + 0.149, 1.128, tapZ), 0.007, satin, 77)
