@@ -191,6 +191,7 @@ const vs =
   definitions +
   `
 attribute vec4 surface;
+uniform vec3 tapAngles;
 #if defined(LODGE) && defined(USE_INSTANCING)
 attribute vec3 baked1, baked2;
 #endif
@@ -214,6 +215,19 @@ void main(){
  a=surface;grain=uv;
  #ifdef LODGE
  irradiance=baked;
+ // Pivot just the mixer lever vertices in the shared, baked mesh.
+ if(surface.w>=77. && surface.w<=79.){
+   bool kitchen=surface.w==77.;
+   float ang=kitchen?tapAngles.x:(surface.w==78.?tapAngles.y:tapAngles.z);
+   vec3 pivot=kitchen?vec3(-7.618,1.059,-9.782):vec3(9.105,1.08,surface.w==78.?-12.596:-11.324);
+   mat3 frame=mat3(.924909,0.,.380188,0.,1.,0.,-.380188,0.,.924909);
+   vec3 origin=frame*pivot+vec3(6.32,0.,-19.6);
+   vec3 axis=kitchen?frame[0]:-frame[2];
+   vec3 d=w-origin;
+   w=origin+d*cos(ang)+cross(axis,d)*sin(ang)+axis*dot(axis,d)*(1.-cos(ang));
+   N=N*cos(ang)+cross(axis,N)*sin(ang)+axis*dot(axis,N)*(1.-cos(ang));
+   a.w=3.;
+ }
  #ifdef USE_INSTANCING
  if(gl_InstanceID==1)irradiance=baked1;
  if(gl_InstanceID==2)irradiance=baked2;

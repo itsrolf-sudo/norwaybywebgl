@@ -792,7 +792,7 @@ export function lodge(samples, sculpture) {
   Y(sx - 0.151, 1.192, tapZ + 0.227, 0.019, 0.004, black, metal)
   R(V(sx, 1.059, tapZ), V(sx + 0.111, 1.059, tapZ), 0.026, satin, metal, 0.026, 20)
   R(V(sx + 0.071, 1.059, tapZ), V(sx + 0.075, 1.059, tapZ), 0.027, black, metal, 0.027, 20)
-  R(V(sx + 0.093, 1.069, tapZ), V(sx + 0.149, 1.128, tapZ), 0.007, satin, metal)
+  R(V(sx + 0.093, 1.069, tapZ), V(sx + 0.149, 1.128, tapZ), 0.007, satin, 77)
   for (let i = 0; i < 3; i++) {
     let x = -8.753 + 0.186 * i,
       h = 0.191 + i * 0.042

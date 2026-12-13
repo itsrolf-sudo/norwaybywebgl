@@ -1,3 +1,4 @@
+import { taps, updateTaps } from './taps.js'
 import * as T from 'three'
 import { V, U, scene, camera } from './main.js'
 import { inBath, slideBath, blockedByDoor } from './bath-view.js'
@@ -100,6 +101,11 @@ function look(x, y) {
   pitch = clamp(pitch - y * 0.00217, -1.459, 1.466)
 }
 function interactNearby() {
+  if (interact >= 4) {
+    const tap = taps[interact-4]
+    tap.on = !tap.on
+    return
+  }
   if (interact === 3) {
     bin.open = !bin.open
     binSound(bin.position, bin.open ? 'open' : 'close')
@@ -315,7 +321,10 @@ export function advance(dt, t, cat) {
   if (p.z < -6.58 && v.distanceToSquared(bin.position) < 4.4 &&
       tmp.copy(bin.position).sub(v).normalize().dot(camera.getWorldDirection(V())) > .65)
     interact = 3
-  let msg = interact === 3 ? (bin.open ? 'Close bin' : 'Open bin') :
+  const target = updateTaps(dt,p)
+  if (target >= 0) interact = target + 4
+  let msg = target >= 0 ? (taps[target].on ? 'Turn tap off' : 'Turn tap on') :
+    interact === 3 ? (bin.open ? 'Close bin' : 'Open bin') :
     interact === 2 ? (television.on ? 'Turn TV off' : 'Turn TV on') :
     interact < 0
       ? ''

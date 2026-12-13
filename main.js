@@ -64,6 +64,7 @@ export function add(params) {
 }
 add({
   tm: 0,
+  tapAngles: V(0,0,0),
   solar: sun,
   catJoints: Array.from({ length: 6 }, () => V(0, -100, 0)),
   inv: new T.Matrix4(),

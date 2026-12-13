@@ -208,3 +208,41 @@ export function binSound(position, event) {
     burst(white, pedalPan, opening ? .22 : .46, .028, 740, .043, 'bandpass')
   }
 }
+
+// Allocate the two noise bands and bubbling modulation only while running.
+export function runningWater(position, id) {
+  if (!ctx || !enabled) return
+  const pan = ctx.createPanner(), level = ctx.createGain()
+  pan.setPosition(...position.toArray())
+  pan.refDistance = .82
+  pan.rolloffFactor = 1.65
+  level.connect(pan).connect(master)
+  level.gain.value = 0
+  const sources = []
+  for (const [buffer,hz,volume] of [[white,3300,.058],[brown,760,.21]]) {
+    const source = ctx.createBufferSource(), band = ctx.createBiquadFilter()
+    const gain = ctx.createGain(), flutter = ctx.createBufferSource(), depth = ctx.createGain()
+    source.buffer = buffer
+    source.loop = flutter.loop = true
+    source.playbackRate.value = 1 + .037*id
+    flutter.buffer = brown
+    flutter.playbackRate.value = .08
+    depth.gain.value = hz*.6
+    flutter.connect(depth).connect(band.frequency)
+    band.type = 'bandpass'
+    band.frequency.value = hz
+    band.Q.value = hz > 1000 ? .68 : 2.4
+    gain.gain.value = volume
+    source.connect(band).connect(gain).connect(level)
+    source.start(0,id*.78)
+    flutter.start(0,id*.48)
+    sources.push(source,flutter)
+  }
+  return flow => {
+    level.gain.setTargetAtTime(flow,ctx.currentTime,.025)
+    if (!flow) {
+      sources[0].onended = () => pan.disconnect()
+      for(const node of sources) node.stop(ctx.currentTime+.1)
+    }
+  }
+}
