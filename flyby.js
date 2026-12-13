@@ -177,11 +177,13 @@ export function preloadBirds(){
 export function flyby(p,feet,now){
   if(entered===null)return false
   if(entered===undefined){
-    if(feet<-.1||feet>.4||p.z>=-10.18||p.z< -16.5||p.x< -3.23||p.x>4.9)return true
+    const doorway=p.x>3.408 && p.x<4.504 && p.z<=-9.89 && p.z>=-10.18
+    const bedroom=p.z< -10.18 && p.z>=-16.5 && p.x>=-3.23 && p.x<=4.9
+    if(feet<-.1 || feet>.4 || !(doorway || bedroom))return true
     entered=now
     prepare()
   }
-  const elapsed=now-entered-1.12
+  const elapsed=now-entered-.12
   if(elapsed<0)return true
   if(elapsed>=4.34){
     flock.removeFromParent()
