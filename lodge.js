@@ -1,3 +1,4 @@
+import { lcw } from './lcw.js'
 import { fitBath, renderCabin, bathShadow } from './bath-view.js'
 export { renderCabin }
 import { bathroom } from './bathroom.js'
@@ -630,7 +631,7 @@ export function lodge(samples) {
       B(x, 0.018, -3.69 + i * 1.891, 0.033, 0.01, 0.082 + rand() * 0.052, linen, cloth, [0, rand() * 0.1, 0])
     }
   seat(2.487, 0.04, -3.48, -PI / 2, 2.951, linen, true)
-  seat(-1.98, 0.01, -3.824, PI * 0.42, 1.104, 0xa15d38)
+  lcw(a)
   table(0.288, 0.034, -3.48, 1.37, 0.884, 0.41)
   stack(0.112, 0.444, -3.39, 3, 1.216, 'coffee')
   vase(0.68, 0.444, -3.615, 0.239, 7, 0x848880)
