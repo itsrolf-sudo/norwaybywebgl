@@ -45,8 +45,8 @@ export function mountPantry(mesh,ranges,rest,offset){
   shadow=new T.Mesh(new T.PlaneGeometry(.54,.31),new T.MeshBasicMaterial({map,transparent:true,depthWrite:false}))
   mesh.parent.add(shadow)
   try{const state=localStorage.getItem(key);stored=state==="1";carry=state==="held"}catch{}
-  doors(0)
   atShelf=stored; place(0)
+  doors(0)
 }
 function pivot(mesh,base,dest,yaw,roll=0){
   mesh.matrix.makeTranslation(dest.x,dest.y,dest.z)
@@ -55,6 +55,7 @@ function pivot(mesh,base,dest,yaw,roll=0){
   mesh.matrixWorldNeedsUpdate=true
 }
 function doors(t){
+  if(stored)bag.visible=shadow.visible=t>0
   pivot(left,hinges[0],hinges[0],-1.56*t)
   pivot(right,hinges[1],hinges[1],1.56*t)
 }

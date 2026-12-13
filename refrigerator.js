@@ -26,13 +26,16 @@ export function refrigerator(a) {
   const white=0xe3ebef
   box(0,.39,-.522,.907,.704,.684,0xa9aeb3,steel,null,.009)
   box(0,1.4,-.838,.906,1.32,.052,white,3,null,.006)
-  box(0,2.037,-.522,.907,.048,.684,silver,steel,null,.006)
+  box(0,2.037,-.466,.907,.048,.796,silver,steel,null,.006)
   for(const side of [-1,1]){
-    box(side*.432,1.38,-.522,.043,1.28,.684,silver,steel,null,.005)
+    box(side*.432,1.38,-.466,.043,1.28,.796,silver,steel,null,.005)
+    // Continuous compression gasket behind the outer edge of each door.
+    box(side*.43,1.395,-.062,.038,1.31,.018,ink,black,null,.002)
     box(side*.407,1.38,-.5,.011,1.27,.64,white,3,null,.003)
     box(side*.4,1.41,-.255,.004,1.14,.018,0xe3faff,7)
     for(let y of [.96,1.79]) box(side*.388,y-.017,-.503,.027,.03,.58,white,3,null,.005)
   }
+  box(0,2.036,-.062,.834,.036,.018,ink,black,null,.002)
   for(let y of [.96,1.79]){
     box(0,y-.009,-.51,.797,.018,.59,white,3,null,.004)
     trim(0,y-.011,-.21,.798,.023,.014)
@@ -46,7 +49,12 @@ export function refrigerator(a) {
     for (const foot of [-0.075, -0.789])
       a.cyl(side * 0.408, 0.018, foot, 0.029, 0.039, ink, black, null, 0.029, 16)
     moving(side,()=>{
-      if(side<0)return
+      if(side<0){
+        // Overlapping centre seal travels with the dispenser door.
+        box(-.016,1.408,-.069,.026,1.334,.03,ink,black,null,.002)
+        box(0,1.408,-.088,.055,1.334,.016,ink,black,null,.002)
+        return
+      }
       box(side*.23,1.412,-.06,.432,1.31,.009,ink,black,null,.003)
       box(side*.23,1.412,-.071,.411,1.281,.02,white,3,null,.006)
     })
