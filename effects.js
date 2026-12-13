@@ -1,52 +1,11 @@
 import * as T from 'three'
 import { V, rand, scene, mat, add, U, camera } from './main.js'
 import { world } from './geo.js'
-import { common, worldVert } from './shaders.js'
+import { common } from './shaders.js'
 export const fires = [world(-5, 0.424, 2.68), world(0.05, 0.411, -5.957)]
 const chimney = world(2.99, 7.62, -0.063)
 export function effects() {
   add({ bowl: fires[0], hearth: fires[1], flue: chimney })
-  {
-    let flame = mat(
-      worldVert,
-      common +
-        `
-   varying vec3 w;
-   uniform vec3 bowl;uniform float fire1;
-   void main(){
-    vec3 center=bowl;
-    float live=fire1;
-    if(live<.005)discard;
-    vec3 dir=normalize(w-eye);
-    float t=dot(center-eye,dir);
-    vec3 p=eye+dir*(t-.87)-center;
-    float T=1.;vec3 acc=vec3(0);
-    for(int j=0;j<41;j++){
-     float y=p.y/live;
-     if(y>0.&&y<1.22){
-      vec3 s=p;
-      s.x+=.097*sin(4.8*y-4.1*tm)*y;
-      float d=length(s.xz*vec2(1.,1.08));
-      float a=noise(s*vec3(.54,.229,.54)+vec3(.091,-tm*.38,.44))+.37*noise(s*.99-tm*vec3(.13,.624,.07));
-      float f=a-d*.811-y*.662+.058;
-      float tendrils=noise(s*vec3(2.331,.72,2.44)+vec3(.121,-tm*.61,.546));
-      f+=(tendrils-.5)*.266*(1.-.53*y);
-      float density=smoothstep(.192,.53,f)*smoothstep(.067,.221,y)*smoothstep(1.13,.863,y);
-      vec3 bright=mix(vec3(4.4,.398,.023),vec3(9.,4.65,.825),smoothstep(.31,.648,f));
-      acc+=T*density*bright;
-      T*=1.-density;
-     }
-     p+=dir*.043;
-    }
-    gl_FragColor=vec4(acc*live,1.-T);
-   }`,
-      { transparent: true, depthWrite: false, blending: T.AdditiveBlending, premultipliedAlpha: true },
-    )
-    let mesh = new T.Mesh(new T.BoxGeometry(1.53, 1.34, 1.53), flame)
-    mesh.position.copy(fires[0]).y += 0.63
-    mesh.renderOrder = 2
-    scene.add(mesh)
-  }
   // Each flame layer is depth tested against the logs, grate and brick returns.
   const sheets = new T.BufferGeometry()
   const vertices = [], coords = []
@@ -58,11 +17,23 @@ export function effects() {
   }
   sheets.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
   sheets.setAttribute('plume',new T.Float32BufferAttribute(coords,3))
-  const tongues = mat(`
+  const tongues = (outside) => mat(`
     attribute vec3 plume;
     varying vec3 q;
-    void main(){q=plume;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
+    void main(){
+      q=plume;
+      vec3 pt=position;
+      #ifdef PATIO
+        vec2 front=normalize(cameraPosition.xz-modelMatrix[3].xz+vec2(.00001));
+        pt.xz=mat2(front.y,-front.x,front.x,front.y)*vec2(pt.x*.89,pt.z*1.68);
+        pt.y*=1.04;
+      #endif
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(pt,1.);
+    }
   `,common+`
+    #ifdef PATIO
+    #define fire2 fire1
+    #endif
     uniform float fire2;
     varying vec3 q;
     void main(){
@@ -72,6 +43,9 @@ export function effects() {
       vec3 seed=vec3(x*1.49,y*.54-flow,.19*k);
       float curl=noise(seed*.73)-.5;
       x+=curl*(.09+.29*y)+.024*sin(y*13.-flow*8.+k)*y;
+      #ifdef PATIO
+      x+=y*(.073+.042*sin(tm*2.3))+.016*sin(y*24.-tm*6.+k);
+      #endif
       float plume=noise(vec3(3.2*x,.49*y-flow,.171*k));
       float detail=noise(vec3(x*7.8,y*1.7-1.8*flow,k*.24));
       float fuel=.54+.24*cos(17.*x+.9*k)+.13*sin(38.*x-k);
@@ -82,13 +56,28 @@ export function effects() {
       float hot=smoothstep(.01,.39,field);
       vec3 emission=mix(vec3(2.1,.20,.008),vec3(5.4,2.21,.26),hot);
       emission+=vec3(1.9,1.6,.79)*pow(hot,4.);
+      #ifdef PATIO
+      emission*=vec3(.54,.52,.55)*(.65+.35*smoothstep(.0,.13,field));
+      #endif
       gl_FragColor=vec4(emission*edge*fire2*(.15+.61*detail)*(k>3.5?.032:k>2.5?.45:1.),edge);
-    }`,{transparent:true,depthWrite:false,blending:T.AdditiveBlending,premultipliedAlpha:true})
-  const flames = new T.Mesh(sheets,tongues)
+    }`,{defines:outside?{PATIO:1}:{},transparent:true,depthWrite:false,blending:T.AdditiveBlending,premultipliedAlpha:true})
+  const flames = new T.Mesh(sheets,tongues(false))
   flames.position.copy(world(.05,.451,-6.077))
   flames.rotation.y=-.39
   flames.renderOrder=2
   scene.add(flames)
+  // Centre layers first so distant views can trim overdraw.
+  const pitSheets=sheets.clone()
+  pitSheets.setIndex([2,1,3,0,4].flatMap(i=>[0,1,2,3,4,5].map(j=>i*6+j)))
+  pitSheets.boundingSphere=new T.Sphere(V(0,.55,0),1.06)
+  const pit=new T.Mesh(pitSheets,tongues(true))
+  pit.position.copy(fires[0])
+  pit.renderOrder=2
+  pit.onBeforeRender=(_renderer,_scene,view)=>{
+    const d=view.position.distanceToSquared(pit.position)
+    pitSheets.setDrawRange(0,U.fire1.value<.005?0:d>225?12:d>64?18:30)
+  }
+  scene.add(pit)
   const particle = `
  attribute vec4 prm;
  uniform float tm,fire1,fire2;
@@ -120,9 +109,20 @@ export function effects() {
    size=.94+4.5*t;
   }else{
    bool inside=k>2.5;
+   float range=length(eye-bowl);
+   if(!inside && (fire1<.005 || j>mix(1.,.24,smoothstep(4.,17.,range)))){
+     gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;return;
+   }
+   if(k>3.5){
+     t=fract(u+tm*(.235+.078*v));
+     p=bowl+vec3((j-.5)*.46+.62*t*t+.14*sin(t*6.+u*9.),.5+t*1.58,(v-.5)*.49+.17*t);
+     size=.31+.85*t;
+     c=vec4(.33,.30,.29,.056*fire1*smoothstep(.01,.28,t)*(1.-t));
+   }else{
    t=fract(u+tm*(.55+v*.36));
    p=(inside?hearth:bowl)+vec3((j-.5)*.82+sin(8.*t+u*26.)*.14,(inside?.998:1.77)*t,(v-.5)*(inside?.18:.52));
-   size=.017*(1.-t*.51);c=vec4(5.,1.59,.1,(inside?fire2:fire1)*(1.-t));
+   size=(inside?.017:.009)*(1.-t*.51);c=vec4(5.,1.59,.1,(inside?fire2:fire1)*(1.-t));
+   }
   }
   vec4 q=viewMatrix*vec4(p,1.);
   gl_Position=projectionMatrix*q;
@@ -134,7 +134,7 @@ export function effects() {
     params = []
   for (let i = 0; i < 3990; i++) {
     pos.push(rand() * 32 - 16, rand() * 16 - 8, rand() * 32 - 16)
-    params.push(rand(), rand(), rand(), i < 3740 ? 0 : i < 3900 ? 1 : i < 3945 ? 2 : 3)
+    params.push(rand(), rand(), rand(), i < 3740 ? 0 : i < 3900 ? 1 : i < 3929 ? 2 : i < 3945 ? 4 : 3)
   }
   geom.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
   geom.setAttribute('prm', new T.Float32BufferAttribute(params, 4))

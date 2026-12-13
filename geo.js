@@ -261,6 +261,11 @@ void main(){
  vec3 ref=textureLod(envMapLocal,r,1.35).rgb;
  ref+=vec3(1.,.64,.36)*pow(sat(dot(solar,r)),156.)*1.3;
  vec3 col=ref*.325+vec3(.025,.035,.061);
+ if(p.z>1.){
+   vec3 delta=vec3(-5.,.84,2.68)-p;
+   float shine=pow(sat(dot(room(r),normalize(delta))),18.);
+   col+=vec3(1.,.36,.083)*fire1*shine*(1.25+.15*sin(tm*12.))/(.29+dot(delta,delta));
+ }
  gl_FragColor=vec4(col,m>8.5?.69:.069+.31*fresnel);
  return;
  #endif

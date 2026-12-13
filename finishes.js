@@ -66,7 +66,13 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    strength=1.62;
    shine=.057;
  #else
- if(m==74.){
+ if(m==75.){
+   uv=vec2(grain.x*4.,grain.y*.82);
+   dat=texture(schist,uv).rgb;
+   float oxide=smoothstep(.41,.64,dat.b+.38*(texture(schist,uv*5.).b-.5));
+   base*=mix(vec3(.34,.39,.47),vec3(1.12,.74,.51),oxide);
+   strength=.82;shine=.24;rough=.39+.31*oxide;
+ }else if(m==74.){
    // Grain follows the turned handle, including its rounded heel.
    uv=vec2(grain.x*.36+.007*sin(grain.y*8.),grain.y*.133);
    dat=texture(joinery,uv).rgb;
@@ -98,8 +104,14 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
      float heat=sat(.5+1.65*(texture(schist,uv*.18-vec2(.017,.074)*tm).b-.5));
      float fissure=1.-smoothstep(.013,.069,abs(dat.b+.24*grit-.62));
      float live=m==69.?.12+heat:smoothstep(.44,.83,heat+.19*sin(49.*p.y));
-     float ember=fire2*live*(.062+fissure*2.12)*(.31+grit);
-     float ash=(.18+.52*sat(dot(room(n),vec3(-.36,.72,.54)))+.29*fire2)*ao;
+     if(p.z>1.){
+       float charLevel=texture(schist,uv*vec2(.87,2.1)).b;
+       live*=.065+.79*smoothstep(.46,.64,charLevel);
+       live*=1.-.78*smoothstep(.36,.65,length(p.xz-vec2(-5.,2.68)));
+       base+=vec3(.12,.107,.093)*smoothstep(.55,.73,charLevel);
+     }
+     float ember=(p.z>1.?fire1:fire2)*live*(.062+fissure*2.12)*(.31+grit);
+     float ash=(.18+.52*sat(dot(room(n),vec3(-.36,.72,.54)))+.29*(p.z>1.?fire1:fire2))*ao;
      return base*(.52+grit)*ash+vec3(1.,.118+.067*ember,.006)*ember;
    }
  }else if(m==65.){
@@ -489,7 +501,7 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  vec3 warm=vec3(1.,.548,.24),orange=vec3(1.,.399,.099);
  if(bath)warm=vec3(.86,.603,.405);
  float sculpt=dot(nl-room(on),normalize(toKey));
- vec3 lampLight=warm*bake.r*6.*max(.53,1.+sculpt)+orange*bake.g*(outside?9.:11.3)*burn*max(.5,1.+dot(nl-room(on),normalize(toFire)));
+ vec3 lampLight=warm*bake.r*6.*max(.53,1.+sculpt)+orange*bake.g*(outside?10.6:11.3)*burn*max(.5,1.+dot(nl-room(on),normalize(toFire)));
  vec3 light=ambient*ao+lampLight*mix(.61,1.,ao)+sunTint*3.36*ndl*occ;
  if((m>=22.&&m<28.)||m==37.)light=mix(light,vec3(dot(light,vec3(.4,.4,.2))),.62)+vec3(.14,.15,.18);
  if(m>=43. && m<=46.){
@@ -532,6 +544,7 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    float rim=smoothstep(.028,.042,length(p.xz-vec2(6.34,-10.473)));
    light=max(light,vec3(.96,.73,.56)*rim*max(0.,nl.y));
  }
+ if(p.z>1. && p.y<.018)light*=1.-.81*exp(-max(0.,length(p.xz-vec2(-5.,2.68))-.31)*12.);
  // Thin tissue transmits diffuse light through the free end of the roll.
  if(m==59. && p.z< -10.972 && p.y<.584)light+=vec3(.61,.49,.38);
  if(m==18. && abs(p.y-.9655)<.001){
@@ -648,6 +661,13 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    color*=.65;
    environment+=vec3(.23,.17,.12)*pow(abs(refl.x),5.)+vec3(.48,.36,.25)*pow(max(0.,refl.y),10.);
    environment*=.86+.31*texture(joinery,p.xy*vec2(2.,11.)+p.z).b;
+ }
+ if(m==75.){
+   vec3 delta=vec3(-5.,.76,2.68)-p;
+   float face=sat(dot(nl,normalize(delta)));
+   color*=.29;specular*=.42;environment*=.42;
+   color+=vec3(1.,.244,.052)*burn*(.009+.145*face)*(.55+dat.b);
+   environment+=vec3(1.,.44,.14)*burn*pow(sat(dot(refl,normalize(delta))),6.)*3.;
  }
  if(m==73.){
    // Brushed steel with a broad cross-grain highlight and a reflected under-cabinet strip.

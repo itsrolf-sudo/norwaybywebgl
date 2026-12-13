@@ -934,55 +934,37 @@ export function lodge(samples, sculpture) {
     2.68,
     0.463,
     0.761,
-    0x413636,
-    [
-      [0, 0],
-      [0.43, 0],
-      [0.447, 0.13],
-      [0.42, 0.25],
-      [0.57, 0.332],
-      [0.79, 0.502],
-      [0.957, 0.793],
-      [1, 0.92],
-      [1, 1],
-      [0.936, 1],
-      [0.7, 0.623],
-      [0, 0.59],
-    ],
-    metal,
-    48,
+    0x51433c,
+    [[0,0],[.403,0],[.414,.03],[.414,.124],[.39,.142],[.39,.18],
+     [.53,.226],[.676,.303],[.793,.408],[.884,.536],[.95,.71],[.988,.88],
+     [1,.987],[1,1],[.986,1],[.971,.881],[.927,.71],[.86,.56],[.755,.435],
+     [.622,.338],[.43,.267],[0,.24]],
+    75, 64,
   )
-  ring(-5, 0.468, 2.68, 0.749, 0.014, 0x996744, metal, [PI / 2, 0, 0], 48)
-  Y(-5, 0.345, 2.68, 0.592, 0.048, 0x372323, 19, null, 0.61, 32)
-  block(-5, 2.68, 1.43, 1.43)
-  {
-    const x = -5, z = 2.68
-    for (let j = 0; j < 19; j++) {
-      let u = rand() * 6.28,
-        d = rand() * 0.543
-      L(
-        x + cos(u) * d,
-        0.44 + rand() * 0.036,
-        z + sin(u) * d * 0.78,
-        0.085,
-        0.046,
-        0.062,
-        0x342629,
-        j % 3 === 0 ? 19 : stone,
-        null,
-        6,
-      )
-    }
-    for (let i = 0; i < 7; i++) {
-      let u = rand() * 6.28
-      let vec = V(sin(u), 0.024 + i * 0.016, cos(u))
-      let v = V(x + rand() * 0.42 - 0.21, 0.465 + i * 0.024, z + (rand() - 0.5) * 0.316)
-      let end = v.clone().addScaledVector(vec, 0.331),
-        start = v.clone().addScaledVector(vec, -0.33)
-      R(start, end, 0.063, i % 2 ? 0x36291e : 0x281e1a, stone, 0.067)
-      R(end, end.clone().addScaledVector(vec, 0.006), 0.059, 0x80482e, wood)
+  ring(-5,.466,2.68,.756,.005,0x9e7760,75,[PI/2,0,0],64)
+  Y(-5,.299,2.68,.615,.054,0x372323,69,null,.646,48)
+  block(-5,2.68,1.43,1.43)
+  const pit = Object.create(a)
+  pit.uvShift = 0
+  // Distribute charcoal across the bed without changing the cabin seed.
+  for(let i=0;i<104;i++){
+    const t=i*2.39996, r=.608*sqrt((i+.5)/104)
+    pit.ball(-5+cos(t)*r,.338+.011*sin(t*6),2.68+sin(t)*r,
+      .074+.019*cos(t*7),.036,.056,i%7?0x392f2a:0x877e75,69,[t,.7*t,0],5)
+  }
+  for(const [x,z,y,t,tilt] of [[0,-.195,.434,.04,.03],[0,.172,.436,-.14,-.04],
+      [-.155,0,.583,1.32,.09],[.172,.01,.58,1.77,-.08],[0,.012,.722,.59,.014]]){
+    const axis=V(cos(t),tilt,sin(t)), center=V(x-5,y,z+2.68)
+    const point=(l,b,r)=>center.clone().addScaledVector(axis,l)
+      .addScaledVector(V(-sin(t)*cos(b),sin(b),cos(t)*cos(b)),r)
+    pit.rod(point(-.388,0,0),point(.388,0,0),.093,0x48372e,68,.079,13)
+    for(let k=0;k<12;k++){
+      const b=k*.524
+      pit.rod(point(-.35+.038*sin(k*8),b,.083),point(.35+.03*cos(k),b,.069),
+        .018,0x42352c,68,.013,5)
     }
   }
+  for(let i=0;i<111;i++) rand()
   for (let i = 0; i < 118; i++) rand()
   // Split birch beside the hearth
   for (let i = 0; i < 3; i++)

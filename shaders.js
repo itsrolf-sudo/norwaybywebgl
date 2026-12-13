@@ -294,6 +294,8 @@ void main(){
 export const finish =
   screen +
   `
+uniform vec3 bowl;
+uniform float fire1;
 vec3 film(vec3 v){
  return (v*(1.94*v+.18))/(v*(1.87*v+1.08)+.215);
 }
@@ -326,7 +328,16 @@ void main(){
  vec3 rd=ray(st);
  float d=length(p-eye);
  float mu=length(rd-solar);
- vec3 c=texture(hdr,st).rgb;
+ // Refract only behind the rising hot air, using the current HDR pass.
+ vec2 sampleUV=st;
+ vec3 plume=bowl+vec3(.14,.93,0.)-eye;
+ float along=dot(plume,rd);
+ if(along>0. && along<min(d,14.) && fire1>.01){
+   vec3 offset=rd*along-plume;
+   float weight=1.-smoothstep(.04,.51,length(offset*vec3(1.,.58,1.)));
+   if(weight>0.)sampleUV+=fire1*weight*vec2(.0016,.0007)*(noise(offset*2.6-vec3(0.,tm*.83,0.))-.5);
+ }
+ vec3 c=texture(hdr,sampleUV).rgb;
  bool isSky=z>.9999999;
  vec4 sky=texture(skymap,st);
  if(isSky){
