@@ -12,6 +12,7 @@ let P = g.attributes.position.array,
 let index = []
 // Emitting surfaces and translucent pendant skins transmit the light inside.
 for (let i = 0; i < I.length; i += 3) {
+  if(batch.movable.some(([start,end])=>i>=start && i<end))continue
   const material = g.attributes.surface.getW(I[i])
   if (material !== 7 && material !== 41) index.push(I[i], I[i + 1], I[i + 2])
 }

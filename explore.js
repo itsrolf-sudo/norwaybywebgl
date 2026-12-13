@@ -1,3 +1,6 @@
+import {pantryBlocks,pantryPrompt,startPantry,updatePantry} from "./pantry.js"
+import {pantrySound} from "./sound.js"
+let kitchenLabel=""
 import { bowl, fill } from './feeding.js'
 import { a9Scale } from './speaker-scale.js'
 import { taps, updateTaps } from './taps.js'
@@ -71,7 +74,7 @@ export function onProperty(p) {
 export function allowed(x, z) {
   let p = local(x, 0, z),
     h = level(p, x, z)
-  if (!onProperty(p) || blockedByDoor(p)) return false
+  if ((h<1 && pantryBlocks(p)) || !onProperty(p) || blockedByDoor(p)) return false
   if (h > 2.185 && (p.x < -4.302 || p.x > 4.299)) return false
   if (abs(h - feet) > 0.34) return false
   if (!deck(p) && !stairs(p)) {
@@ -105,6 +108,7 @@ function look(x, y) {
 const speakerId = 4 + taps.length, bowlId = speakerId + 1
 const speaker = new T.Vector3(), dirA9 = new T.Vector3()
 function interactNearby() {
+  if(interact===bowlId+1)return startPantry(kitchenLabel,pantrySound)
   if (interact === bowlId) return fill()
   if (interact === speakerId) return toggleSpeaker(speaker)
   if (interact >= 4) {
@@ -337,14 +341,17 @@ export function advance(dt, t, cat) {
     tmp.copy(world(bowl.x,.05,bowl.z)).sub(v).normalize().dot(camera.getWorldDirection(dirA9))>.54)interact=bowlId
   const target = updateTaps(dt,p)
   if (target >= 0) interact = target + 4
-  let msg = target >= 0 ? (taps[target].on ? 'Turn tap off' : 'Turn tap on') :
+  updatePantry(dt,pantrySound)
+  kitchenLabel=feet<1?pantryPrompt(p,camera):""
+  if(kitchenLabel)interact=bowlId+1
+  let msg = kitchenLabel || (target >= 0 ? (taps[target].on ? 'Turn tap off' : 'Turn tap on') :
     interact === bowlId ? 'Fill Cat Bowl' :
     interact === speakerId ? (speakerOn ? 'Stop A9' : 'Play A9') :
     interact === 3 ? (bin.open ? 'Close bin' : 'Open bin') :
     interact === 2 ? (television.on ? 'Turn TV off' : 'Turn TV on') :
     interact < 0
       ? ''
-      : (ignition[interact] ? 'Extinguish' : 'Light') + (interact ? ' fireplace' : ' fire pit')
+      : (ignition[interact] ? 'Extinguish' : 'Light') + (interact ? ' fireplace' : " fire pit"))
   if ($('label').textContent !== msg) $('label').textContent = msg
   $('action').hidden = interact < 0 || !active
   listen(indoor, t)

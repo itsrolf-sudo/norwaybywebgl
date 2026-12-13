@@ -280,3 +280,23 @@ export function toggleSpeaker(position) {
     console.warn(error)
   })
 }
+
+export function pantrySound(position,event){
+  if(!enabled||!ctx)return
+  const pan=ctx.createPanner()
+  pan.setPosition(...position.toArray())
+  pan.refDistance=1.65
+  pan.connect(master)
+  if(event==='paper'){
+    for(let i=0;i<9;i++)
+      burst(white,pan,.035+Math.random()*.08,.05+Math.random()*.045,1100+Math.random()*3700,i*.038,'bandpass')
+    burst(brown,pan,.19,.13,550)
+  }else if(event==='seal'){
+    burst(brown,pan,.21,.31,202)
+    burst(white,pan,.09,.06,810,.018,'bandpass')
+  }else{
+    burst(white,pan,.11,.063,1280,0,'bandpass')
+    burst(brown,pan,.61,.14,460,.025)
+  }
+  setTimeout(()=>pan.disconnect(),1100)
+}

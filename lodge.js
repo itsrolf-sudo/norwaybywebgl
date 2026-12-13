@@ -1,3 +1,4 @@
+import {mountPantry} from "./pantry.js"
 import { dish } from './feeding.js'
 import { power } from './power.js'
 import { beoplay } from './a9.js'
@@ -1040,14 +1041,16 @@ export function lodge(samples, sculpture) {
   const officeStart = a.i.length
   office(a, b)
   const officeEnd = a.i.length
-  refrigerator(a)
+  const movable = refrigerator(a)
   monstera(a)
   const mountBin = kitchenBin(a)
   brunost(a)
   slicer(a)
   guestBed(a)
   gifts(a)
+  const bagStart=a.i.length
   groceries(a)
+  movable.push([[bagStart,a.i.length]])
   beoplay(a)
   power(a)
   dish(a)
@@ -1074,6 +1077,7 @@ export function lodge(samples, sculpture) {
     rest.set(idx.subarray(0, a.beddingStart))
     rest.set(idx.subarray(a.beddingEnd, officeStart), a.beddingStart)
     rest.set(idx.subarray(officeEnd, lining), officeStart-bedCount)
+    mountPantry(mesh,movable,rest,bedCount+officeEnd-officeStart)
     g.setIndex(new T.BufferAttribute(instanceChairs(mesh, rest), 1))
     bedding = new T.Mesh(bed, mesh.material)
     bedding.renderOrder = -1
@@ -1087,6 +1091,7 @@ export function lodge(samples, sculpture) {
     fitBath(g, mesh.material, idx.slice(bathStart), idx.slice(lining,bathStart))
   }
   b.emit(transparent, scene)
+  bake.movable=movable.flat()
   return bake
 }
 
