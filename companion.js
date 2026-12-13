@@ -126,49 +126,8 @@ export async function companion(bytes) {
   const nav = navigation()
   const station = new T.Vector3(bowl.x + 0.317, 0, bowl.z)
   let feeding = false,
-    lowered = 0,
+    settled = 0,
     started = null
-  // Targets in body space preserve the idle clip's breathing and planted paws.
-  const pose = [
-    ['Spine', 0.269, -0.058],
-    ['Spine1', 0.239, -0.002],
-    ['Spine2', 0.213, 0.055],
-    ['Spine3', 0.191, 0.113],
-    ...['Left', 'Right'].flatMap((side) => [
-      [side + 'Shoulder', 0.205, 0.139],
-      [side + 'Arm', 0.156, 0.119],
-      [side + 'ForeArm', 0.098, 0.142],
-      [side + 'FrontFoot', 0.054, 0.15],
-    ]),
-    ['Neck', 0.184, 0.166],
-    ['Neck1', 0.156, 0.216],
-    ['Head', 0.122, 0.276],
-  ].map(([name, y, z]) => ({ bone: model.getObjectByName(name), y, z }))
-  const saved = pose.map(() => new T.Vector3()),
-    rotation = new T.Quaternion()
-  function lowerHead(amount) {
-    body.updateWorldMatrix(true, false)
-    pose.forEach(({ bone, y, z }, i) => {
-      saved[i].copy(bone.position)
-      const pt = body.worldToLocal(bone.getWorldPosition(new T.Vector3()))
-      pt.y += (y - pt.y) * amount
-      pt.z += (z - pt.z) * amount
-      if (bone === head)
-        pt.y += amount * (0.006 * sin(clock * 10) + 0.003 * sin(clock * 21) - 0.019 * (1 - foodLevel))
-      bone.position.copy(bone.parent.worldToLocal(body.localToWorld(pt)))
-    })
-    rotation.copy(head.quaternion)
-    const parent = head.parent.getWorldQuaternion(new T.Quaternion())
-    const nod = new T.Quaternion().setFromAxisAngle(
-      new T.Vector3(1, 0, 0)
-        .applyQuaternion(body.getWorldQuaternion(new T.Quaternion()))
-        .applyQuaternion(parent.invert()),
-      amount * (0.665 + 0.045 * sin(clock * 10)),
-    )
-    head.quaternion.premultiply(nod)
-  }
-  let foodLevel = 1,
-    posed = false
   const p = new T.Vector3(-0.63, 0, -2.37)
   const spots = [
     [-0.63, -2.37],
@@ -231,11 +190,6 @@ export async function companion(bytes) {
   const frustum = new T.Frustum(),
     clip = new T.Matrix4()
   function update(dt, now = performance.now()) {
-    if (posed) {
-      pose.forEach(({ bone }, i) => bone.position.copy(saved[i]))
-      head.quaternion.copy(rotation)
-      posed = false
-    }
     clock += dt
     const eye = local(camera.position.x, camera.position.y, camera.position.z)
     const player = new T.Vector3(eye.x, eye.y - 1.66, eye.z)
@@ -249,7 +203,6 @@ export async function companion(bytes) {
       route.push(station)
       following = false
       feeding = true
-      foodLevel = 1
     }
     const chasing =
       !feeding &&
@@ -266,7 +219,7 @@ export async function companion(bytes) {
       route = gap > 1.06 ? nav.path(p, player) : []
       while (route.length && distance(route.at(-1), player) < 0.88) route.pop()
       nextPlan = clock + 0.38
-    } else if (!feeding && lowered === 0 && !following && !route.length && clock > rest) {
+    } else if (!feeding && settled === 0 && !following && !route.length && clock > rest) {
       const [x, z, y = 0] = spots[Math.floor(Math.random() * spots.length)]
       route = nav.path(p, { x, z, y })
       rest = clock + 2
@@ -297,11 +250,10 @@ export async function companion(bytes) {
       const turn = atan2(sin(delta), cos(delta))
       yaw += clamp(turn, -3 * dt, 3 * dt)
       if (abs(turn) < 0.05 && speed < 0.03) {
-        lowered = min(1, lowered + dt * 1.5)
-        if (lowered === 1) {
+        settled = min(1, settled + dt * 1.5)
+        if (settled === 1) {
           started ??= now
           const progress = clamp((now - started) / 10000, 0, 1)
-          foodLevel = 1 - progress
           consume(progress, now)
           if (progress === 1) {
             feeding = false
@@ -310,8 +262,8 @@ export async function companion(bytes) {
           }
         }
       }
-    } else if (!feeding) lowered = max(0, lowered - dt * 1.65)
-    if (lowered > 0) pace = 0
+    } else if (!feeding) settled = max(0, settled - dt * 1.65)
+    if (settled > 0) pace = 0
     speed += clamp(pace - speed, -3.8 * dt, 2.1 * dt)
     if (route.length) {
       const n = route[0],
@@ -331,7 +283,7 @@ export async function companion(bytes) {
     const delta = atan2(player.x - p.x, player.z - p.z) - yaw
     const gaze =
       indoors && gap < 2.8 ? clamp(atan2(sin(delta), cos(delta)), -0.58, 0.58) : 0.32 * sin(clock * 1.37)
-    head.rotateY(gaze * (1 - lowered) * (1 - blend) * 0.66)
+    head.rotateY(gaze * (1 - settled) * (1 - blend) * 0.66)
     const rug =
       p.y < 0.1 && abs(p.x - 0.38) < 2.46 && abs(p.z + 3.69) < 1.86
         ? 0.03
@@ -345,10 +297,6 @@ export async function companion(bytes) {
     model.position.z = size * (-0.072 - 0.088 * blend)
     // Sample the final blended pose after applying the body pitch and stride
     // offset. Share the same world matrices used to skin this frame.
-    if (lowered > 0) {
-      lowerHead(lowered * lowered * (3 - 2 * lowered))
-      posed = true
-    }
     rig.updateMatrixWorld(true)
     for (let i = 0; i < joints.length; i++) {
       U.catJoints.value[i].setFromMatrixPosition(joints[i].matrixWorld)
