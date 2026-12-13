@@ -53,7 +53,24 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  vec3 bake=irradiance.z<0.?textureLod(radiance,irradiance.xy,0.).rgb:irradiance;
  bake*=bake;
  float ao=mix(.21,1.,bake.b);
- if(m==34.){
+ if(m==35.){
+   // Flat-cut walnut, with continuous grain along the bent sheets and
+   // vertical grain on each blade. The cut edge exposes the thin plies.
+   uv+=vec2(a.b,-.46*a.b);
+   vec3 figure=texture(joinery,uv*vec2(.54,.21)).rgb;
+   uv.x+=.0035*(figure.b-.5)+.002*sin(uv.y*8.+uv.x*12.);
+   uv*=vec2(2.95,.69);
+   vec3 pores=texture(joinery,uv).rgb;
+   float stain=clamp(.91*(figure.b-.5)+.46*(pores.b-.5),-.42,.45);
+   float edge=smoothstep(.002,.15,min(a.r,1.-a.r));
+   float bands=cos(43.9823*a.r)*(1.-smoothstep(.016,.124,fwidth(a.r)));
+   base=mix(vec3(.119,.057,.032),vec3(.324,.181,.109),.5+stain)*a.g;
+   base*=mix(1.,.82+.112*bands,edge);
+   dat=vec3(mix(figure.rg,pores.rg,.78),.5+.23*(pores.b-.5));
+   rough=.382+.049*edge-.068*stain;
+   strength=.39;
+   shine=.046;
+ }else if(m==34.){
    // Dyed veneer under a satin clear coat. Let the broad figure wander
    // slightly across the finer longitudinal pores of each pressed blank.
    float depth=a.r;
@@ -252,7 +269,13 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  if(bath)pane=0.;
  else if(suite>.5)pane=smoothstep(.0,.46,-refl.z);
  vec3 environment=mix(sky*.67,vec3(.048,.038,.032)+sky*pane*.944+lamps*.188,indoor);
- if(m==34.){
+ if(m==35.){
+   // Soft grazing reflection of the bedroom glazing and ceiling lights.
+   float glass=smoothstep(.1,.83,-refl.z)*(1.-smoothstep(.48,.97,abs(refl.y)));
+   environment+=vec3(.39,.42,.47)*glass;
+   vec3 spot=normalize(vec3(1.2,2.78,-14.8)-p);
+   specular+=warm*.93*pow(max(0.,dot(refl,spot)),15.);
+ }else if(m==34.){
    // Broad, soft reflection of the glazing across the polished curves.
    float window=smoothstep(.12,.95,refl.z)*(1.-smoothstep(.52,.98,abs(refl.y)));
    environment+=vec3(.28,.32,.365)*window+vec3(.095,.088,.078)*max(0.,refl.y);

@@ -1,3 +1,4 @@
+import { chisel } from './chisel.js'
 import * as T from 'three'
 import { V, rand } from './main.js'
 import { wood, stone, metal, cloth, glass, snow, emissive, block, tint } from './geo.js'
@@ -375,7 +376,7 @@ export function bedroom(a, b, seat, panel) {
     vase(-0.42, 1.105, -0.11, 0.303, 0, 0xb68463)
   })
   seat(3.531, 0.01, -14.982, 1.313, 0.925, 0x9c653f)
-  seat(1.984, 0.01, -15.361, -0.624, 1.128, 0xbcae9b, true)
+  chisel(a, 1.984, -15.361, -0.624)
   Y(1.003, 0.234, -15.058, 0.213, 0.454, ash, wood, null, 0.083, 24)
   Y(1.003, 0.468, -15.058, 0.337, 0.068, oak, wood, null, 0.337, 32)
   block(1.003, -15.058, 0.64, 0.64)
