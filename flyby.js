@@ -183,8 +183,8 @@ export function flyby(p,feet,now){
     entered=now
     prepare()
   }
-  const elapsed=now-entered-.12
-  if(elapsed<0)return true
+  // Skip the approach behind the wall so the first bird is over the glass at entry.
+  const elapsed=now-entered+1.32
   if(elapsed>=4.34){
     flock.removeFromParent()
     for(const bird of flock.children)bird.material.dispose()
