@@ -66,7 +66,63 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    strength=1.62;
    shine=.057;
  #else
- if(m>=91.){
+ if(m>=100.){
+   // A9. Baffle coordinates in metres keep the textile stable across the dome.
+   if(m==100.){
+     vec2 cloth=uv;
+     uv=cloth*2.36;
+     vec3 thread=texture(twill,uv).rgb;
+     vec3 slub=texture(twill,cloth*vec2(.39,.56)).rgb;
+     dat=vec3(thread.rg+.24*(slub.rg-.5),thread.b);
+     base*=clamp(1.+2.32*(thread.b-.5)+.51*(slub.b-.5),.31,1.65);
+     base*=1.-.32*smoothstep(.339,.345,length(cloth));
+     rough=.79;shine=.012;strength=1.72;fuzz=.48;
+   }else if(m==101.){
+     rough=.268;shine=.69;strength=.035;
+     dat=texture(hide,uv*9.).rgb;
+   }else if(m==104.){
+     uv=vec2(uv.x*.23,uv.y*.55);
+     dat=texture(joinery,uv).rgb;
+     base*=clamp(1.+1.22*(dat.b-.5)+.37*(texture(joinery,uv*3.7).b-.5),.47,1.5);
+     rough=.46;shine=.035;strength=.36;
+   }else if(m==105.){
+     rough=.68;shine=.016;
+   }else{
+     rough=.53;shine=.028;strength=.063;
+     // A rounded grip depression above the motor cover.
+     if(m==102.){
+       vec2 q=vec2(max(0.,abs(uv.x)-.036),uv.y-.086+.002*sq(uv.x/.061));
+       float d=length(q);
+       base*=1.-(.46+.29*clamp(q.y/.023,-1.,1.))*(1.-smoothstep(.019,.027,d));
+       base*=1.+.13*(1.-smoothstep(0.,.003,abs(d-.027)));
+     }else{
+       // Three rings of pill-shaped vents. Integrate their coverage when
+       // slots are smaller than one pixel to suppress distant shimmer.
+       vec2 q=uv+vec2(0.,.153);
+       float r=length(q/vec2(.194,.157));
+       float band=(r-.679)*9.6;
+       float turn=atan(q.y*1.205,q.x)*16.552114;
+       float aa=clamp(length(fwidth(q))*98.,.022,.66);
+       vec2 cell=vec2(abs(fract(turn)-.5),max(0.,abs(fract(band)-.5)-.27)*1.59);
+       float d=length(cell);
+       float mask=smoothstep(.0,.09,band)*(1.-smoothstep(2.92,3.,band));
+       float slot=1.-smoothstep(.30-aa,.30+aa,d);
+       base*=1.-mask*.965*mix(slot,.49,smoothstep(.25,.61,aa));
+       shine*=1.-mask*slot;
+     }
+     if(uv.y<-.034){
+       // Signed distance from the moulding to the three tapered oak inserts.
+       vec2 local=mat2(-.572215,-.820104,.820104,-.572215)*(p.xz-vec2(4.06,-1.12));
+       vec3 v0=vec3(abs(local.x),p.y+.0015,local.y);
+       vec3 front=v0-vec3(.274,0.,-.066),back=v0-vec3(0.,0.,-.403);
+       vec3 f=normalize(vec3(-.192,.36492,-.024255)),b=normalize(vec3(0.,.42703,.29042));
+       float lip=min(length(cross(front,f))-.0197*dot(front,f),length(cross(back,b))-.0183*dot(back,b));
+       base*=.027+.973*smoothstep(.012,.0133,lip);
+       base*=.66+.34*smoothstep(.012,.019,lip);
+     }
+     dat=texture(hide,uv*4.).rgb;
+   }
+ }else if(m>=91.){
    // Packed grocery labels, kraft, waxy fruit, lacquer and floury crust.
    if(m<=92.||m>=96.)base*=pow(texture(printing,uv).rgb,vec3(2.17));
    uv=(p.xy+p.z*vec2(.64,.89))*4.;
@@ -689,7 +745,12 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    light+=vec3(1.,.414,.084)*(.29*fall*fall)*(.25+.75*sat(dot(nl,normalize(offset))));
    if(p.y<.04)light*=smoothstep(.185,.279,rad)*(.51+.49*smoothstep(.24,.83,rad));
  }
- if(m>=91.)light+=vec3(.39,.35,.32)*ao;
+ if(m>=100.){
+   light=mix(light,vec3(dot(light,vec3(.36,.49,.15))),.37)+vec3(.135,.152,.18)*ao;
+   if(m==100.)light=mix(light,vec3(dot(light,vec3(.36,.49,.15))),.53);
+   if(m==102.||m==103.)light=mix(light,vec3(.38,.39,.414)*(.92+.28*nl.y),.56);
+   if(m==101.)light*=.39;
+ }else if(m>=91.)light+=vec3(.39,.35,.32)*ao;
  else if(m>=80.){
    // Window and ceiling bounce on the paper and nap, attenuated in folds.
    vec3 window=normalize(vec3(-.58,.52,.74));
@@ -906,7 +967,16 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
      if(m==84.)color+=vec3(.52,.036,.02)*shineFold*ao;
    }
  }
- float metal=m==83.?1.:m==58.?1.:step(abs(m-3.),.01);
+ if(m==101.){
+   float strip=pow(sat(dot(refl,normalize(vec3(-.62,.39,.71)))),12.);
+   environment+=vec3(.18,.19,.22)+vec3(1.,.87,.74)*strip+warm*.78*pow(sat(dot(refl,normalize(toKey))),21.);
+ }
+ if(m==1. && p.y<.001 && p.x>3.5 && p.z>-1.7 && p.z<-.5){
+   vec2 q=mat2(-.572215,-.820104,.820104,-.572215)*(p.xz-vec2(4.06,-1.12));
+   float d=min(length(vec2(abs(q.x)-.274,q.y+.066)),length(q+vec2(0.,.403)));
+   color*=1.-.72*exp(-d*72.)-.16*exp(-d*19.);
+ }
+ float metal=m==101.?1.:m==83.?1.:m==58.?1.:step(abs(m-3.),.01);
  color+=mix(vec3(1.),sqrt(base)*1.87,metal)*(specular*shine*.625+environment*(shine+fr*.277)*ao*(1.-.83*rough));
  if(m==22.||m==23.)color+=sky*(.012+.096*fr);
  if(p.y>3.12 && p.z< -7.19 && dot(tvGlow,tvGlow)>0.){
