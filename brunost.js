@@ -8,6 +8,7 @@ export function brunost(batch) {
   a.base = batch.base
     .clone()
     .multiply(new T.Matrix4().makeRotationY(-0.22).setPosition(-4.951, 0.9655, -9.263))
+    .scale(new T.Vector3(1.1, 1.1, 1.1))
   const { sin, cos, abs, PI } = Math
   const cheese = new RoundedBoxGeometry(86, 106, 67, 3, 4.7)
   const pos = cheese.attributes.position

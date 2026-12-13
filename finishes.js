@@ -359,7 +359,7 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  // Resolve the small contact patch below the lightmap texel scale.
  if(m==18. && abs(p.y-.9655)<.001 && abs(p.x+4.951)<.15){
    vec2 q=mat2(.9759,-.21823,.21823,.9759)*(p.xz+vec2(4.951,9.263));
-   float gap=length(max(abs(q)-vec2(.041,.031),0.));
+   float gap=length(max(abs(q)-1.1*vec2(.041,.031),0.));
    light*=1.-.76*exp(-gap*126.);
  }
  vec3 color=base*light*(1.+fr*fuzz);
