@@ -6,8 +6,8 @@ const vec = (...p) => new T.Vector3(...p)
 // between both skins, with continuous normals and grain along each bend.
 export function lcw(a) {
   const base = a.base,
-    scale = 1.2,
-    x = -1.68,
+    scale = 1.368,
+    x = -1.625,
     z = -3.824,
     turn = Math.PI * 0.42
   a.base = base
@@ -15,7 +15,7 @@ export function lcw(a) {
     .multiply(new T.Matrix4().makeRotationY(turn).setPosition(x, 0.03, z))
     .scale(vec(scale, scale, scale))
   let blank = 0
-  function ply(nx, ny, h, w, l, surface) {
+  function ply(nx, ny, h, l, surface) {
     const pos = [],
       uv = [],
       depth = [],
@@ -29,11 +29,14 @@ export function lcw(a) {
         dv = surface(u, v + 0.0001)
           .sub(surface(u, v - 0.0001))
           .normalize()
+      // Measure across the untrimmed sheet so tapering the legs and
+      // rounding the seat corners never pinch the grain at the edges.
+      const across = Math.sign(u) * p.distanceTo(surface(0, v))
       p.addScaledVector(du, expand * u)
         .addScaledVector(dv, expand * v)
         .addScaledVector(du.cross(dv).normalize(), d)
       // Grain follows the bend, with a different cut for each piece.
-      uv.push(w * u + blank * 0.237, 1 - (l * v + blank * 0.151))
+      uv.push(2 * scale * across + blank * 0.237, 1 - (scale * l * v + blank * 0.151))
       depth.push(0.5 + (0.5 * d) / h)
       pos.push(...p.toArray())
       return pos.length / 3 - 1
@@ -91,7 +94,7 @@ export function lcw(a) {
     blank++
   }
   // Seat and back are compound curves with softly squared corners.
-  ply(36, 28, 0.006, 0.51, 0.46, (u, v) => {
+  ply(36, 28, 0.006, 0.46, (u, v) => {
     let X = 0.273 * u * (1 - 0.13 * v ** 4 - 0.036 * v),
       Z = 0.064 + 0.233 * v * (1 - 0.18 * u ** 4)
     return vec(
@@ -104,7 +107,7 @@ export function lcw(a) {
       Z,
     )
   })
-  ply(32, 20, 0.006, 0.46, 0.28, (u, v) => {
+  ply(32, 20, 0.006, 0.28, (u, v) => {
     let X = 0.237 * u * (1 - 0.15 * v ** 4 - 0.044 * v)
     return vec(
       X,
@@ -118,7 +121,7 @@ export function lcw(a) {
     const frames = Array.from({ length: n + 1 }, (_, i) =>
       path.getPointAt(i / n),
     )
-    ply(4, n, h, 0.12, path.getLength(), (u, v) => {
+    ply(4, n, h, path.getLength(), (u, v) => {
       const t = (v + 1) * 0.5,
         k = Math.min(n - 1, Math.max(0, Math.floor(t * n)))
       const p = frames[k].clone().lerp(frames[k + 1], t * n - k)
