@@ -1,6 +1,6 @@
 import { fires } from './effects.js'
 import { V, U, camera } from './main.js'
-let soundtrack,
+let music, soundtrack,
   ctx,
   master,
   wind,
@@ -16,10 +16,10 @@ function init() {
   master.connect(ctx.destination)
   soundtrack = new Audio(resources['morning-mist.mp3'])
   soundtrack.loop = true
-  const music = ctx.createGain()
+  music = ctx.createGain()
   music.gain.value = 0
   soundtrack.addEventListener('playing', () => {
-    music.gain.setTargetAtTime(0.18, ctx.currentTime, 0.7)
+    music.gain.setTargetAtTime(speakerOn ? 0 : 0.18, ctx.currentTime, 0.7)
   })
   ctx.createMediaElementSource(soundtrack).connect(music).connect(master)
   white = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate)
@@ -245,4 +245,38 @@ export function runningWater(position, id) {
       for(const node of sources) node.stop(ctx.currentTime+.1)
     }
   }
+}
+
+
+let player
+export let speakerOn = false
+export function toggleSpeaker(position) {
+  if (!ctx) init()
+  if (!player) {
+    player = new Audio(resources['music-for-speaker.mp3'])
+    player.loop = true
+    const pan = ctx.createPanner()
+    pan.refDistance = 1.4
+    pan.rolloffFactor = 1.8
+    pan.setPosition(...position.toArray())
+    const volume = ctx.createGain()
+    volume.gain.value = 0.62
+    ctx.createMediaElementSource(player).connect(volume).connect(pan).connect(master)
+  }
+  if (speakerOn) {
+    player.pause()
+    player.currentTime = 0
+    speakerOn = false
+    music.gain.setTargetAtTime(0.18, ctx.currentTime, 0.35)
+    return
+  }
+  if (ctx.state === 'suspended') ctx.resume()
+  speakerOn = true
+  music.gain.setTargetAtTime(0, ctx.currentTime, 0.12)
+  player.play().catch(error => {
+    if (error.name === 'AbortError') return
+    speakerOn = false
+    music.gain.setTargetAtTime(0.18, ctx.currentTime, 0.35)
+    console.warn(error)
+  })
 }

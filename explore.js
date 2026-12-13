@@ -8,7 +8,7 @@ import { slider, television } from './lodge.js'
 import { world, local, clamp, sm, obstacles, rounds, C, S } from './geo.js'
 import { ground, step, eyeHeight } from './land.js'
 import { bin, moveBin } from './bin.js'
-import { listen, walkSound, audio, binSound } from './sound.js'
+import { speakerOn, toggleSpeaker, listen, walkSound, audio, binSound } from './sound.js'
 import { fires } from './effects.js'
 import { updateTrees } from './spruce.js'
 const { PI, hypot, cos, sin, abs, min, max, floor } = Math
@@ -100,7 +100,10 @@ function look(x, y) {
   yaw -= x * 0.00221
   pitch = clamp(pitch - y * 0.00217, -1.459, 1.466)
 }
+const speakerId = 4 + taps.length
+const speaker = new T.Vector3(), dirA9 = new T.Vector3()
 function interactNearby() {
+  if (interact === speakerId) return toggleSpeaker(speaker)
   if (interact >= 4) {
     const tap = taps[interact-4]
     tap.on = !tap.on
@@ -321,9 +324,16 @@ export function advance(dt, t, cat) {
   if (p.z < -6.58 && v.distanceToSquared(bin.position) < 4.4 &&
       tmp.copy(bin.position).sub(v).normalize().dot(camera.getWorldDirection(V())) > .65)
     interact = 3
+  if (p.z < -0.13 && p.x > 2 && p.x < 4.91 && feet < 1) {
+    speaker.copy(world(4.06, .58, -1.12))
+    if (v.distanceToSquared(speaker) < 5.3 &&
+        tmp.copy(speaker).sub(v).normalize().dot(camera.getWorldDirection(dirA9)) > .37)
+      interact = speakerId
+  }
   const target = updateTaps(dt,p)
   if (target >= 0) interact = target + 4
   let msg = target >= 0 ? (taps[target].on ? 'Turn tap off' : 'Turn tap on') :
+    interact === speakerId ? (speakerOn ? 'Stop A9' : 'Play A9') :
     interact === 3 ? (bin.open ? 'Close bin' : 'Open bin') :
     interact === 2 ? (television.on ? 'Turn TV off' : 'Turn TV on') :
     interact < 0
