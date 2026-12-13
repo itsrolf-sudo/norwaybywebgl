@@ -1,20 +1,24 @@
 import * as T from 'three'
-import { wood, metal, block } from './geo.js'
+import { metal, block } from './geo.js'
 const vec = (...p) => new T.Vector3(...p)
 
 // Bend a thin veneer blank around its neutral surface. The perimeter rolls
 // between both skins, with continuous normals and grain along each bend.
 export function lcw(a) {
   const base = a.base,
-    x = -1.76,
+    scale = 1.2,
+    x = -1.68,
     z = -3.824,
     turn = Math.PI * 0.42
   a.base = base
     .clone()
     .multiply(new T.Matrix4().makeRotationY(turn).setPosition(x, 0.03, z))
+    .scale(vec(scale, scale, scale))
+  let blank = 0
   function ply(nx, ny, h, w, l, surface) {
     const pos = [],
       uv = [],
+      depth = [],
       indices = [],
       edge = []
     function point(u, v, d, expand = 0) {
@@ -28,7 +32,9 @@ export function lcw(a) {
       p.addScaledVector(du, expand * u)
         .addScaledVector(dv, expand * v)
         .addScaledVector(du.cross(dv).normalize(), d)
-      uv.push(w * u, l * v)
+      // Grain follows the bend, with a different cut for each piece.
+      uv.push(w * u + blank * 0.237, 1 - (l * v + blank * 0.151))
+      depth.push(0.5 + (0.5 * d) / h)
       pos.push(...p.toArray())
       return pos.length / 3 - 1
     }
@@ -73,11 +79,16 @@ export function lcw(a) {
     }
     const g = new T.BufferGeometry()
     g.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
+    g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
     g.setIndex(indices)
     g.computeVertexNormals()
-    const start = a.u.length
-    a.put(g, 0, 0, 0, 1, 1, 1, 0x13835a, wood)
-    for (let i = 0; i < uv.length; i++) a.u[start + i] = uv[i] + 0.31
+    // The red channel stores depth through the pressed veneer stack.
+    const start = a.a.length
+    a.put(g, 0, 0, 0, 1, 1, 1, 0x107553, 34)
+    depth.forEach((t, i) => {
+      a.a[start + 4 * i] = t
+    })
+    blank++
   }
   // Seat and back are compound curves with softly squared corners.
   ply(36, 28, 0.006, 0.51, 0.46, (u, v) => {
@@ -206,5 +217,6 @@ export function lcw(a) {
   for (const Z of [-0.148, 0.181, 0.223])
     a.cyl(0, Z < 0 ? 0.244 : 0.322, Z, 0.006, 0.004, 0x88877e, metal)
   a.base = base
-  block(x, z, 0.64, 0.59, 0.03, 0.72)
+  // Rotated footprint includes the splayed front feet.
+  block(x + 0.0225 * scale, z + 0.006 * scale, 0.697 * scale, 0.626 * scale, 0.03, 0.03 + 0.682 * scale)
 }

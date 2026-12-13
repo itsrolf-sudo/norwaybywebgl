@@ -53,7 +53,23 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  vec3 bake=irradiance.z<0.?textureLod(radiance,irradiance.xy,0.).rgb:irradiance;
  bake*=bake;
  float ao=mix(.21,1.,bake.b);
- if(m==29.){
+ if(m==34.){
+   // Dyed veneer under a satin clear coat. Let the broad figure wander
+   // slightly across the finer longitudinal pores of each pressed blank.
+   float depth=a.r;
+   uv.x+=.008*sin(uv.y*5.7+uv.x*11.)+.004*sin(uv.y*9.2-uv.x*7.);
+   vec3 figure=texture(joinery,uv*vec2(.36,.19)+.27).rgb;
+   uv*=vec2(1.38,.32);
+   vec3 pore=texture(joinery,uv).rgb;
+   float fibre=clamp(.77*(figure.b-.5)+.49*(pore.b-.5),-.29,.29);
+   float edge=smoothstep(.01,.14,min(depth,1.-depth));
+   float layers=cos(depth*43.9823)*(1.-smoothstep(.018,.115,fwidth(depth)));
+   base=vec3(.004,.168,.102)*(1.+fibre)*mix(1.,.73+.085*layers,edge);
+   dat=vec3(mix(figure.rg,pore.rg,.67),.5+.34*fibre);
+   rough=.328+.057*edge;
+   strength=.49;
+   shine=.065;
+ }else if(m==29.){
    vec3 ax=abs(room(n));
    vec2 planar=ax.y>.77?p.xz:ax.x>.75?p.zy:p.xy;
    uv=planar*.43;
@@ -234,6 +250,12 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  if(bath)pane=0.;
  else if(suite>.5)pane=smoothstep(.0,.46,-refl.z);
  vec3 environment=mix(sky*.67,vec3(.048,.038,.032)+sky*pane*.944+lamps*.188,indoor);
+ if(m==34.){
+   // Broad, soft reflection of the glazing across the polished curves.
+   float window=smoothstep(.12,.95,refl.z)*(1.-smoothstep(.52,.98,abs(refl.y)));
+   environment+=vec3(.36,.41,.46)*window+vec3(.095,.088,.078)*max(0.,refl.y);
+   specular*=.65;
+ }
  // The thin faces of the timber fins use vertex lighting. Filter the
  // grazing highlights across their width to avoid bright broken lines.
  if(bath && m==1. && p.z< -14.925 && p.x>6.78){
