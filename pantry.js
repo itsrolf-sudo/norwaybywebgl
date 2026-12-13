@@ -9,7 +9,9 @@ const mix=(a,b,t)=>a+(b-a)*t
 const hinges=[world(X-.459,0,Z),world(X+.459,0,Z)]
 const origin=world(...home), point=new T.Vector3(), turn=new T.Matrix4()
 let left,right,bag,shadow,stored=false,opened=false,action='',time=0,delay=0,carry=false
-const transfer=5.6
+const pickup="Pick up ICA bag", store="Store ICA bag in fridge", putBack="Set bag on counter"
+const open="Open fridge", close="Close fridge"
+let clock=0, atShelf=false
 // Share the cabin attributes, removing only these triangle ranges from the static draw.
 export function mountPantry(mesh,ranges,rest,offset){
   const g=mesh.geometry, idx=g.index.array
@@ -42,9 +44,9 @@ export function mountPantry(mesh,ranges,rest,offset){
   map.needsUpdate=true
   shadow=new T.Mesh(new T.PlaneGeometry(.54,.31),new T.MeshBasicMaterial({map,transparent:true,depthWrite:false}))
   mesh.parent.add(shadow)
-  try{stored=localStorage.getItem(key)==='1'}catch{}
+  try{const state=localStorage.getItem(key);stored=state==="1";carry=state==="held"}catch{}
   doors(0)
-  place(stored?transfer:0)
+  atShelf=stored; place(0)
 }
 function pivot(mesh,base,dest,yaw,roll=0){
   mesh.matrix.makeTranslation(dest.x,dest.y,dest.z)
@@ -56,78 +58,116 @@ function doors(t){
   pivot(left,hinges[0],hinges[0],-1.56*t)
   pivot(right,hinges[1],hinges[1],1.56*t)
 }
-function place(t){
-  // Lift clear of the slab before drawing forward. Pass outside both door arcs.
-  const lift=phase(t,0,.52),out=phase(t,.27,1.36),across=phase(t,1.16,4.36),
-    inside=phase(t,4.2,5.28),down=phase(t,5.12,transfer)
-  const x=mix(home[0],X,across),z=mix(mix(home[2],-8.22,out),shelf[2],inside)
-  const sway=Math.sin(across*Math.PI*2)
-  const y=mix(mix(home[1],1.135,lift),shelf[1],down)+.013*sway
-  pivot(bag,origin,world(x,y,z),-.19*across+.032*sway,.029*sway)
-  shadow.visible=t<.52||t>5.12
-  shadow.material.opacity=1-lift+down
-  shadow.position.copy(world(...(t<1?home:shelf)))
-  shadow.position.y+=.002
-  shadow.rotation.set(-Math.PI/2,(t<1?.19:0)-.39,0,'YXZ')
+const pose=new T.Vector3(), rotation=new T.Quaternion(), restRotation=new T.Quaternion()
+const tilt=new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),-.32)
+const up=new T.Vector3(0,1,0), size=new T.Vector3()
+const translate=new T.Matrix4().makeTranslation(-origin.x,-origin.y,-origin.z)
+
+// Run the same short reach forward or backward. Beyond the lip, blend into
+// a first-person pose. Compress about the eye to preserve projected size
+// while keeping the groceries on the player's side of nearby surfaces.
+function place(t,camera){
+  const base=atShelf?shelf:home
+  const reach=phase(t,.36,1),lift=phase(t,0,.23),pull=phase(t,.12,.54)
+  if(t<1){
+    pose.copy(world(base[0],base[1]+.103*lift,mix(base[2],atShelf?-8.36:-8.72,pull)))
+    restRotation.setFromAxisAngle(up,atShelf?-.19:0)
+    rotation.copy(restRotation)
+  }
+  let scale=1
+  if(reach>0){
+    const halfHeight=Math.tan(camera.fov*Math.PI/360)
+    const depth=Math.max(.72,.433/halfHeight,.345/(halfHeight*camera.aspect))
+    scale=mix(1,.146/depth,reach)
+    const bob=.006*Math.sin(clock*3.1)
+    point.set(.012*Math.sin(clock*1.8),-.317-depth*halfHeight*.63+bob,-depth)
+      .applyQuaternion(camera.quaternion).add(camera.position)
+    rotation.copy(camera.quaternion).multiply(tilt)
+    if(t===1)pose.copy(point)
+    else{
+      pose.lerp(point,reach)
+      rotation.slerp(restRotation,1-reach)
+    }
+  }
+  if(reach>0)pose.lerp(camera.position,1-scale)
+  bag.matrix.compose(pose,rotation,size.setScalar(scale)).multiply(translate)
+  bag.matrixWorldNeedsUpdate=true
+  shadow.visible=t<.23
+  if(shadow.visible){
+    shadow.material.opacity=1-lift
+    shadow.position.copy(world(...base))
+    shadow.position.y+=.002
+    shadow.rotation.set(-Math.PI/2,atShelf?-.39:-.20,0,'YXZ')
+  }
 }
-function pathBlocked(p){
-  return p.x> -9.02&&p.x< -3.76&&p.z< -7.77&&p.z> -10
+function doorArc(p){
+  return Math.abs(p.x-X)<.735&&p.z< -8.37&&p.z> -10
 }
 export function pantryBlocks(p){
-  if(carry&&pathBlocked(p))return true
-  return (opened||action)&&Math.abs(p.x-X)<.735&&p.z< -8.37&&p.z> -10
+  return (opened||action===open||action===close||(action&&atShelf))&&doorArc(p)
 }
 export function pantryPrompt(p,camera){
-  if(!bag||action||p.z> -6.4||p.z< -9.1||p.x> -1.72)return ''
+  if(!bag||action||p.z> -6.13||p.z< -9.1||p.x> -1.4)return ''
   const view=camera.getWorldDirection(point)
   const aim=(x,y,z)=>world(x,y,z).sub(camera.position).normalize().dot(view)
-  const near=Math.hypot(p.x-X,p.z-Z)<2.52
-  const counterRange=Math.hypot(p.x-home[0],p.z-home[2])
-  const atBag=!stored&&counterRange<2.6&&aim(-8.54,1.18,-9.31)>Math.cos(Math.atan2(.39,counterRange))
-  if(opened&&near){
-    const handle=Math.max(aim(X-.51,1.38,-8.67),aim(X+.51,1.38,-8.67))
-    if(handle>.91&&handle>aim(X,1.19,-9.55))return 'Close fridge'
+  const distance=Math.hypot(p.x-home[0],p.z-home[2])
+  if(!stored&&distance<3.15&&Math.abs(p.x-home[0])<1.82){
+    const score=aim(home[0],1.25,home[2])
+    // Give the tap priority only when looking directly at it.
+    const tap=aim(-7.71,1.26,-9.51)
+    if(score>(distance<1.65 ? .38 : .74)&&!(tap>.965&&tap>score))
+      return carry?putBack:pickup
   }
-  if(!atBag&&(!near||aim(X,1.33,Z)<.79))return ''
-  if(opened&&(!stored||aim(X,1.19,-9.55)<.981)&&!atBag)return 'Close fridge'
-  if(!atBag&&!stored)return Math.abs(p.x-X)<.735&&p.z< -8.37?'Step back':'Open fridge'
-  if(pathBlocked(p))return 'Step back to move groceries'
-  return stored?'Return ICA bag to counter':'Store ICA bag in fridge'
+  const near=Math.hypot(p.x-X,p.z-Z)
+  if(near>2.85||Math.abs(p.x-X)>1.7||aim(X,1.33,Z)<(near<1.35 ? .35 : .69))return ''
+  if(!opened&&doorArc(p))return 'Step back to open fridge'
+  if(carry)return store
+  if(opened){
+    const handle=Math.max(aim(X-.51,1.38,-8.67),aim(X+.51,1.38,-8.67))
+    if(!stored||handle>aim(X,1.19,-9.55))return close
+  }
+  return stored?pickup:open
 }
 export function startPantry(label,sound){
   if(!label||action||label.startsWith('Step'))return
   action=label
-  carry=label.includes('ICA')
+  atShelf=label===store||(label===pickup&&stored)
   time=0
-  delay=opened?0:.95
-  if(delay||!carry)sound(world(X,1.3,Z),'hinge')
-  else sound(world(...(stored?shelf:home)),'paper')
+  delay=atShelf && !opened ? .92 : 0
+  if(delay||label===open||label===close)sound(world(X,1.3,Z),'hinge')
+  else sound(world(...(atShelf?shelf:home)),'paper')
 }
-export function updatePantry(dt,sound){
-  if(!action)return
+export function updatePantry(dt,sound,camera){
+  clock+=dt
+  if(!action){
+    if(carry)place(1,camera)
+    return
+  }
   const last=time
   time+=Math.min(dt,.06)
-  if(!carry||delay){
-    const opening=action!=='Close fridge'
+  if(action===open||action===close||delay){
+    const opening=action!==close
     const f=phase(time,0,.92)
     if(last<.92)doors(opening?f:1-f)
-    if(time<.92)return
+    if(time<.92){
+      if(carry)place(1,camera)
+      return
+    }
     opened=opening
-    if(!carry){
+    if(!delay){
       if(!opening)sound(world(X,1.3,Z),'seal')
       action=''
       return
     }
+    if(last<delay)sound(world(...shelf),'paper')
   }
-  if(time<delay)return
-  if(last<delay)sound(world(...(stored?shelf:home)),'paper')
-  const t=Math.min(transfer,time-delay)
-  place(stored?transfer-t:t)
-  if(last-delay<5.18&&t>=5.18)sound(world(...(stored?home:shelf)),'paper')
-  if(t>=transfer){
-    stored=!stored
-    try{localStorage.setItem(key,stored?'1':'0')}catch{}
-    carry=false
+  const progress=Math.min(1,(time-delay)/(atShelf ? .93 : .68))
+  const taking=action===pickup
+  place(taking?progress:1-progress,camera)
+  if(progress===1){
+    carry=taking
+    stored=!carry&&atShelf
+    try{localStorage.setItem(key,carry?'held':stored?'1':'0')}catch{}
     action=''
   }
 }

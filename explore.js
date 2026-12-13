@@ -185,6 +185,7 @@ export function controls() {
       }),
   )
   canvas.addEventListener('pointerdown', (e) => {
+    if(document.pointerLockElement && e.button===0 && interact===bowlId+1)return interactNearby()
     wake()
     canvas.setPointerCapture(e.pointerId)
     if (e.pointerType === 'touch' && e.clientX < innerWidth * 0.42) {
@@ -341,7 +342,7 @@ export function advance(dt, t, cat) {
     tmp.copy(world(bowl.x,.05,bowl.z)).sub(v).normalize().dot(camera.getWorldDirection(dirA9))>.54)interact=bowlId
   const target = updateTaps(dt,p)
   if (target >= 0) interact = target + 4
-  updatePantry(dt,pantrySound)
+  updatePantry(dt,pantrySound,camera)
   kitchenLabel=feet<1?pantryPrompt(p,camera):""
   if(kitchenLabel)interact=bowlId+1
   let msg = kitchenLabel || (target >= 0 ? (taps[target].on ? 'Turn tap off' : 'Turn tap on') :
