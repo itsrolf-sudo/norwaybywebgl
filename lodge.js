@@ -1,3 +1,4 @@
+import { salad } from './salad.js'
 import { brunost } from './brunost.js'
 import { bonsaiSofa } from './sofa.js'
 import { saucer } from './saucer.js'
@@ -873,7 +874,9 @@ export function lodge(samples, sculpture) {
     B(x, 1.397 - j * 0.043, -9.793, 0.072, 0.143, 0.034, oak, wood, [-0.143, 0, 0.036], 0.016)
     ring(x, 1.424 - j * 0.043, -9.781, 0.014, 0.004, brass, metal, [0, 0, 0])
   }
-  vase(-6.331, 0.966, -9.363, 0.199, 6, 0x475146)
+  // Preserve the seeded layout after removing the vase and stems.
+  for (let i = 0; i < 206; i++) rand()
+  salad(a)
 
   table(-6.943, 0, -5.178, 1.095, 2.968, 0.786)
   for (let s of [-1, 1])

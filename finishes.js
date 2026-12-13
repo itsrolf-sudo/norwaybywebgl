@@ -65,7 +65,42 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    strength=1.62;
    shine=.057;
  #else
- if(m>=47. && m<=50.){
+ if(m>=51. && m<=56.){
+   vec2 st=uv*2.-1.;
+   uv=vec2(p.x+.53*p.z,p.y-.8*p.z)*12.;
+   dat=texture(schist,uv).rgb;
+   float grit=dat.b-.5;
+   rough=.33; strength=.11; shine=.047;
+   if(m==51.){
+     vec2 cell=uv*18.;
+     vec2 id=floor(cell);
+     float h=fract(52.982*fract(dot(id,vec2(.06711,.005837))));
+     float r=length(fract(cell)-.25-.48*fract(vec2(h*21.,h*13.)));
+     float fleck=(1.-smoothstep(.035,.16,r))*smoothstep(.47,.95,h);
+     base*=1.+grit*.46-vec3(.54,.71,.84)*fleck*(1.-smoothstep(.2,.85,fwidth(cell.x)));
+     base*=1.-.15*smoothstep(1.065,1.068,p.y);
+     strength=.065;
+   }else if(m==52.){
+     float rib=abs(st.x);
+     float vein=abs(fract(st.y*3.9-rib*.61+.5)-.5);
+     base*=1.+grit*.42+.55*(1.-smoothstep(.012,.07,rib))+.23*(1.-smoothstep(.0,.06,vein));
+     rough=.42;fuzz=.32;
+   }else if(m==54.){
+     float d=length(st)+grit*.08,angle=atan(st.y,st.x)+grit*.15;
+     float lobe=cos(3.*angle+.5*d);
+     float pulp=smoothstep(.25,.43,d-.12*lobe)*(1.-smoothstep(.69,.78,d+.08*lobe));
+     base=mix(base,vec3(.36,.052,.009),pulp);
+     float seed=length(vec2(fract(angle*2.387+.5+.24*sin(angle*9.))-.5,(d-.54-.115*sin(angle*7.)-.036*cos(angle*4.))*2.1));
+     base=mix(base,vec3(.95,.55,.18),1.-smoothstep(.074,.19,seed));
+     base*=1.+.91*grit-.47*smoothstep(.88,.99,d);
+     rough=.24;strength=.47;
+   }else if(m==55.){
+     base=mix(base,vec3(.72,.009,.098),smoothstep(.87,.97,length(st)+grit*.06));
+     base*=1.+.46*grit-.065*abs(sin(atan(st.y,st.x)*13.));
+   }else if(m==56.){
+     strength=.68;rough=.76;base*=1.+grit*.62;
+   }else{rough=.23;strength=.045;}
+ }else if(m>=47. && m<=50.){
    // Original printed artwork on the paper, with fine independent grain.
    if(m==48.){
      vec2 scale=vec2(1600.,1544.);
@@ -355,6 +390,15 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  if(m>=47. && m<=50.){
    light=mix(light,vec3(dot(light,vec3(.36,.52,.12))),.45);
    toKey=vec3(-5.02,1.67,-9.511)-p;
+ }
+ if(m>=51. && m<=56.){
+   light=mix(light,vec3(dot(light,vec3(.36,.52,.12))),.47);
+   if(m==52.)light+=vec3(.14,.22,.06)*ao*(1.-abs(nl.y));
+   toKey=vec3(-6.331,1.67,-9.511)-p;
+ }
+ if(m==18. && abs(p.y-.9655)<.001){
+   float gap=max(0.,length(p.xz+vec2(6.331,9.363))-.064);
+   light*=1.-.71*exp(-gap*42.);
  }
  // Resolve the small contact patch below the lightmap texel scale.
  if(m==18. && abs(p.y-.9655)<.001 && abs(p.x+4.951)<.15){
