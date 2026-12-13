@@ -44,7 +44,7 @@ export function gallery(a, b) {
   const shift = a.uvShift
   a.uvShift = 0
   const h = 1.1, left = h * 1112 / 1415, right = h * 1006 / 1542
-  frame(1.65 - left / 2, -9.945, 0, 22, left, h, .054, 0x271e1b, true)
-  frame(1.97 + right / 2, -9.945, 0, 23, right, h, .054, 0x271e1b, true)
+  frame(1.571 - left / 2, -9.945, 0, 22, left, h, .054, 0x271e1b, true)
+  frame(2.049 + right / 2, -9.945, 0, 23, right, h, .054, 0x271e1b, true)
   a.uvShift = shift
 }
