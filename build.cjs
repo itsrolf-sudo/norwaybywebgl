@@ -37,12 +37,13 @@ for (const n of [
   'map.gz',
   'surf.jpg',
   'powder.jpg',
+  'spruce-tips.webp',
   'n3.raw.gz',
 ])
   files[n] =
     pack || process.argv.includes('test')
       ? 'data:' +
-        (n.endsWith('mp4') ? 'video/mp4' : n.endsWith('png')
+        (n.endsWith('webp') ? 'image/webp' : n.endsWith('mp4') ? 'video/mp4' : n.endsWith('png')
           ? 'image/png'
           : n.endsWith('mp3')
             ? 'audio/mpeg'

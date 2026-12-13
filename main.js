@@ -202,7 +202,9 @@ export function updateShadow() {
   gl.render(shadowScene, light)
   scene.add(near)
 }
+let updateChristmas
 function draw(t) {
+  updateChristmas?.(camera)
   U.tm.value = t
   camera.updateMatrixWorld()
   U.inv.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse)
@@ -313,7 +315,7 @@ async function init() {
     detail,
     field,
     heights,
-    powder,
+    powder, spruceTips,
   ] = await Promise.all([
     tex('desktop.jpg'),
     tex('joinery.jpg', true),
@@ -341,6 +343,7 @@ async function init() {
     read('n3.raw.gz'),
     read('map.gz'),
     tex('powder.jpg', true),
+    tex('spruce-tips.webp'),
   ].map(async (asset, _, assets) => {
     const result = await asset
     meter.value = 2 + 58 * ++completed / assets.length
@@ -463,6 +466,8 @@ async function init() {
   weatherEffects.effects()
   const { terraceSnow } = await import("./thaw.js")
   terraceSnow()
+  const { christmasTree } = await import('./christmas.js')
+  updateChristmas = christmasTree(spruceTips)
   weatherEffects.spindrift(land.ground, geo.local)
   updateShadow()
   lodge.loftScreen(gl, new T.WebGLRenderTarget(512, 256, {

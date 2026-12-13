@@ -595,6 +595,14 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
      }
    }
  }
+ // Soft falloff from the distributed string lights and basket contact.
+ if(abs(p.x+2.13)<1.83 && abs(p.z+5.11)<1.83 && p.y<2.96){
+   vec3 offset=vec3(-2.13,clamp(p.y,.55,1.61),-5.11)-p;
+   float rad=length(offset.xz);
+   float fall=1.-smoothstep(.34,1.82,length(offset));
+   light+=vec3(1.,.414,.084)*(.29*fall*fall)*(.25+.75*sat(dot(nl,normalize(offset))));
+   if(p.y<.04)light*=smoothstep(.185,.279,rad)*(.51+.49*smoothstep(.24,.83,rad));
+ }
  vec3 color=base*light*(1.+fr*fuzz);
  float gloss=highlight(vl,nl,toKey,rough);
  float glow=highlight(vl,nl,toFire,rough);
