@@ -13,9 +13,9 @@
 <style>
 body{margin:0;background:#171a27;color:#f9f2ec;overflow:hidden;touch-action:none;font-family:system-ui,sans-serif;user-select:none}
 canvas{display:block;width:100vw;height:100dvh}
-#loading{position:fixed;inset:0;width:100%;height:100%;padding:0;border:0;display:grid;place-items:center;background:#191c2c url("PRELOADER_BG") center/cover no-repeat;color:white;z-index:10;backdrop-filter:none;transition:opacity .45s}
+#loading{position:fixed;inset:0;width:100%;height:100%;height:100dvh;padding:0;border:0;display:grid;place-items:center;background:#191c2c url("PRELOADER_BG") center/cover no-repeat;color:white;z-index:10;backdrop-filter:none;transition:opacity .45s}
 #loading:disabled{cursor:wait}
-#loading img{width:min(68vw,66dvh,460px);pointer-events:none}
+#loading img{display:block;width:min(68vw,66dvh,460px);transform:translateY(-6%);pointer-events:none}
 #loading small{position:absolute;bottom:max(9dvh,24px);font:500 12px system-ui;text-transform:uppercase;letter-spacing:.22em;text-shadow:0 1px 6px #0008}
 #loading:enabled{background:rgba(4,7,14,.56);cursor:pointer}
 #meter{display:block;width:min(48vw,220px);height:4px;appearance:none;border:0;border-radius:4px;overflow:hidden;background:#ffffff47;box-shadow:0 1px 6px #0004}
