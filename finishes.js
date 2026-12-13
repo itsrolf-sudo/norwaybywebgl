@@ -415,7 +415,7 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  }
  // Limit the flush button contact shadow to its actual footprint.
  if(m==57. && p.y>.756){
-   float rim=smoothstep(.028,.042,length(p.xz-vec2(5.84,-10.473)));
+   float rim=smoothstep(.028,.042,length(p.xz-vec2(6.34,-10.473)));
    light=max(light,vec3(.96,.73,.56)*rim*max(0.,nl.y));
  }
  // Thin tissue transmits diffuse light through the free end of the roll.
@@ -571,8 +571,8 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    return steel*shade*(1.+.13*brush+.21*grit)*(1.+.18*pull)*catContact(w,on.y);
  }
  if(bath && m==29. && p.y<.01){
-   vec2 foot=abs(p.xz-vec2(5.84,-10.697))-vec2(.042,.164);
-   float gap=min(length(max(foot,0.))-.085,length(p.xz-vec2(6.182,-10.913))-.101);
+   vec2 foot=abs(p.xz-vec2(6.34,-10.697))-vec2(.042,.164);
+   float gap=min(length(max(foot,0.))-.085,length(p.xz-vec2(6.682,-10.913))-.101);
    color*=1.-.72*exp(-max(0.,gap)*63.);
  }
  float metal=m==58.?1.:step(abs(m-3.),.01);

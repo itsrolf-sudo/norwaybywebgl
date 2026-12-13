@@ -7,7 +7,7 @@ export function sanitarySet(batch) {
   a.uvShift = 0
   a.base = batch.base
     .clone()
-    .multiply(new T.Matrix4().makeTranslation(5.84, 0.002, -10.39))
+    .multiply(new T.Matrix4().makeTranslation(6.34, 0.002, -10.39))
     .scale(new T.Vector3(0.001, 0.001, 0.001))
   const glaze = 57,
     steel = 58,
@@ -84,7 +84,7 @@ export function sanitarySet(batch) {
   metal(0, 762, -83, 22, 2)
   metal(8, 763, -83, 11, 1, 0x434247)
   metal(8, 764, -83, 10, 1)
-  block(5.84, -10.73, 0.364, 0.68, 0, 0.44)
+  block(6.34, -10.73, 0.364, 0.68, 0, 0.44)
   // Weighted plinth, central spindle and horizontal arm.
   const x = 342,
     z = -523,
@@ -97,7 +97,7 @@ export function sanitarySet(batch) {
   a.ball(x, 612, z, 11, 5, 11, nickel, steel, null, 20)
   metal(x + 83, 591, z, 8, 166, nickel, turn)
   metal(x + 164, 591, z, 14, 6, nickel, turn)
-  block(6.182, -10.913, 0.202, 0.202, 0, 0.62)
+  block(6.682, -10.913, 0.202, 0.202, 0, 0.62)
   // Hollow paper roll and kraft core.
   function roll(inner, outer, c, m) {
     const profile = [
