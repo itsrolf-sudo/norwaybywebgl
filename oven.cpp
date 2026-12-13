@@ -30,7 +30,7 @@ bool lit(V p,V dir,float range){
 struct Panel{float x,y,w,h;V p,u,v,n;};
 struct Lamp{V p;float k;};
 vector<Lamp> lamps;
-int spots;
+int spots, bedside, bedroom;
 V world(V p){return {6.32f+.924909f*p.x-.380188f*p.z,p.y,-19.6f+.380188f*p.x+.924909f*p.z};}
 struct Pixel{unsigned char warm,fire,sky;};
 unsigned char enc(float a){return min(255.f,sqrtf(max(0.f,a))*255+.5f);}
@@ -64,6 +64,10 @@ Pixel bake(V p,V n,int id,bool vertex){
   if(w<.007f)continue;
   int count=quality?(w>.11f?10:4):2;
   float r=j>=spots?.048f:flame?.218f:j<11?.052f:j<18?.114f:.16f;
+  // Sample the width of each saucer for softer penumbras.
+  if(j>=bedroom && j<bedroom+6) r=.248f;
+  if(j>=bedside && j<bedside+2) r=.18f;
+  if(j>=14 && j<=16) r=.32f; // living room trio
   float seen=0;
   for(int i=0;i<count;i++){
    V d=delta+disk[(i*13+(seed>>27))&31]*r;
@@ -102,9 +106,11 @@ int main(int argc,char**argv){
  light({-5.33f,.36f,3.477f},.34f);light({1.9f,.39f,3.51f},.36f);light({5.72f,.37f,3.437f},.28f);
  light({.724f,.67f,-3.26f},.181f);for(float x:{-.813f,.913f})light({x,2.241f,-6.0f},.415f);
  for(float x:{-3.78f,-1.77f,1.77f,3.78f})light({x,6.47f-.49f*abs(x),.51f},2.51f);
- for(float z:{-11.53f,-14.39f})light({-2.66f,1.31f,z},1.34f);
+ bedside=lamps.size();
+ for(float z:{-11.53f,-14.39f})light({-2.66f,1.431f,z},1.34f);
  for(float z=-14.8;z< -10.9;z+=.44)light({-2.99f,1.33f,z},.087f);
- for(float x:{-1.22f,1.2f,3.91f})for(float z:{-11.02f,-14.8f})light({x,2.58f,z},.87f);
+ bedroom=lamps.size();
+ for(float x:{-1.22f,1.2f,3.91f})for(float z:{-11.02f,-14.8f})light({x,2.405f,z},.87f);
  light({-2.54f,2.48f,-12.96f},.98f);light({3.91f,1.56f,-14.57f},1.43f);
  light({3.92f,2.48f,-9.19f},1.46f);
  for(float z:{-8.41f,-7.13f})light({4.52f,2.30f,z},.696f);

@@ -10,8 +10,11 @@ let P = g.attributes.position.array,
   N = g.attributes.normal.array,
   I = g.index.array
 let index = []
-for (let i = 0; i < I.length; i += 3)
-  if (g.attributes.surface.getW(I[i]) !== 7) index.push(I[i], I[i + 1], I[i + 2])
+// Emitting surfaces and translucent pendant skins transmit the light inside.
+for (let i = 0; i < I.length; i += 3) {
+  const material = g.attributes.surface.getW(I[i])
+  if (material !== 7 && material !== 41) index.push(I[i], I[i + 1], I[i + 2])
+}
 console.log(
   P.length / 3,
   'vertices',

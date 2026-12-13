@@ -65,7 +65,24 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    strength=1.62;
    shine=.057;
  #else
- if(m==40.){
+ if(m==41.){
+   // Light diffused through a fine spun membrane. Filter the wire shadows
+   // as the ribs converge at the collars or shrink at a distance.
+   float arc=uv.x*44., px=max(.001,fwidth(arc));
+   float edge=abs(fract(arc+.5)-.5);
+   float wire=(1.-smoothstep(.009,.029+.57*px,edge))*.036/(.036+.42*px);
+   float bow=(.5-.5*cos(6.2831853*arc))*(1.-smoothstep(.19,.95,px));
+   float pole=abs(2.*uv.y-1.);
+   float facing=sat(dot(n,v));
+   float fibres=texture(twill,uv*vec2(4.,1.5)).b-.5;
+   float diffusion=(.54+.46*sqrt(facing))*(.87+.34*pole-.29*smoothstep(.79,1.,pole));
+   diffusion*=.83+.22*bow-.48*wire+.2*fibres;
+   diffusion*=1.-.23*smoothstep(.51,.95,n.y);
+   return vec3(2.10,1.53,.95)*diffusion+vec3(.1,.095,.083)*sat(dot(n,solar));
+ }else if(m==42.){
+   // Soft fill on the thin ivory suspension, including the ferrule end.
+   return base*(vec3(.28,.243,.213)+vec3(.23,.158,.093)*(uv.y+2.*bake.r)+.18*sat(dot(n,solar)));
+ }else if(m==40.){
    float glyph=texture(painting,(vec2(6.5,1338.5)+uv*vec2(299.,199.))/vec2(1600.,1544.)).r;
    return vec3(.004,.005,.006)+vec3(1.45,1.72,2.)*glyph+vec3(.035)*pow(1.-sat(dot(n,v)),3.);
  }else if(m==38.||m==39.){
@@ -268,8 +285,8 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  bool outside=p.z>1.;
  float burn=flick*(outside?fire1:fire2);
  vec3 toFire=(outside?vec3(-5.,.93,2.68):vec3(.05,1.048,-5.467))-p;
- vec3 toKey=(p.x< -4.88?vec3(-6.93,2.08,clamp(p.z,-6.18,-4.19)):p.y>3.2&&p.z< -6.3?vec3(2.97,4.29,-8.52):vec3(-.11,3.26,-2.16))-p;
- if(suite>.5)toKey=(p.x>2.5?vec3(3.91,1.56,-14.57):vec3(-2.66,1.31,p.z< -12.96?-14.39:-11.53))-p;
+ vec3 toKey=(p.x< -4.88?vec3(-6.93,2.08,clamp(p.z,-6.18,-4.19)):p.y>3.2&&p.z< -6.3?vec3(2.97,4.29,-8.52):vec3(0.,3.49,-2.18))-p;
+ if(suite>.5)toKey=(p.x>2.5?vec3(3.91,1.56,-14.57):vec3(-2.66,1.431,p.z< -12.96?-14.39:-11.53))-p;
  if(suite>.5 && p.z < -15.2 && p.x < -.35)toKey=vec3(-2.337,1.001,-15.818)-p;
  if(bath){
    vec2 k=clamp(round((p.xz-vec2(7.26,-12.68))/vec2(1.32,1.53)),-1.,1.);
@@ -305,7 +322,7 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    // Soft grazing reflection of the bedroom glazing and ceiling lights.
    float glass=smoothstep(.1,.83,-refl.z)*(1.-smoothstep(.48,.97,abs(refl.y)));
    environment+=vec3(.39,.42,.47)*glass;
-   vec3 spot=normalize(vec3(1.2,2.78,-14.8)-p);
+   vec3 spot=normalize(vec3(1.2,2.405,-14.8)-p);
    specular+=warm*.93*pow(max(0.,dot(refl,spot)),15.);
  }else if(m==34.){
    // Broad, soft reflection of the glazing across the polished curves.

@@ -84,7 +84,7 @@ export class Batch {
     else q.setFromEuler(rot.set(...r))
     mt.compose(v.set(x, y, z), q, n.set(sx, sy, sz)).premultiply(this.base)
     nm.getNormalMatrix(mt)
-    let shift = rand() * 7
+    let shift = this.uvShift ?? rand() * 7
     const box = g === cube
     if (this.panels && box) this.panels.push([offset, 4])
     let dims = g.dimensions || [sx, sy, sz]

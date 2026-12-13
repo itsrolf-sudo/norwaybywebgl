@@ -1,3 +1,4 @@
+import { saucer } from './saucer.js'
 import { refrigerator } from './refrigerator.js'
 import { appendVinyl, vinylBounds } from './vinyl.js'
 import { lcw } from './lcw.js'
@@ -921,9 +922,16 @@ export function lodge(samples, sculpture) {
     lamp(x, y - 0.21, z, k)
   }
   for (let j = 0; j < 3; j++) pendant(-6.928, 2.089, -6.083 + j * 0.996, 3.29, 1.423)
-  pendant(-0.807, 3.384, -2.022, 6.49, 2.41, 0.125)
-  pendant(-0.111, 3.761, -2.172, 6.71, 2.65, 0.175)
-  pendant(0.593, 3.012, -2.229, 6.421, 2.11, 0.143)
+  // Stagger the wider shades below the two roof planes and central ridge beam.
+  for (const [x, y, z, diameter, power] of [
+    [-1.09, 3.46, -2.02, .91, 2.41],
+    [0, 3.94, -2.37, 1.12, 2.65],
+    [1.09, 3.08, -2.16, .91, 2.11],
+  ]) {
+    const ceiling = x ? 6.737 - .49 * abs(x) - .024 * slope : 6.632 - .325 / 2
+    saucer(a, x, y, z, diameter, ceiling, -Math.sign(x) * angle, 13)
+    lamp(x, y, z, power)
+  }
   pendant(-6.158, 2.46, -8.223, 3.28, 2.5)
   // Framed winter fjord painting beside the lounge
   const printW = 1.853, printH = printW * 941 / 1672

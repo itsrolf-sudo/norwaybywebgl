@@ -1,3 +1,4 @@
+import { saucer } from './saucer.js'
 import { chisel } from './chisel.js'
 import * as T from 'three'
 import { V, rand } from './main.js'
@@ -33,10 +34,7 @@ export function bedroom(a, b, seat, panel) {
     B(-3.68 + j * 0.181, 2.852, -13.57, 0.181, 0.048, 7.09, tint(oak, 0.69 + 0.26 * rand()), wood)
   for (let z of [-10.28, -12.13, -14.07, -16.37]) B(0.85, 2.748, z, 8.36, 0.174, 0.164, ash, wood)
   for (let x of [-1.22, 1.2, 3.91])
-    for (let z of [-11.02, -14.8]) {
-      Y(x, 2.811, z, 0.085, 0.046, black, metal, null, 0.085, 16)
-      Y(x, 2.785, z, 0.062, 0.016, glow(), emissive, null, 0.062, 16)
-    }
+    for (let z of [-11.02, -14.8]) saucer(a, x, 2.405, z, .74, 2.828, 0, 2)
   // 39 boards, preserving the seeded bedroom decoration. Leave a door pocket.
   panel(4.911, 1.42, -13.99, 0.036, 2.84, 5.02)
   panel(4.98, 2.587, -10.9, 0.174, 0.506, 1.16)
@@ -324,12 +322,7 @@ export function bedroom(a, b, seat, panel) {
       B(x, 0.411, 0.641, 0.625, 0.222, 0.028, oak, wood)
       B(x, 0.453, 0.671, 0.163, 0.014, 0.031, gold, metal)
       B(x, 0.551, 0.419, 0.686, 0.045, 0.489, 0x998674, 18)
-      Y(x, 2.773, 0.478, 0.093, 0.138, black, metal)
-      Y(x, 2.109, 0.478, 0.009, 1.325, black, metal)
-      Y(x, 1.703, 0.478, 0.032, 0.29, gold, metal)
-      Y(x, 1.573, 0.478, 0.084, 0.072, gold, metal, null, 0.043, 22)
-      L(x, 1.431, 0.478, 0.142, 0.143, 0.142, glow(3.7), emissive, null, 24)
-      ring(x, 1.43, 0.478, 0.149, 0.006, gold, metal, [PI / 2, 0, 0], 32)
+      saucer(a, x, 1.431, .478, .535, 2.828, 0, 6)
       if (s < 0) {
         stack(x - 0.065, 0.574, 0.415, 2, 0.94)
         candle(x + 0.168, 0.574, 0.478, 0.109, 0.043)
