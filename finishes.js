@@ -66,7 +66,40 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    strength=1.62;
    shine=.057;
  #else
- if(m==60.){
+ if(m==61.){
+   // Leaf coordinates are distance from the midrib and phase across one lobe.
+   float u=uv.x, rib=fract(uv.y)-.5;
+   float mid=1.-smoothstep(.0018,.006+.48*fwidth(u),u);
+   float branch=exp(-abs(rib)*38.)*max(0.,1.-1.48*u);
+   vec2 cell=vec2(uv.x*1.78,uv.y*.21);
+   vec3 fleck=texture(schist,cell).rgb;
+   float filaments=sin(uv.y*43.+u*32.+fleck.b*4.)*(1.-smoothstep(.03,.12,fwidth(uv.y)));
+   float lateral=abs(fract(u*21.-abs(rib)*.86+fleck.b*.16)-.5);
+   float vein=(1.-smoothstep(.01,.09,lateral))*(1.-smoothstep(.003,.026,fwidth(u)));
+   base*=.99+.58*(fleck.b-.5)+.09*cos(6.283*rib)+.048*filaments+.148*vein;
+   base=mix(base,vec3(.275,.409,.053),min(1.,.92*mid+.46*branch));
+   uv=cell;
+   dat=vec3(fleck.rg,.5+.15*(fleck.b-.5));
+   dat.r+=.41*mid;
+   dat.g+=.33*sign(rib)*branch+.033*filaments;
+   rough=.279+.092*fleck.b;strength=.34;shine=.052;
+ }else if(m==62.){
+   dat=texture(joinery,uv*vec2(1.6,.34)).rgb;
+   base*=.98+.52*(dat.b-.5);rough=.47;strength=.27;
+ }else if(m==63.){
+   // Cast concrete, with large mottled patches and fine exposed aggregate.
+   uv=vec2(uv.x*1.44,p.y);
+   float wash=texture(schist,uv).b;
+   uv*=6.86;
+   dat=texture(schist,uv).rgb;
+   float pits=smoothstep(.61,.76,1.-dat.b);
+   base*=1.06+.44*(wash-.5)+.5*(dat.b-.5)-.22*pits;
+   rough=.79;strength=.93;shine=.023;
+ }else if(m==64.){
+   uv=vec2(p.x+.65*p.z,p.y-.52*p.z)*8.;
+   dat=texture(schist,uv).rgb;
+   base*=.93+1.59*(dat.b-.5);strength=1.53;rough=.85;
+ }else if(m==60.){
    // Oiled teak. The long fibres follow the individual board axes.
    vec3 figure=texture(joinery,uv*vec2(.86,.35)).rgb;
    uv.x+=.009*(figure.b-.5)+.0023*sin(uv.y*7.2+uv.x*11.);
@@ -424,6 +457,22 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    if(m==52.)light+=vec3(.14,.22,.06)*ao*(1.-abs(nl.y));
    toKey=vec3(-6.331,1.67,-9.511)-p;
  }
+ if(m==61. || m==62.){
+   // Diffuse transmission through the blade under the warm dining pendants.
+   toKey=vec3(-6.928,2.089,-6.083)-p;
+   float through=max(0.,-dot(normalize(toKey),nl));
+   light=mix(light,vec3(dot(light,vec3(.34,.53,.13))),.52);
+   light+=vec3(.26,.33,.145)*(.39+.61*ao)*(.72+through);
+   light+=vec3(.25,.23,.16)*ao*max(0.,dot(nl,normalize(toKey)));
+ }
+ if(m==63.){
+   light=mix(light,vec3(dot(light,vec3(.36,.52,.12))),.51);
+   light+=vec3(.25,.25,.266)*ao*(.62+.36*nl.z-.27*nl.x);
+ }
+ if(m==1. && abs(p.y+.0015)<.0015 && p.z< -9.){
+   float gap=max(0.,length(p.xz+vec2(3.065,9.35))-.15);
+   light*=1.-.75*exp(-gap*31.);
+ }
  // Limit the flush button contact shadow to its actual footprint.
  if(m==57. && p.y>.756){
    float rim=smoothstep(.028,.042,length(p.xz-vec2(6.34,-10.473)));
@@ -460,6 +509,13 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
      specular+=warm*glint*lamps[j].w/(1.+dot(delta,delta));
    }
  #endif
+ if(m==61.){
+   float windowPane=smoothstep(.45,.87,refl.z)*(1.-smoothstep(.22,.62,abs(refl.y)));
+   // The broad window is broken up by vertical mullions.
+   float frame=smoothstep(.06,.16,abs(fract(refl.x*3.1)-.5));
+   environment+=vec3(1.3,1.46,1.64)*windowPane*mix(.31,1.,frame);
+   environment+=vec3(1.8,1.35,.81)*pow(max(0.,dot(refl,normalize(toKey))),13.);
+ }
  if(m==35.){
    // Soft grazing reflection of the bedroom glazing and ceiling lights.
    float glass=smoothstep(.1,.83,-refl.z)*(1.-smoothstep(.48,.97,abs(refl.y)));

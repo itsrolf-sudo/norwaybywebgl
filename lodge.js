@@ -1,3 +1,4 @@
+import { monstera } from './monstera.js'
 import { patioChairs } from './vaughn.js'
 import { salad } from './salad.js'
 import { brunost } from './brunost.js'
@@ -1102,6 +1103,7 @@ export function lodge(samples, sculpture) {
   office(a, b)
   const officeEnd = a.i.length
   refrigerator(a)
+  monstera(a)
   brunost(a)
   const {start:bathStart,lining} = bathroom(a,b)
   vinylBounds()
