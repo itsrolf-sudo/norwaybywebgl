@@ -66,7 +66,69 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    strength=1.62;
    shine=.057;
  #else
- if(m==76.){
+ if(m>=80.){
+   // Wrapping shares the cabin's relief maps and the spare lower-right
+   // corner of the print atlas. UV integer parts encode face size in mm.
+   if(m==84.||m==85.){
+     uv=grain*vec2(.28,.12);
+     dat=texture(twill,uv).rgb;
+     float velvet=step(m,84.);
+     strength=.24+.54*velvet;
+     base*=.79+.42*dat.b;
+     rough=.31+.34*velvet;
+     fuzz=.28+.85*velvet;
+     shine=.137-.087*velvet;
+   }else{
+     bool tag=m==90.;
+     vec2 size=(floor(abs(grain))+vec2(0.,1.))*.001;
+     vec2 xy=fract(abs(grain))-.5;
+     float scale=m==82.?.157:m==86.?.108:m==87.?.091:m==81.?.135:.165;
+     vec2 tile=tag?grain:vec2(xy.x,-xy.y)/scale;
+     tile+=tag?vec2(0.):vec2(.185,.133);
+     vec2 cell=floor(tile+.5);
+     if(!tag)tile.x+=floor(tile.y+.5)*.5;
+     vec2 rep=tag?tile:fract(tile+.5);
+     float mini=(tag||m==83.||m==88.||m==89.)?0.:step(.53,hash(cell));
+     float zoom=1.+mini*.49;
+     rep=(rep-.5)*zoom+.5;
+     vec2 st=(vec2(1400.5,1341.5)+clamp(rep,0.,1.)*191.)/vec2(1600.,1544.);
+     vec2 grad=vec2(191.)/vec2(1600.,1544.);
+     vec2 unwrapped=tag?grain:xy/scale;
+     vec3 mask=textureGrad(painting,st,dFdx(unwrapped)*grad,dFdy(unwrapped)*grad).rgb;
+     // Fade the ink before the atlas gutter on smaller staggered motifs.
+     vec2 border=abs(rep-.5);
+     mask.rg*=1.-smoothstep(.425,.488,max(border.x,border.y));
+     uv=tag?grain:xy*2.88;
+     dat=texture(hide,uv).rgb;
+     float fiber=texture(schist,uv*4.3).b;
+     float foil=m==83.?1.:0.;
+     float gold=0.;
+     float ink=0.;
+     vec3 dye=vec3(.94,.83,.61);
+     if(m==80.||m==81.||m==86.||m==87.){
+       ink=m==81.?mix(mask.g,mask.r,mini):mask.r;
+       if(m==80.||m==81.){gold=ink;dye=vec3(.98,.61,.19);}
+     }else if(m==82.||tag){
+       ink=mask.g;
+       dye=vec3(.041,.028,.021);
+     }
+     base=mix(base,dye,ink);
+     float scratch=mask.b;
+     base*=.97+.47*(fiber-.5)+.32*(dat.b-.5)+scratch*(.035+.61*foil);
+     dat.rg+=vec2(.32,-.39)*scratch*foil;
+     strength=.42+foil*.46;
+     rough=.647-.345*max(foil,gold);
+     shine=.03+.35*foil+.18*gold;
+     if(grain.x<0.){
+       // Tucked triangular returns and a pressed seam on each short end.
+       vec2 edge=size*.5-abs(xy);
+       float seam=min(abs(edge.y-edge.x),abs(xy.y)+max(0.,size.y*.5-edge.x));
+       float aa=max(.0005,fwidth(seam)*.6);
+       base*=1.-.55*(1.-smoothstep(.00035,.0015+aa,seam))+.27*(1.-smoothstep(.0,.0016+aa,abs(seam-.0024)));
+       dat.r+=.22*(1.-smoothstep(.0,.003+aa,seam));
+     }
+   }
+ }else if(m==76.){
    // Satin anodised aluminium with fine directional brushing.
    uv=vec2(p.y+p.z*.32,p.x)*vec2(8.,.58);
    dat=texture(joinery,uv).rgb;
@@ -603,6 +665,12 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    light+=vec3(1.,.414,.084)*(.29*fall*fall)*(.25+.75*sat(dot(nl,normalize(offset))));
    if(p.y<.04)light*=smoothstep(.185,.279,rad)*(.51+.49*smoothstep(.24,.83,rad));
  }
+ if(m>=80.){
+   // Window and ceiling bounce on the paper and nap, attenuated in folds.
+   vec3 window=normalize(vec3(-.58,.52,.74));
+   light+=vec3(.254,.218,.194)*ao*(.23+.77*sat(dot(nl,window)));
+   light*=1.+.16*ao;
+ }
  vec3 color=base*light*(1.+fr*fuzz);
  float gloss=highlight(vl,nl,toKey,rough);
  float glow=highlight(vl,nl,toFire,rough);
@@ -795,7 +863,21 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    float gap=min(length(max(foot,0.))-.085,length(p.xz-vec2(6.682,-10.913))-.101);
    color*=1.-.72*exp(-max(0.,gap)*63.);
  }
- float metal=m==58.?1.:step(abs(m-3.),.01);
+ if(m==83.||m==85.||m==84.){
+   float band=pow(sat(dot(refl,normalize(vec3(-.5,1.,.82)))),9.);
+   float rim=pow(sat(dot(refl,normalize(vec3(.76,.42,.68)))),16.);
+   float glint=(.96*band+.74*rim)*ao;
+   float line=exp(-sq((refl.x+.29)*6.))*sat(refl.z);
+   float shineFold=pow(1.-sat(dot(nl,vl)),3.);
+   if(m==83.){
+     environment+=vec3(1.,.77,.42)*(glint+.068+.91*line+.31*shineFold);
+     color*=.88;
+   }else{
+     color+=sqrt(base)*vec3(1.,.72,.52)*(glint+.22*fr+line*.54)*(m==84.?.34:.74);
+     if(m==84.)color+=vec3(.52,.036,.02)*shineFold*ao;
+   }
+ }
+ float metal=m==83.?1.:m==58.?1.:step(abs(m-3.),.01);
  color+=mix(vec3(1.),sqrt(base)*1.87,metal)*(specular*shine*.625+environment*(shine+fr*.277)*ao*(1.-.83*rough));
  if(m==22.||m==23.)color+=sky*(.012+.096*fr);
  if(p.y>3.12 && p.z< -7.19 && dot(tvGlow,tvGlow)>0.){

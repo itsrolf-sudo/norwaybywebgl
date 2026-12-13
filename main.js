@@ -1,3 +1,4 @@
+import { printMasks } from './gift-paper.js'
 import * as T from 'three'
 import { sky, cloudmap, mountain, ocean, air, finish, blur, worldVert } from './shaders.js'
 let seed = 95753
@@ -368,6 +369,7 @@ async function init() {
   prints.width = 1600
   prints.height = 1544
   const paper = prints.getContext('2d')
+  printMasks(paper)
   // Illuminated fridge controls occupy a narrow strip of the print atlas.
   paper.save()
   paper.translate(6,1338)
