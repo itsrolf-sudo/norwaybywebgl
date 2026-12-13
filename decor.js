@@ -24,6 +24,8 @@ export function workshop(a, b) {
     fn()
     a.base = saved
   }
+  // publishing.jpg keeps the 32 spines above a four-column nature collection.
+  // Rows 0–2 below the spines are book jackets, row 3 is unlettered frame art.
   function print(x, y, z, w, h, rot, k, color = 0xffffff) {
     let g = new T.PlaneGeometry(w, h),
       uv = g.attributes.uv
@@ -32,8 +34,8 @@ export function workshop(a, b) {
         v = 0.009 + 0.982 * (1 - uv.getY(j))
       uv.setXY(
         j,
-        k < 32 ? ((k % 16) + u) / 16 : (k - 32 + u) / 2,
-        1 - (k < 32 ? (k >> 4) + v : 2 + 2 * v) / 4,
+        k < 32 ? ((k % 16) + u) / 16 : ((k % 4) + u) / 4,
+        1 - (k < 32 ? ((k >> 4) + v) / 4 : (4 + ((k - 32) >> 2) + v) / 8),
       )
     }
     a.put(g, x, y, z, 1, 1, 1, color, k < 32 ? 13 : 14, rot)
@@ -128,7 +130,10 @@ export function workshop(a, b) {
       if (r) break
     }
   }
-  function stack(x, y, z, n = 3, scale = 1, cover = null) {
+  const jacketSpines = [12, 11, 20, 23, 6, 0, 18, 31, 1, 7, 22, 16]
+  // Jacket indices follow the atlas in reading order. Special editions use
+  // their own materials. Explicit placement avoids random repeats on a shelf.
+  function stack(x, y, z, n = 3, scale = 1, cover = 0) {
     for (let i = 0; i < n; i++) {
       let w = scale * (0.279 + rand() * 0.061),
         d = scale * 0.22,
@@ -154,19 +159,21 @@ export function workshop(a, b) {
           return
         }
         B(0, h / 2, d / 2, w, h, 0.009, c, leather)
-        print(0, h / 2, d / 2 + 0.0049, h, w, [0, 0, PI / 2], ~~(rand() * 32), c)
+        const randomSpine = ~~(rand() * 32)
+        const spine = i === n - 1 ? jacketSpines[cover] ?? randomSpine : randomSpine
+        print(0, h / 2, d / 2 + 0.0049, h, w, [0, 0, PI / 2], spine, c)
         if (cover === 'cat' && i === n - 1) {
           const height = d - 0.012
           a.put(new T.PlaneGeometry((height - 0.014) * 898 / 1056 + 0.014, height),
             0, h + 0.001, 0, 1, 1, 1, 0xffffff, 26, [-PI / 2, 0, 0])
-        } else if (i === n - 1) print(0, h + 0.0005, 0, w * 0.981, d * 0.977, [-PI / 2, 0, 0], 33)
+        } else if (i === n - 1) print(0, h + 0.0005, 0, w * 0.981, d * 0.977, [-PI / 2, 0, 0], 32 + cover)
       })
       y += h
     }
     return y
   }
   function photo(x, y, z, w, h, k) {
-    // The framed images occupy square cells in the lower half of the atlas.
+    // The last row contains four square photographs packed at half height.
     w = h = Math.min(w, h)
     group(x, y, z, [-0.122, rand() * 0.118 - 0.06, 0], () => {
       B(0, h * 0.5, 0, w, h, 0.03, black, wood)
@@ -188,7 +195,7 @@ export function workshop(a, b) {
     switch (i % 6) {
       case 0:
         books(l, y, d, w * 0.47, true)
-        stack(r - 0.275, y, z, 4)
+        stack(r - 0.275, y, z, 4, 1, w > 2 ? 5 : x < 0 ? 6 : 3)
         break
       case 1:
         vase(l + 0.128, y, z, 0.241, 0, 0x464b46)
@@ -197,15 +204,15 @@ export function workshop(a, b) {
         break
       case 2:
         books(l, y, d, w * 0.251)
-        photo(x, y, z + 0.046, 0.354, 0.331, x < 0 ? 32 : 33)
-        stack(r - 0.23, y, z, 3)
+        photo(x, y, z + 0.046, 0.354, 0.331, w > 2 ? 46 : x < 0 ? 44 : 45)
+        stack(r - 0.23, y, z, 3, 1, w > 2 ? 9 : x < 0 ? 4 : 7)
         break
       case 3:
         books(l, y, d, w * 0.34, true)
         books(r - 0.412, y, d, 0.41)
         break
       case 4:
-        stack(l + 0.22, y, z, 3, 1, x > 0 && w < 2 ? 'hiro' : null)
+        stack(l + 0.22, y, z, 3, 1, x > 0 && w < 2 ? 'hiro' : x < 0 ? 8 : 10)
         books(r - w * 0.303, y, d, w * 0.303)
         vase(x, y, z, 0.123, 5, 0xb87451)
         break
@@ -217,7 +224,7 @@ export function workshop(a, b) {
         B(r - 0.225, y + 0.024, z, 0.283, 0.048, 0.123, black, stone)
         break
     }
-    if (w > 2.2 && i % 6 === 3) stack(x, y, z, 5, 1.2)
+    if (w > 2.2 && i % 6 === 3) stack(x, y, z, 5, 1.2, 11)
   }
   function pad(x, y, z, w, h, d, c, m, r, bevel, pillow = false) {
     let g = new RoundedBoxGeometry(w, h, d, pillow ? 3 : 2, bevel),
