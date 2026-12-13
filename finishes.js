@@ -375,7 +375,7 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  #ifdef VINYL
    // Broad reflection of the living room windows and nearby warm lamps.
    environment+=vec3(.38,.42,.51)*smoothstep(.43,.96,refl.z)*(1.-smoothstep(.42,.85,abs(refl.y)));
-   for(int j=0;j<16;j++){
+   for(int j=0;j<15;j++){
      vec3 delta=lamps[j].xyz-p;
      float glint=pow(sat(dot(refl,normalize(delta))),10./rough);
      specular+=warm*glint*lamps[j].w/(1.+dot(delta,delta));
@@ -474,8 +474,6 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    float pane=smoothstep(-9.5,-8.6,windowHit.x)*(1.-smoothstep(-5.3,-4.4,windowHit.x));
    float mullion=exp(-sq((windowHit.x+7.72)*2.))+exp(-sq((windowHit.x+6.41)*2.));
    studio+=vec3(.14,.169,.2)*pane*(1.-.62*mullion)*smoothstep(.1,.6,refl.z);
-   vec3 pendant=normalize(vec3(-6.158,2.46,-8.223)-p);
-   studio+=vec3(.74,.42,.18)*pow(sat(dot(refl,pendant)),mix(24.,75.,pull));
    vec3 steel=base*(studio*(.36+.64*ao)+specular*.42+light*.084);
    // The raised pulls occlude the diffuse reflections on the door skin.
    vec2 q=p.xy-vec2(-4.245,0.);

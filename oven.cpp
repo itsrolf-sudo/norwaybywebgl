@@ -66,7 +66,7 @@ Pixel bake(V p,V n,int id,bool vertex){
   float w=att*l.k*(.041f+.959f*nl)/((flame?.23f:.073f)+d2);
   if(w<.007f)continue;
   int count=quality?(w>.11f?10:4):2;
-  float r=j>=spots?.048f:flame?.218f:j<11?.052f:j<18?.114f:.16f;
+  float r=j>=spots?.048f:flame?.218f:j<11?.052f:j<17?.114f:.16f;
   if(downlight) r=.036f;
   if(j>=14 && j<=16) r=.32f; // living room trio
   float seen=0;

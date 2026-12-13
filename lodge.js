@@ -934,7 +934,8 @@ export function lodge(samples, sculpture) {
     saucer(a, x, y, z, diameter, ceiling, -Math.sign(x) * angle, 13)
     lamp(x, y, z, power)
   }
-  pendant(-6.158, 2.46, -8.223, 3.28, 2.5)
+  // Preserve the seeded finishes after removing the 13 counter pendant parts.
+  for (let i = 0; i < 13; i++) rand()
   // Framed winter fjord painting beside the lounge
   const printW = 1.853, printH = printW * 941 / 1672
   const matW = printW + 2 * 0.102, matH = printH + 2 * 0.102

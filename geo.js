@@ -231,7 +231,7 @@ varying vec2 grain;
 uniform sampler2D tracks;
 uniform vec2 origin;
 uniform float fire1,fire2;
-uniform vec4 lamps[16];
+uniform vec4 lamps[15];
 uniform sampler2D powder;
 vec3 point(vec3 n,vec3 light,vec3 p,float k,float radius){
  vec3 delta=light-p;
@@ -349,7 +349,7 @@ void main(){
    artificial+=point(nl,vec3(-5.,.72,2.68),pl,3.8*fire1*flick,.21)*smoothstep(-1.,1.,p.z);
    artificial+=point(nl,vec3(.05,.8,-5.95),pl,7.*fire2*flick,.21)*inner;
    int firstLamp=p.z< -1.7?6:0;
-   int lastLamp=p.z>2.24?9:16;
+   int lastLamp=p.z>2.24?9:15;
    if(p.y<4.8)for(int i=firstLamp;i<lastLamp;i++){
     vec4 lamp=lamps[i];
     vec3 delta=p-lamp.xyz;
