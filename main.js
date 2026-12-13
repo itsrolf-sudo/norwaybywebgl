@@ -298,6 +298,7 @@ async function init() {
     fjordArt,
     painting,
     bookCover,
+    hiroCover,
     catPhoto,
     printing,
     chart,
@@ -323,6 +324,7 @@ async function init() {
     tex('painting-1.png'),
     tex('musical-cat-painting.jpg'),
     tex('book-cover.jpg'),
+    tex('hiro-book-cover.jpg'),
     tex('catphoto.png'),
     tex('publishing.jpg'),
     tex('fjell.jpg'),
@@ -339,6 +341,8 @@ async function init() {
   paper.drawImage(painting.image, 0, 0, 1600, 800)
   paper.drawImage(catPhoto.image, 0, 804, 449, 528)
   // Rotate the book into the free space next to the cat print.
+  paper.drawImage(hiroCover.image, 1210, 804, 348, 522)
+  hiroCover.dispose()
   paper.translate(1196, 804)
   paper.rotate(Math.PI / 2)
   paper.drawImage(bookCover.image, 0, 0, 520, 735)

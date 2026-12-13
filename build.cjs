@@ -15,6 +15,7 @@ for (const n of [
   'vinyl.gz', 'vinyl.jpg', 'vinyl-detail.jpg',
   'desktop.jpg',
   'book-cover.jpg',
+  'hiro-book-cover.jpg',
   'catphoto.png',
   'painting-3.png',
   'painting-2.png',

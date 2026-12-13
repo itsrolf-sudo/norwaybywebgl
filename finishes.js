@@ -140,6 +140,10 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    float frost=smoothstep(.43,.73,grit+.23*edge+.21-4.8*h);
    base=mix(base,vec3(.89,.87,.83),frost);
    rough=.347+.35*wear+.23*frost;shine=.116;strength=2.17;uv=grainUV;
+ }else if(m==37.){
+   vec2 hiroUV=(vec2(1210.5,804.5)+uv*vec2(347.,521.))/vec2(1600.,1332.);
+   base=pow(texture(painting,hiroUV).rgb,vec3(2.17));
+   rough=.51;shine=.016;
  }else if(m==27.){
    vec2 coverUV=vec2(1195.5-734.*uv.y,804.5+519.*uv.x)/vec2(1600.,1332.);
    base=pow(texture(painting,coverUV).rgb,vec3(2.17));
@@ -271,7 +275,7 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  float sculpt=dot(nl-room(on),normalize(toKey));
  vec3 lampLight=warm*bake.r*6.*max(.53,1.+sculpt)+orange*bake.g*9.*burn*max(.5,1.+dot(nl-room(on),normalize(toFire)));
  vec3 light=ambient*ao+lampLight*mix(.61,1.,ao)+sunTint*3.36*ndl*occ;
- if(m>=22.&&m<28.)light=mix(light,vec3(dot(light,vec3(.4,.4,.2))),.62)+vec3(.14,.15,.18);
+ if((m>=22.&&m<28.)||m==37.)light=mix(light,vec3(dot(light,vec3(.4,.4,.2))),.62)+vec3(.14,.15,.18);
  vec3 color=base*light*(1.+fr*fuzz);
  float gloss=highlight(vl,nl,toKey,rough);
  float glow=highlight(vl,nl,toFire,rough);

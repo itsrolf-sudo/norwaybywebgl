@@ -134,14 +134,15 @@ export function workshop(a, b) {
         d = scale * 0.22,
         h = 0.03 + rand() * 0.021
       let c = palette[~~(rand() * palette.length)]
-      const featured = cover === 'coffee' && i === n - 1
+      const hiro = cover === 'hiro' && i === n - 1
+      const featured = (hiro || cover === 'coffee') && i === n - 1
       if (featured) {
-        d = 0.318
-        w = (d - 0.004) * 1055 / 1491 + 0.004
-        h = 0.025
-        c = 0x942a17
+        d = hiro ? 0.264 : 0.318
+        w = (d - 0.004) * (hiro ? 2 / 3 : 1055 / 1491) + 0.004
+        h = hiro ? 0.032 : 0.025
+        c = hiro ? 0x241b19 : 0x942a17
       }
-      group(x, y, z, (rand() - 0.5) * 0.342, () => {
+      group(x, y, hiro ? z + 0.022 : z, (rand() - 0.5) * 0.342, () => {
         B(0, h / 2, 0, w - 0.014, h - 0.007, d - 0.009, ivory, cloth)
         for (let s of [0.002, h - 0.002]) B(0, s, 0, w, 0.004, d, c, cloth)
         if (featured) {
@@ -149,7 +150,7 @@ export function workshop(a, b) {
           rand() // Preserve the spine selection sequence for subsequent props.
           B(-w / 2 + 0.008, h - 0.003, 0, 0.002, 0.002, d, c, leather)
           a.put(new T.PlaneGeometry(w - 0.004, d - 0.004), 0, h + 0.0005, 0,
-            1, 1, 1, 0xffffff, 27, [-PI / 2, 0, 0])
+            1, 1, 1, 0xffffff, hiro ? 37 : 27, [-PI / 2, 0, 0])
           return
         }
         B(0, h / 2, d / 2, w, h, 0.009, c, leather)
@@ -204,7 +205,7 @@ export function workshop(a, b) {
         books(r - 0.412, y, d, 0.41)
         break
       case 4:
-        stack(l + 0.22, y, z, 3)
+        stack(l + 0.22, y, z, 3, 1, x > 0 && w < 2 ? 'hiro' : null)
         books(r - w * 0.303, y, d, w * 0.303)
         vase(x, y, z, 0.123, 5, 0xb87451)
         break
