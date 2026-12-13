@@ -65,7 +65,24 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    strength=1.62;
    shine=.057;
  #else
- if(m>=51. && m<=56.){
+ if(m==57.){
+   rough=.22;shine=.068;strength=0.;
+ }else if(m==58.){
+   rough=p.y>.75?.21:.305;shine=.61;strength=.042;
+   uv=vec2(p.x+p.z,p.y)*vec2(1.4,24.);
+   dat=texture(joinery,uv).rgb;
+   base*=.94+.16*(dat.b-.5);
+ }else if(m==59.){
+   uv=vec2(p.x,p.y+.55*p.z)*162.;
+   vec2 diamond=mat2(1.,1.,1.,-1.)*uv;
+   vec2 groove=sin(diamond*3.14159);
+   float emboss=groove.x*groove.y;
+   float fade=1.-smoothstep(.26,1.,length(fwidth(uv)));
+   dat=texture(schist,uv*.064).rgb;
+   dat.rg+=.13*fade*cos(diamond*3.14159)*groove.yx;
+   base*=1.+.06*fade*emboss+.14*(dat.b-.5);
+   rough=.82;strength=.38;fuzz=.23;
+ }else if(m>=51. && m<=56.){
    vec2 st=uv*2.-1.;
    uv=vec2(p.x+.53*p.z,p.y-.8*p.z)*12.;
    dat=texture(schist,uv).rgb;
@@ -396,6 +413,13 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    if(m==52.)light+=vec3(.14,.22,.06)*ao*(1.-abs(nl.y));
    toKey=vec3(-6.331,1.67,-9.511)-p;
  }
+ // Limit the flush button contact shadow to its actual footprint.
+ if(m==57. && p.y>.756){
+   float rim=smoothstep(.028,.042,length(p.xz-vec2(5.84,-10.473)));
+   light=max(light,vec3(.96,.73,.56)*rim*max(0.,nl.y));
+ }
+ // Thin tissue transmits diffuse light through the free end of the roll.
+ if(m==59. && p.z< -10.972 && p.y<.584)light+=vec3(.61,.49,.38);
  if(m==18. && abs(p.y-.9655)<.001){
    float gap=max(0.,length(p.xz+vec2(6.331,9.363))-.064);
    light*=1.-.71*exp(-gap*42.);
@@ -447,6 +471,21 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  if(bath && p.x>9.18){
    vec2 e=abs(p.zy-vec2(-11.96,1.696))-vec2(1.24,.59);
    color+=vec3(1.,.62,.32)*1.45*exp(-14.*length(max(e,0.)));
+ }
+ if(bath && (m==57. || m==58.)){
+   vec3 ray=normalize(toKey);
+   float spot=pow(max(0.,dot(refl,ray)),130.);
+   float band=pow(max(0.,1.-abs(refl.x-.8)),16.);
+   environment=vec3(.12,.11,.1)+lampLight*.1+vec3(1.,.82,.62)*(spot*3.+band*.55+.3*max(0.,refl.y));
+   // Project the illuminated vanity onto the glossy surfaces.
+   vec3 mirrorHit=p+refl*(9.087-p.x)/max(.001,refl.x);
+   vec2 edge=abs(mirrorHit.yz-vec2(1.696,-11.96))-vec2(.574,1.227);
+   float halo=exp(-abs(max(edge.x,edge.y))*12.);
+   environment+=vec3(1.,.84,.69)*(halo*3.+.74*(1.-smoothstep(-.06,.09,max(edge.x,edge.y))));
+   if(m==58.){
+     color*=.12;
+     environment+=vec3(.89,.86,.81)*(.65*pow(abs(refl.x),12.)+.54*pow(abs(refl.z),17.)+.17);
+   }
  }
  if(bath && m==3.){
    vec3 halfRay=normalize(toKey);
@@ -531,7 +570,12 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    }
    return steel*shade*(1.+.13*brush+.21*grit)*(1.+.18*pull)*catContact(w,on.y);
  }
- float metal=step(abs(m-3.),.01);
+ if(bath && m==29. && p.y<.01){
+   vec2 foot=abs(p.xz-vec2(5.84,-10.697))-vec2(.042,.164);
+   float gap=min(length(max(foot,0.))-.085,length(p.xz-vec2(6.182,-10.913))-.101);
+   color*=1.-.72*exp(-max(0.,gap)*63.);
+ }
+ float metal=m==58.?1.:step(abs(m-3.),.01);
  color+=mix(vec3(1.),sqrt(base)*1.87,metal)*(specular*shine*.625+environment*(shine+fr*.277)*ao*(1.-.83*rough));
  if(m==22.||m==23.)color+=sky*(.012+.096*fr);
  return color*catContact(w,on.y);

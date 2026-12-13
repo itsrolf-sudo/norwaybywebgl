@@ -1,3 +1,4 @@
+import { sanitarySet } from './sanitary.js'
 import * as T from 'three'
 import { V, rand } from './main.js'
 import { block, wood, metal, cloth, stone, snow, emissive, tint } from './geo.js'
@@ -342,5 +343,6 @@ export function bathroom(a, b) {
   for (let i = 0; i < 3; i++)
     Y(6.58 + i * 0.175, 0.67, -10.548, 0.084, 0.301, bone, cloth, [PI / 2, 0, 0], 0.084, 24)
   vase(7.808, 0.584, -10.554, 0.262, 7, 0x665c46)
+  sanitarySet(a)
   return { start, lining }
 }
