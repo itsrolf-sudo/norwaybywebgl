@@ -17,7 +17,8 @@ canvas{display:block;width:100vw;height:100dvh}
 #loading:disabled{cursor:wait}
 #loading img{width:min(68vw,66dvh,460px);pointer-events:none}
 #loading small{position:absolute;bottom:max(9dvh,24px);font:500 12px system-ui;text-transform:uppercase;letter-spacing:.22em;text-shadow:0 1px 6px #0008}
-#loading:focus-visible small{outline:1px solid;outline-offset:10px}
+#loading:enabled{background:transparent;cursor:pointer}
+#loading:focus-visible img{outline:1px solid;outline-offset:10px}
 #loading.entered{opacity:0;pointer-events:none}
 @media(prefers-reduced-motion:reduce){#loading{transition:none}}
 </style><body><button id="loading" disabled><img src="PRELOADER_LOGO" alt="Norway by WebGL"><small id="loadtext" aria-live="polite">Loading…</small></button><div id="game" inert><canvas id="view"></canvas>

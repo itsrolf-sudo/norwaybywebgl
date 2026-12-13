@@ -469,8 +469,8 @@ async function init() {
   }
   if (testing) enter()
   else {
-    document.getElementById('loadtext').textContent =
-      matchMedia('(pointer: coarse)').matches ? 'Tap to enter' : 'Click to enter'
+    document.getElementById('loadtext').remove()
+    loading.setAttribute('aria-label', 'Start Norway by WebGL')
     loading.addEventListener('click', enter, { once: true })
     loading.disabled = false
   }
