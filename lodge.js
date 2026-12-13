@@ -1,3 +1,4 @@
+import { refrigerator } from './refrigerator.js'
 import { appendVinyl, vinylBounds } from './vinyl.js'
 import { lcw } from './lcw.js'
 import { fitBath, renderCabin, bathShadow } from './bath-view.js'
@@ -1077,6 +1078,7 @@ export function lodge(samples, sculpture) {
   const officeStart = a.i.length
   office(a, b)
   const officeEnd = a.i.length
+  refrigerator(a)
   const {start:bathStart,lining} = bathroom(a,b)
   vinylBounds()
   if (sculpture) appendVinyl(a, sculpture)

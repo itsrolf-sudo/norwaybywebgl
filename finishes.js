@@ -65,7 +65,13 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    strength=1.62;
    shine=.057;
  #else
- if(m==35.){
+ if(m==40.){
+   float glyph=texture(painting,(vec2(6.5,1338.5)+uv*vec2(299.,199.))/vec2(1600.,1544.)).r;
+   return vec3(.004,.005,.006)+vec3(1.45,1.72,2.)*glyph+vec3(.035)*pow(1.-sat(dot(n,v)),3.);
+ }else if(m==38.||m==39.){
+   rough=m==38.?.38:.225;
+   strength=0.;
+ }else if(m==35.){
    // Flat-cut walnut, with continuous grain along the bent sheets and
    // vertical grain on each blade. The cut edge exposes the thin plies.
    uv+=vec2(a.b,-.46*a.b);
@@ -141,16 +147,16 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    base=mix(base,vec3(.89,.87,.83),frost);
    rough=.347+.35*wear+.23*frost;shine=.116;strength=2.17;uv=grainUV;
  }else if(m==37.){
-   vec2 hiroUV=(vec2(1210.5,804.5)+uv*vec2(347.,521.))/vec2(1600.,1332.);
+   vec2 hiroUV=(vec2(1210.5,804.5)+uv*vec2(347.,521.))/vec2(1600.,1544.);
    base=pow(texture(painting,hiroUV).rgb,vec3(2.17));
    rough=.51;shine=.016;
  }else if(m==27.){
-   vec2 coverUV=vec2(1195.5-734.*uv.y,804.5+519.*uv.x)/vec2(1600.,1332.);
+   vec2 coverUV=vec2(1195.5-734.*uv.y,804.5+519.*uv.x)/vec2(1600.,1544.);
    base=pow(texture(painting,coverUV).rgb,vec3(2.17));
    rough=.52;shine=.024;
  }else if(m==26.){
    vec2 q=(uv-.5)*vec2(1.07922,1.06733)+.5;
-   vec3 ink=texture(painting,(vec2(.5,804.5)+clamp(q,0.,1.)*vec2(448.,527.))/vec2(1600.,1332.)).rgb;
+   vec3 ink=texture(painting,(vec2(.5,804.5)+clamp(q,0.,1.)*vec2(448.,527.))/vec2(1600.,1544.)).rgb;
    base=any(greaterThan(abs(q-.5),vec2(.5)))?vec3(.94,.89,.79):pow(ink,vec3(2.17));
    rough=.57;shine=.018;
  }else if(m>=22.){
@@ -158,7 +164,7 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    base*=pow(ink,vec3(2.17));
    rough=m>=24.?.76:.49;shine=.016;
  }else if(m==20.){
-   vec3 ink=texture(painting,uv*vec2(1.,800./1332.)).rgb;
+   vec3 ink=texture(painting,uv*vec2(1.,800./1544.)).rgb;
    base*=ink*ink;rough=.87;
  }else if(m==1.){
    uv*=vec2(.64,.419);
@@ -357,9 +363,44 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    color*=.42;
    shine=.76;
  }
+ // Low-power white LED beneath the dispenser fascia.
+ if(m==17. && abs(p.x+4.4995)<.125 && p.z< -9.07 && p.z> -9.224 && p.y>.94 && p.y<1.207){
+   vec3 d=vec3(-4.4995,1.196,-9.114)-p;
+   float pool=exp(-sq(d.x*11.)-sq(d.y*5.8));
+   color+=vec3(.105,.11,.116)*pool*(.31+.69*sat(dot(nl,normalize(d))))*ao;
+ }
  // Diffuse edge scattering in the pillar candles
  if(m==17.&&p.y>1.88&&p.y<2.282&&abs(p.z+6.03)<.172&&abs(p.x)>.55&&abs(p.x)<1.15){
    color+=vec3(1.,.554,.213)*(.288+.86*smoothstep(1.97,2.231,p.y));
+ }
+ if(m==38.||m==39.){
+   // Anisotropic satin steel. Project the window and strip lights into
+   // the reflected ray, retaining a sharper lobe on the handles.
+   float pull=step(38.5,m);
+   float across=p.x+p.z;
+   float grit=texture(joinery,vec2(5.7*p.y,.16*across)).b-.5;
+   float brush=texture(joinery,vec2(1.54*p.y,.074*across)).b-.5;
+   float u=refl.x+.39*(p.x+4.245);
+   float band=exp(-sq(u-.16)*mix(17.,38.,pull));
+   float bounce=exp(-sq(u+.61)*11.);
+   float rim=pow(abs(refl.x),6.);
+   float top=pow(max(refl.y,0.),5.);
+   vec3 studio=vec3(.049,.048,.047)+vec3(.48,.5,.53)*band+vec3(.21,.22,.24)*bounce+
+     vec3(.23,.18,.135)*(rim+top)+vec3(.193,.145,.103)*exp(-sq(u-.70)*16.);
+   float strip=pow(max(0.,dot(refl,normalize(vec3(-5.01,1.68,-9.47)-p))),12.);
+   studio+=vec3(.78,.44,.19)*strip+sky*.019+lampLight*.062;
+   vec3 steel=base*(studio*(.36+.64*ao)+specular*.42+light*.084);
+   // The raised pulls occlude the diffuse reflections on the door skin.
+   vec2 q=p.xy-vec2(-4.245,0.);
+   vec2 delta=abs(q)-vec2(.042,0.);
+   float gap=length(vec2(abs(delta.x),max(0.,abs(q.y-1.274)-.386)));
+   gap=min(gap,length(vec2(max(0.,abs(q.x)-.391),q.y-.673)));
+   float shade=1.-.55*exp(-gap*36.)*step(.97,nl.z)*(1.-pull);
+   if(pull>.5){
+     float stripe=q.y>.85?abs(q.x)-.042:q.y-.673;
+     steel+=vec3(.42,.397,.36)*exp(-sq((stripe+.01)*185.));
+   }
+   return steel*shade*(1.+.13*brush+.21*grit)*(1.+.18*pull)*catContact(w,on.y);
  }
  float metal=step(abs(m-3.),.01);
  color+=mix(vec3(1.),sqrt(base)*1.87,metal)*(specular*shine*.625+environment*(shine+fr*.277)*ao*(1.-.83*rough));

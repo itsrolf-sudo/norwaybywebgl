@@ -336,8 +336,24 @@ async function init() {
   // Share the bedroom sampler so the cabin stays within WebGL's texture limit.
   const prints = document.createElement('canvas')
   prints.width = 1600
-  prints.height = 1332
+  prints.height = 1544
   const paper = prints.getContext('2d')
+  // Illuminated fridge controls occupy a narrow strip of the print atlas.
+  paper.save()
+  paper.translate(6,1338)
+  paper.fillStyle='#000'
+  paper.fillRect(-6,-6,312,212)
+  paper.fillStyle=paper.strokeStyle='#f0f8ff'
+  paper.textAlign='center'
+  paper.font='36px sans-serif'
+  paper.fillText('3°C',83,64)
+  paper.fillText('−18°C',217,64)
+  paper.font='17px sans-serif'
+  paper.fillText('Fridge',83,98)
+  paper.fillText('Freezer',217,98)
+  paper.lineWidth=2.1
+  paper.stroke(new Path2D('M64 144l13 7v14l-13 7-13-7v-14z M51 151l13 7 13-7 M64 158v14 M150 144Q129 170 150 172Q171 170 150 144Z M224 146h24v24h-24z M224 146l24 24M224 170l24-24 M236 146v24 M224 158h24'))
+  paper.restore()
   paper.drawImage(painting.image, 0, 0, 1600, 800)
   paper.drawImage(catPhoto.image, 0, 804, 449, 528)
   // Rotate the book into the free space next to the cat print.
