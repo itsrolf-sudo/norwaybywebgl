@@ -34,7 +34,7 @@ float catContact(vec3 pos, float up){
 #ifdef VINYL
 uniform sampler2D vinylPaint,vinylDetail;
 #endif
-uniform sampler2D joinery,schist,twill,hide,checks,radiance,printing,painting,bauhaus,moma,fjordArt,winterFjord;
+uniform sampler2D joinery,schist,twill,hide,checks,radiance,printing,painting,bauhaus,moma,fjordArt,skiPainting;
 vec3 relief(vec3 n,vec3 wp,vec2 uv,vec2 slope){
  vec3 u=dFdx(wp),v=dFdy(wp);
  vec2 a=dFdx(uv),b=dFdy(uv);
@@ -377,7 +377,7 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    base=any(greaterThan(abs(q-.5),vec2(.5)))?vec3(.94,.89,.79):pow(ink,vec3(2.17));
    rough=.57;shine=.018;
  }else if(m>=22.){
-   vec3 ink=m==25.?texture(winterFjord,uv).rgb:m==22.?texture(bauhaus,uv).rgb:m==23.?texture(moma,uv).rgb:texture(fjordArt,uv).rgb;
+   vec3 ink=m==25.?texture(skiPainting,uv).rgb:m==22.?texture(bauhaus,uv).rgb:m==23.?texture(moma,uv).rgb:texture(fjordArt,uv).rgb;
    base*=pow(ink,vec3(2.17));
    rough=m>=24.?.76:.49;shine=.016;
  }else if(m==20.){

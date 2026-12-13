@@ -906,8 +906,8 @@ export function lodge(samples, sculpture) {
   }
   // Preserve the seeded finishes after removing the 13 counter pendant parts.
   for (let i = 0; i < 13; i++) rand()
-  // Framed winter fjord painting beside the lounge
-  const printW = 1.853, printH = printW * 941 / 1672
+  // Framed ski painting beside the lounge
+  const printW = 1.853, printH = printW * 887 / 1774
   const matW = printW + 2 * 0.102, matH = printH + 2 * 0.102
   const lightY = 1.986 + matH / 2 + 0.14
   B(4.827, 1.986, -3.636, 0.091, matH + 0.155, matW + 0.155, frame, wood, null, 0.028)
