@@ -289,6 +289,9 @@ async function init() {
     checks,
     radiance,
     samples,
+    vinylData,
+    vinylPaint,
+    vinylDetail,
     bauhaus,
     moma,
     winterFjord,
@@ -311,6 +314,9 @@ async function init() {
     tex('check.jpg', true),
     tex('room.jpg'),
     read('lamps.gz'),
+    read('vinyl.gz'),
+    tex('vinyl.jpg'),
+    tex('vinyl-detail.jpg'),
     tex('painting-2.png'),
     tex('poster-1.png'),
     tex('painting-3.png'),
@@ -353,6 +359,8 @@ async function init() {
     chart,
     detail,
     noise3,
+    vinylPaint,
+    vinylDetail,
     powder,
     joinery,
     schist,
@@ -391,7 +399,11 @@ async function init() {
   treeLOD = await import('./spruce.js')
   const weatherEffects = await import('./effects.js')
   const geo = await import('./geo.js')
-  lodge.lodge(samples)
+  // The sculpture is baked last, but culled separately at runtime.
+  const vinylStart = samples.length - 3 * new DataView(vinylData.buffer).getUint16(0, true)
+  lodge.lodge(samples.subarray(0, vinylStart))
+  const { displayVinyl } = await import('./vinyl.js')
+  displayVinyl(vinylData, samples.slice(vinylStart))
   seed = 3894572356 // Keep the terrain and forest distribution independent of furniture edits.
   land.land()
   treeLOD.trees()

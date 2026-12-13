@@ -1,3 +1,4 @@
+import { appendVinyl, vinylBounds } from './vinyl.js'
 import { lcw } from './lcw.js'
 import { fitBath, renderCabin, bathShadow } from './bath-view.js'
 export { renderCabin }
@@ -61,7 +62,7 @@ export function bedroomVisibility(eye) {
   // bed from this part of the lodge. Always include it in the solar pass.
   bedding.visible = !(p.z > -9.92 && p.x > -8.95 && p.x < 3.27 && p.y < 3.1 && p.y > 0.04)
 }
-export function lodge(samples) {
+export function lodge(samples, sculpture) {
   let a = new Batch(cabinFrame),
     b = new Batch(cabinFrame)
   a.panels = []
@@ -1077,6 +1078,8 @@ export function lodge(samples) {
   office(a, b)
   const officeEnd = a.i.length
   const {start:bathStart,lining} = bathroom(a,b)
+  vinylBounds()
+  if (sculpture) appendVinyl(a, sculpture)
   let bake = unwrap(a, samples)
   const mesh = a.emit(surface({ LODGE: 1 }, { side: T.FrontSide }))
   mesh.geometry.setAttribute('baked', new T.BufferAttribute(bake.light, 3))

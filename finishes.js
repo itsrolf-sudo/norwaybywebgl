@@ -30,6 +30,9 @@ float catContact(vec3 pos, float up){
  }
  return 1.-min(.88,shade);
 }
+#ifdef VINYL
+uniform sampler2D vinylPaint,vinylDetail;
+#endif
 uniform sampler2D joinery,schist,twill,hide,checks,radiance,printing,painting,bauhaus,moma,fjordArt,winterFjord;
 vec3 relief(vec3 n,vec3 wp,vec2 uv,vec2 slope){
  vec3 u=dFdx(wp),v=dFdy(wp);
@@ -53,6 +56,15 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  vec3 bake=irradiance.z<0.?textureLod(radiance,irradiance.xy,0.).rgb:irradiance;
  bake*=bake;
  float ao=mix(.21,1.,bake.b);
+ #ifdef VINYL
+   vec3 paint=texture(vinylPaint,uv).rgb;
+   base=mix(paint/12.92,pow((paint+.055)/1.055,vec3(2.4)),step(vec3(.04045),paint));
+   vec3 finish=texture(vinylDetail,uv).rgb;
+   dat=vec3(finish.r,1.-finish.g,.5);
+   rough=.235+.255*finish.b;
+   strength=1.62;
+   shine=.057;
+ #else
  if(m==35.){
    // Flat-cut walnut, with continuous grain along the bent sheets and
    // vertical grain on each blade. The cut edge exposes the thin plies.
@@ -225,6 +237,7 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    float lit=p.z>1.?fire1:fire2;
    return vec3(1.,.132,.016)*lit*pow(texture(schist,uv*2.4).b,3.)*5.9+base*.13;
  }
+ #endif
  if(m!=3.&&m!=13.&&m!=14.&&m!=15.)n=relief(n,w,uv,strength*(dat.rg-.5));
  rough=clamp(rough+.243*(.5-dat.b),.21,.935);
  vec3 nl=room(n),vl=room(v),refl=reflect(-vl,nl);
@@ -256,8 +269,8 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  vec3 warm=vec3(1.,.548,.24),orange=vec3(1.,.399,.099);
  if(bath)warm=vec3(.86,.603,.405);
  float sculpt=dot(nl-room(on),normalize(toKey));
- vec3 lamps=warm*bake.r*6.*max(.53,1.+sculpt)+orange*bake.g*9.*burn*max(.5,1.+dot(nl-room(on),normalize(toFire)));
- vec3 light=ambient*ao+lamps*mix(.61,1.,ao)+sunTint*3.36*ndl*occ;
+ vec3 lampLight=warm*bake.r*6.*max(.53,1.+sculpt)+orange*bake.g*9.*burn*max(.5,1.+dot(nl-room(on),normalize(toFire)));
+ vec3 light=ambient*ao+lampLight*mix(.61,1.,ao)+sunTint*3.36*ndl*occ;
  if(m>=22.&&m<28.)light=mix(light,vec3(dot(light,vec3(.4,.4,.2))),.62)+vec3(.14,.15,.18);
  vec3 color=base*light*(1.+fr*fuzz);
  float gloss=highlight(vl,nl,toKey,rough);
@@ -268,7 +281,16 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  float pane=smoothstep(5.33,4.34,abs(hit.x))*smoothstep(-.52,.32,hit.y)*smoothstep(7.,6.1,hit.y+.49*abs(hit.x))*step(.0,refl.z);
  if(bath)pane=0.;
  else if(suite>.5)pane=smoothstep(.0,.46,-refl.z);
- vec3 environment=mix(sky*.67,vec3(.048,.038,.032)+sky*pane*.944+lamps*.188,indoor);
+ vec3 environment=mix(sky*.67,vec3(.048,.038,.032)+sky*pane*.944+lampLight*.188,indoor);
+ #ifdef VINYL
+   // Broad reflection of the living room windows and nearby warm lamps.
+   environment+=vec3(.38,.42,.51)*smoothstep(.43,.96,refl.z)*(1.-smoothstep(.42,.85,abs(refl.y)));
+   for(int j=0;j<16;j++){
+     vec3 delta=lamps[j].xyz-p;
+     float glint=pow(sat(dot(refl,normalize(delta))),10./rough);
+     specular+=warm*glint*lamps[j].w/(1.+dot(delta,delta));
+   }
+ #endif
  if(m==35.){
    // Soft grazing reflection of the bedroom glazing and ceiling lights.
    float glass=smoothstep(.1,.83,-refl.z)*(1.-smoothstep(.48,.97,abs(refl.y)));

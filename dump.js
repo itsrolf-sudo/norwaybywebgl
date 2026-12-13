@@ -1,7 +1,9 @@
+import { gunzipSync } from 'node:zlib'
+import { readFileSync } from 'node:fs'
 import { lodge } from './lodge.js'
 import { U, near, seed } from './dummy.js'
 import { writeFileSync } from 'node:fs'
-let batch = lodge()
+let batch = lodge(null, gunzipSync(readFileSync('vinyl.gz')))
 let { boxes, light, count, height } = batch
 let g = near.children[0].geometry
 let P = g.attributes.position.array,

@@ -12,6 +12,7 @@ const code = esbuild.buildSync({
 let files = {}
 for (const n of [
   'companion.glb.gz',
+  'vinyl.gz', 'vinyl.jpg', 'vinyl-detail.jpg',
   'desktop.jpg',
   'book-cover.jpg',
   'catphoto.png',
