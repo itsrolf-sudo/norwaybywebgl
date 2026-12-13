@@ -274,7 +274,13 @@ export function lodge(samples, sculpture) {
       })
     }
   B(-7.12, 3.29, -5.13, 5.64, 0.31, 10.73, frame, wood, [0, 0, 0.089])
-  B(-7.13, 3.591, -5.13, 5.83, 0.34, 10.96, 0xffffff, snow, [0, 0, 0.089], 0.161)
+  // Terminate the kitchen snow inside the timber wall above the stairs.
+  // Move along the slope to keep the outer eave and snow depth fixed.
+  const pitch = 0.089, kitchenWall = -4.97
+  const snowWidth = 5.83 / 2 + (kitchenWall + 7.13) / cos(pitch)
+  const inset = (5.83 - snowWidth) / 2
+  B(-7.13 - inset * cos(pitch), 3.591 - inset * sin(pitch), -5.13,
+    snowWidth, 0.34, 10.96, 0xffffff, snow, [0, 0, pitch], 0.161)
   for (let i = 0; i < 31; i++) {
     let x = (i - 15) * 0.178
     B(
@@ -370,7 +376,7 @@ export function lodge(samples, sculpture) {
   b.box(-9.107, 1.448, -5.521, 0.02, 2.951, 9.15, ivory, glass)
   block(-9.1, -5.53, 0.196, 9.2)
   panel(-4.966, 2.279, -0.472, 0.388, 4.576, 1.194)
-  panel(-4.97, 3.798, -5.51, 0.176, 1.226, 9.1)
+  panel(kitchenWall, 3.798, -5.51, 0.176, 1.226, 9.1)
   sconce(-4.94, 2.018, 0.237)
   for (let x of [-4.63, 4.662]) {
     for (let j = 0; j < 12; j++) {
