@@ -17,11 +17,15 @@ canvas{display:block;width:100vw;height:100dvh}
 #loading:disabled{cursor:wait}
 #loading img{width:min(68vw,66dvh,460px);pointer-events:none}
 #loading small{position:absolute;bottom:max(9dvh,24px);font:500 12px system-ui;text-transform:uppercase;letter-spacing:.22em;text-shadow:0 1px 6px #0008}
-#loading:enabled{background:transparent;cursor:pointer}
+#loading:enabled{background:rgba(4,7,14,.56);cursor:pointer}
+#meter{display:block;width:min(48vw,220px);height:4px;appearance:none;border:0;border-radius:4px;overflow:hidden;background:#ffffff47;box-shadow:0 1px 6px #0004}
+#meter::-webkit-progress-bar{background:transparent}
+#meter::-webkit-progress-value{background:white;border-radius:4px;transition:width .16s ease-out}
+#meter::-moz-progress-bar{background:white;border-radius:4px}
 #loading:focus-visible img{outline:1px solid;outline-offset:10px}
 #loading.entered{opacity:0;pointer-events:none}
-@media(prefers-reduced-motion:reduce){#loading{transition:none}}
-</style><body><button id="loading" disabled><img src="PRELOADER_LOGO" alt="Norway by WebGL"><small id="loadtext" aria-live="polite">Loading…</small></button><div id="game" inert><canvas id="view"></canvas>
+@media(prefers-reduced-motion:reduce){#loading,#meter::-webkit-progress-value{transition:none}}
+</style><body><button id="loading" disabled><img src="PRELOADER_LOGO" alt="Norway by WebGL"><small id="loadtext" aria-live="polite"><progress id="meter" aria-label="Loading Norway by WebGL" max="100" value="2"></progress></small></button><div id="game" inert><canvas id="view"></canvas>
 <style>
 *{box-sizing:border-box}button{color:inherit;cursor:pointer;border:1px solid #ffffff36;background:rgba(17,16,25,.46);font:inherit;backdrop-filter:blur(18px);transition:background .24s}button:hover,button:focus-visible{background:#463d46da;border-color:#fff9}
 nav{position:fixed;top:max(23px,env(safe-area-inset-top));right:24px;display:flex;gap:9px;transition:opacity .45s}

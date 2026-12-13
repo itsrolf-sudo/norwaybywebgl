@@ -281,6 +281,12 @@ function refreshLighting() {
   treeLOD.updateTrees(true)
 }
 async function init() {
+  const meter = document.getElementById('meter')
+  let completed = 0
+  const stage = async value => {
+    meter.value = value
+    if (!document.hidden) await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)))
+  }
   const [
     desktop,
     joinery,
@@ -335,7 +341,12 @@ async function init() {
     read('n3.raw.gz'),
     read('map.gz'),
     tex('powder.jpg', true),
-  ])
+  ].map(async (asset, _, assets) => {
+    const result = await asset
+    meter.value = 2 + 58 * ++completed / assets.length
+    return result
+  }))
+  await stage(60)
   // Pair each new print with an existing texture to stay at 16 samplers.
   for (const [original, extra] of [[bauhaus,village],[moma,norway]]) {
     const atlas = document.createElement('canvas')
@@ -434,6 +445,7 @@ async function init() {
   gl.render(distant, mirror)
   gl.setRenderTarget(null)
   distant.background = null
+  await stage(68)
   lodge = await import('./lodge.js')
   land = await import('./land.js')
   treeLOD = await import('./spruce.js')
@@ -445,6 +457,7 @@ async function init() {
   const { displayVinyl } = await import('./vinyl.js')
   displayVinyl(vinylData, samples.slice(vinylStart))
   seed = 3894572356 // Keep the terrain and forest distribution independent of furniture edits.
+  await stage(80)
   land.land()
   treeLOD.trees()
   weatherEffects.effects()
@@ -465,6 +478,7 @@ async function init() {
     pet = await companion(await read('companion.glb.gz'))
     if (DEBUG) window.pet = pet
   }).catch(console.error)
+  await stage(92)
   if (DEBUG) await loadPet
   if (!(DEBUG && location.search.includes('physics'))) draw(0)
   explorer.startTV()
@@ -486,6 +500,8 @@ async function init() {
   }
   if (testing) enter()
   else {
+    meter.value = 100
+    await new Promise(resolve => setTimeout(resolve, 200))
     document.getElementById('loadtext').remove()
     loading.setAttribute('aria-label', 'Start Norway by WebGL')
     loading.addEventListener('click', enter, { once: true })
