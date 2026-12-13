@@ -896,11 +896,11 @@ export function lodge(samples, sculpture) {
   // Preserve the seeded finishes after removing the 13 counter pendant parts.
   for (let i = 0; i < 13; i++) rand()
   // Framed ski painting beside the lounge
-  const printW = 1.853, printH = printW * 887 / 1774
-  const matW = printW + 2 * 0.102, matH = printH + 2 * 0.102
-  const lightY = 1.986 + matH / 2 + 0.14
-  B(4.827, 1.986, -3.636, 0.091, matH + 0.155, matW + 0.155, frame, wood, null, 0.028)
-  B(4.773, 1.986, -3.636, 0.034, matH, matW, ivory, cloth)
+  const printW = 2.057, printH = printW * 887 / 1774
+
+  const lightY = 1.986 + printH / 2 + 0.14
+  B(4.827, 1.986, -3.636, 0.091, printH + 0.155, printW + 0.155, frame, wood, null, 0.028)
+  B(4.773, 1.986, -3.636, 0.034, printH, printW, frame, wood)
   a.put(new T.PlaneGeometry(printW, printH), 4.754, 1.986, -3.636, 1, 1, 1, 0xffffff, 25, [0, -PI / 2, 0])
   for (let i of [-1, 1]) B(4.634, lightY, -3.636 + i * 0.33, 0.332, 0.023, 0.026, bronze, metal)
   B(4.484, lightY - 0.021, -3.636, 0.081, 0.065, 0.946, bronze, metal, null, 0.024)
