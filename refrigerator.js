@@ -14,20 +14,22 @@ export function refrigerator(a) {
     silver = 0xd4d6da
   const box = (...args) => a.box(...args)
   const trim = (x, y, z, w, h, d, r = 0.002) => box(x, y, z, w, h, d, silver, polish, null, r)
+  // Add height above the freezer without stretching controls or hardware.
+  const rise = 1.821 * 0.15
   // Insulated enclosure, shadow gaps, rubber seals and levelling feet.
-  box(0, 0.913, -0.522, 0.907, 1.75, 0.684, 0xa9aeb3, steel, null, 0.009)
+  box(0, 0.913 + rise / 2, -0.522, 0.907, 1.75 + rise, 0.684, 0xa9aeb3, steel, null, 0.009)
   box(0, 0.042, -0.448, 0.876, 0.075, 0.767, ink, black)
   for (const side of [-1, 1]) {
     for (const foot of [-0.075, -0.789])
       a.cyl(side * 0.408, 0.018, foot, 0.029, 0.039, ink, black, null, 0.029, 16)
-    box(side * 0.228, 1.278, -0.177, 0.444, 1.069, 0.026, ink, black, null, 0.004)
-    box(side * 0.222, 1.806, -0.195, 0.424, 0.027, 0.178, 0x454447, black, null, 0.005)
+    box(side * 0.228, 1.278 + rise / 2, -0.177, 0.444, 1.069 + rise, 0.026, ink, black, null, 0.004)
+    box(side * 0.222, 1.806 + rise, -0.195, 0.424, 0.027, 0.178, 0x454447, black, null, 0.005)
   }
   box(0, 0.389, -0.177, 0.896, 0.681, 0.028, ink, black, null, 0.004)
   box(0, 0.733, -0.107, 0.905, 0.027, 0.185, ink, black)
-  box(0, 1.272, -0.101, 0.029, 1.08, 0.171, ink, black)
+  box(0, 1.272 + rise / 2, -0.101, 0.029, 1.08 + rise, 0.171, ink, black)
   box(0, 0.387, -0.085, 0.918, 0.682, 0.17, silver, steel, null, 0.009)
-  box(0.232, 1.28, -0.085, 0.454, 1.082, 0.17, silver, steel, null, 0.008)
+  box(0.232, 1.28 + rise / 2, -0.085, 0.454, 1.082 + rise, 0.17, silver, steel, null, 0.008)
 
   // Continuous front pressing with a radiused through-cut for the dispenser.
   function outline(path, l, b, r, t, k) {
@@ -42,7 +44,7 @@ export function refrigerator(a) {
     path.quadraticCurveTo(l, b, l + k, b)
     return path
   }
-  const face = outline(new T.Shape(), -0.454, 0.744, -0.01, 1.816, 0.006)
+  const face = outline(new T.Shape(), -0.454, 0.744, -0.01, 1.816 + rise, 0.006)
   face.holes.push(outline(new T.Path(), -0.382, 0.938, -0.127, 1.383, 0.012))
   const door = new T.ExtrudeGeometry(face, {
     depth: 0.16,
@@ -55,8 +57,8 @@ export function refrigerator(a) {
   // Rectangular pulls with polished edges and inset mounting blocks.
   for (const side of [-1, 1]) {
     const u = side * 0.042
-    for (const y of [0.915, 1.632]) trim(u, y, 0.024, 0.026, 0.045, 0.056, 0.004)
-    trim(u, 1.274, 0.062, 0.034, 0.774, 0.034, 0.005)
+    for (const y of [0.915, 1.832]) trim(u, y, 0.024, 0.026, 0.045, 0.056, 0.004)
+    trim(u, 1.374, 0.062, 0.034, 0.974, 0.034, 0.005)
     trim(side * 0.348, 0.673, 0.023, 0.048, 0.022, 0.05, 0.003)
   }
   trim(0, 0.673, 0.061, 0.782, 0.032, 0.033, 0.005)
@@ -78,6 +80,22 @@ export function refrigerator(a) {
   box(u, 1.294, -0.017, 0.244, 0.168, 0.037, 0x090b0f, black, null, 0.005)
   trim(u, 1.21, 0.001, 0.236, 0.002, 0.003, 0.0007)
   a.put(new T.PlaneGeometry(0.234, 0.158), u, 1.294, 0.002, 1, 1, 1, 0xffffff, 40)
+  // Recessed toe grille, hinge caps and narrow gaskets under each pull.
+  for (let i = 0; i < 4; i++) box(0, 0.009 + i * 0.009, -0.061, 0.742, 0.003, 0.01, 0x47484a, black)
+  for (const side of [-1, 1]) {
+    box(side * 0.389, 1.8 + rise, -0.134, 0.096, 0.037, 0.146, 0x363638, black, null, 0.006)
+    for (const y of [0.915, 1.832]) {
+      box(side * 0.042, y, 0.002, 0.03, 0.05, 0.006, ink, black, null, 0.002)
+      trim(side * 0.042, y, 0.009, 0.029, 0.048, 0.009)
+    }
+    trim(side * 0.348, 0.673, 0.006, 0.052, 0.026, 0.01)
+  }
+  // Satin surround, removable steel drip tray and dispenser light.
+  for (const side of [-1, 1]) trim(u + side * 0.122, 1.16, 0.001, 0.003, 0.421, 0.004, 0.001)
+  trim(u, 0.949, 0.003, 0.232, 0.006, 0.005, 0.001)
+  trim(u, 0.971, -0.009, 0.211, 0.003, 0.004, 0.001)
+  box(u, 1.199, -0.095, 0.112, 0.004, 0.009, 0xcadcff, 7)
+  a.cyl(u, 1.156, -0.047, 0.006, 0.003, ink, black, null, 0.006, 16)
   a.base = base
-  block(x, z - 0.391, 0.92, 0.944, 0, 1.823)
+  block(x, z - 0.391, 0.92, 0.944, 0, 1.823 + rise)
 }

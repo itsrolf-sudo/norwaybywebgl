@@ -367,7 +367,7 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  if(m==17. && abs(p.x+4.4995)<.125 && p.z< -9.07 && p.z> -9.224 && p.y>.94 && p.y<1.207){
    vec3 d=vec3(-4.4995,1.196,-9.114)-p;
    float pool=exp(-sq(d.x*11.)-sq(d.y*5.8));
-   color+=vec3(.105,.11,.116)*pool*(.31+.69*sat(dot(nl,normalize(d))))*ao;
+   color+=vec3(.19,.206,.225)*pool*(.31+.69*sat(dot(nl,normalize(d))))*ao;
  }
  // Diffuse edge scattering in the pillar candles
  if(m==17.&&p.y>1.88&&p.y<2.282&&abs(p.z+6.03)<.172&&abs(p.x)>.55&&abs(p.x)<1.15){
@@ -389,13 +389,20 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
      vec3(.23,.18,.135)*(rim+top)+vec3(.193,.145,.103)*exp(-sq(u-.70)*16.);
    float strip=pow(max(0.,dot(refl,normalize(vec3(-5.01,1.68,-9.47)-p))),12.);
    studio+=vec3(.78,.44,.19)*strip+sky*.019+lampLight*.062;
+   // Soft reflected window divisions and warm pendant on the steel.
+   vec3 windowHit=p+refl*((-1.-p.z)/max(.12,refl.z));
+   float pane=smoothstep(-9.5,-8.6,windowHit.x)*(1.-smoothstep(-5.3,-4.4,windowHit.x));
+   float mullion=exp(-sq((windowHit.x+7.72)*2.))+exp(-sq((windowHit.x+6.41)*2.));
+   studio+=vec3(.14,.169,.2)*pane*(1.-.62*mullion)*smoothstep(.1,.6,refl.z);
+   vec3 pendant=normalize(vec3(-6.158,2.46,-8.223)-p);
+   studio+=vec3(.74,.42,.18)*pow(sat(dot(refl,pendant)),mix(24.,75.,pull));
    vec3 steel=base*(studio*(.36+.64*ao)+specular*.42+light*.084);
    // The raised pulls occlude the diffuse reflections on the door skin.
    vec2 q=p.xy-vec2(-4.245,0.);
    vec2 delta=abs(q)-vec2(.042,0.);
-   float gap=length(vec2(abs(delta.x),max(0.,abs(q.y-1.274)-.386)));
+   float gap=length(vec2(abs(delta.x),max(0.,abs(q.y-1.374)-.486)));
    gap=min(gap,length(vec2(max(0.,abs(q.x)-.391),q.y-.673)));
-   float shade=1.-.55*exp(-gap*36.)*step(.97,nl.z)*(1.-pull);
+   float shade=1.-.69*exp(-gap*36.)*step(.97,nl.z)*(1.-pull);
    if(pull>.5){
      float stripe=q.y>.85?abs(q.x)-.042:q.y-.673;
      steel+=vec3(.42,.397,.36)*exp(-sq((stripe+.01)*185.));
