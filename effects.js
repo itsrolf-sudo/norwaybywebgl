@@ -70,6 +70,7 @@ export function effects() {
    float edge=smoothstep(0.,2.3,8.-abs(p.y-eye.y));
    if(r.x>-9.7&&r.x<5.53&&r.y<.97&&r.y>-10.62&&p.y<7.55)size=0.;
    if(r.x> -3.47&&r.x<5.3&&r.y< -10.&&r.y> -16.63&&p.y<3.46)size=0.;
+   if(r.x>4.9&&r.x<9.6&&r.y< -10.&&r.y> -15.4&&p.y<3.35)size=0.;
    c=vec4(.88,.82,.83,(.12+j*.62)*edge);
   }else if(k<2.){
    t=fract(u+tm*(.087+.04*v));
@@ -119,6 +120,7 @@ export function spindrift(ground, local) {
       z = ran() * 83 - 55,
       p = local(x, 0, z)
     if (p.z < 8 && p.z > -12 && p.x > -13 && p.x < 9) continue
+    if(p.x>4 && p.x<10.6 && p.z< -10 && p.z> -16) continue
     pos.push(x, ground(x, z) + 0.094, z)
   }
   const g = new T.BufferGeometry()

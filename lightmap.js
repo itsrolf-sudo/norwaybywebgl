@@ -33,7 +33,7 @@ export function unwrap(batch, samples) {
     h = 0,
     boxes = []
   const side = 2048,
-    rows = 2560
+    rows = 2848
   for (let c of charts.sort((a, b) => b.height - a.height)) {
     const { j, p, u, v, normal, width, height } = c
     if (x + width + 2 > side) {

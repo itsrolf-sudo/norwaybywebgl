@@ -1,3 +1,6 @@
+import { fitBath, renderCabin, bathShadow } from './bath-view.js'
+export { renderCabin }
+import { bathroom } from './bathroom.js'
 import { skis } from './skis.js'
 import { office } from './office.js'
 import { gallery } from './gallery.js'
@@ -48,6 +51,7 @@ let bedding
 export function bedroomVisibility(eye) {
   if (!bedding) return
   if (!eye) {
+    bathShadow()
     bedding.visible = true
     return
   }
@@ -1070,6 +1074,8 @@ export function lodge(samples) {
   skis(a, b)
   const officeStart = a.i.length
   office(a, b)
+  const officeEnd = a.i.length
+  const {start:bathStart,lining} = bathroom(a,b)
   let bake = unwrap(a, samples)
   const mesh = a.emit(surface({ LODGE: 1 }, { side: T.FrontSide }))
   mesh.geometry.setAttribute('baked', new T.BufferAttribute(bake.light, 3))
@@ -1081,13 +1087,14 @@ export function lodge(samples) {
     for (let k in g.attributes) bed.setAttribute(k, g.attributes[k])
     // Combine the two bedroom ranges without duplicating vertex data.
     const bedCount = a.beddingEnd - a.beddingStart
-    const suite = new Uint32Array(bedCount + idx.length - officeStart)
+    const suite = new Uint32Array(bedCount + officeEnd - officeStart)
     suite.set(idx.subarray(a.beddingStart, a.beddingEnd))
-    suite.set(idx.subarray(officeStart), bedCount)
+    suite.set(idx.subarray(officeStart, officeEnd), bedCount)
     bed.setIndex(new T.BufferAttribute(suite, 1))
-    const rest = new Uint32Array(idx.length - bed.index.count)
+    const rest = new Uint32Array(lining - bed.index.count)
     rest.set(idx.subarray(0, a.beddingStart))
     rest.set(idx.subarray(a.beddingEnd, officeStart), a.beddingStart)
+    rest.set(idx.subarray(officeEnd, lining), officeStart-bedCount)
     g.setIndex(new T.BufferAttribute(rest, 1))
     bedding = new T.Mesh(bed, mesh.material)
     bedding.renderOrder = -1
@@ -1098,6 +1105,7 @@ export function lodge(samples) {
     bed.boundingSphere = bounds.getBoundingSphere(new T.Sphere())
     near.add(bedding)
     partition(mesh, 6, 6, -19.6)
+    fitBath(g, mesh.material, idx.slice(bathStart), idx.slice(lining,bathStart))
   }
   b.emit(transparent, scene)
   return bake

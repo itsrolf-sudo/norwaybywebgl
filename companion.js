@@ -12,7 +12,7 @@ const stairY = (z) => clamp((-z - 1.98) / 4.5, 0, 1) * 3.125
 const distance = (a, b) => hypot(a.x - b.x, a.z - b.z, a.y - b.y)
 const inside = (x, z) =>
   z < 0 &&
-  (z < -10.15 ? x > -3.2 && x < 4.94 && z > -16.45 : x < 4.93 && x > -9.08 && (x > -4.92 || z < -1))
+  (z < -10.15 ? x > -3.2 && x < 4.94 && z > -16.45 || (x >= 4.94 && x < 9.2 && z < -10.36 && z > -15.04) : x < 4.93 && x > -9.08 && (x > -4.92 || z < -1))
 
 // Two connected floor grids. Stair treads form a single sloping corridor
 // with entrances only at the landings, never through the side rails.
@@ -23,7 +23,7 @@ export function navigation() {
   const key = (i, j, l) => i + 128 * j + 20000 * l
   for (let l = 0; l < 2; l++)
     for (let j = -102; j < 0; j++)
-      for (let i = -56; i < 31; i++) {
+      for (let i = -56; i < 58; i++) {
         const x = i * step,
           z = j * step,
           ramp = stair(x, z)
@@ -147,6 +147,8 @@ export async function companion(bytes) {
   const fire = new T.PointLight(0xff923f, 0, 4)
   fire.position.copy(world(0.05, 0.72, -5.39))
   scene.add(fill, key, fire)
+  for (const lamp of [fill, key, fire]) lamp.layers.enable(1)
+  rig.traverse((obj) => obj.layers.enable(1))
   model.traverse((m) => {
     if (!m.isSkinnedMesh) return
     m.frustumCulled = false
@@ -274,5 +276,5 @@ export async function companion(bytes) {
     rig.visible = frustum.setFromProjectionMatrix(clip).intersectsSphere(bounds)
   }
   update(0)
-  return { update, p, nav, model }
+  return { update, p, nav, model, rig }
 }

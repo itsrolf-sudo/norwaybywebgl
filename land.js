@@ -34,6 +34,10 @@ export function outsideRoom(x, z, r) {
     const q = world(p.x, 0, -17.1 - r - (-p.z - 10) * 0.53)
     return [q.x, q.z]
   }
+  if (p.x>5 && p.x<9.6+r && p.z< -10.1+r && p.z> -15.39-r) {
+    const q = world(9.85+r, 0, p.z)
+    return [q.x,q.z]
+  }
   return [x, z]
 }
 export function ground(x, z) {
@@ -58,6 +62,7 @@ export function ground(x, z) {
     (0.175 + 0.34 * fbm(x * 0.63, z * 0.451, 4))
   let platform = sm(6.7, 3.94, p.z) * sm(-13, -9.96, p.z) * sm(-12, -8.75, p.x) * sm(8.1, 5.63, p.x)
   platform = max(platform, sm(-20, -16.5, p.z) * sm(-9, -10, p.z) * sm(-6, -3.3, p.x) * sm(8, 5, p.x))
+  platform = max(platform, sm(-17,-15.3,p.z)*sm(-9,-10.1,p.z)*sm(11.6,9.6,p.x)*sm(4,5,p.x))
   high += platform * (min(-0.72 + a * 0.48, high) - high)
   let target = -0.902 + 0.109 * max(p.z - 5.83, 0) + a * 0.24 + 0.098 * b
   high += (target - high) * trail * sm(3.7, 5.64, p.z)

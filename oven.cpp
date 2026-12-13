@@ -30,6 +30,7 @@ bool lit(V p,V dir,float range){
 struct Panel{float x,y,w,h;V p,u,v,n;};
 struct Lamp{V p;float k;};
 vector<Lamp> lamps;
+int spots;
 V world(V p){return {6.32f+.924909f*p.x-.380188f*p.z,p.y,-19.6f+.380188f*p.x+.924909f*p.z};}
 struct Pixel{unsigned char warm,fire,sky;};
 unsigned char enc(float a){return min(255.f,sqrtf(max(0.f,a))*255+.5f);}
@@ -58,10 +59,11 @@ Pixel bake(V p,V n,int id,bool vertex){
   bool flame=j<2;
   float cone=fabs(delta.y*inv);
   float att=(j>=2&&j<11)?.17f+2.05f*cone*cone*cone:1;
+  if(j>=spots&&j<spots+9)att=.16f+2.4f*powf(max(0.f,delta.y*inv),5);
   float w=att*l.k*(.041f+.959f*nl)/((flame?.23f:.073f)+d2);
   if(w<.007f)continue;
   int count=quality?(w>.11f?10:4):2;
-  float r=flame?.218f:j<11?.052f:j<18?.114f:.16f;
+  float r=j>=spots?.048f:flame?.218f:j<11?.052f:j<18?.114f:.16f;
   float seen=0;
   for(int i=0;i<count;i++){
    V d=delta+disk[(i*13+(seed>>27))&31]*r;
@@ -108,8 +110,13 @@ int main(int argc,char**argv){
  for(float z:{-8.41f,-7.13f})light({4.52f,2.30f,z},.696f);
  for(float x:{-.924f,-.369f,.186f})light({x,2.294f,-10.55f},.45f);
  light({-2.337f,1.001f,-15.818f},.87f);
+ spots=lamps.size();
+ for(float x:{5.94f,7.26f,8.59f})for(float z:{-11.18f,-12.68f,-14.23f})light({x,2.57f,z},1.04f);
+ for(float z=-13.04f;z<-10.8f;z+=.37f){light({9.01f,1.056f,z},.13f);light({9.01f,2.34f,z},.18f);light({8.7f,.174f,z},.081f);}
+ for(float x=6.99f;x<9.13f;x+=.36f)light({x,.69f,-14.745f},.117f);
+ for(float x=6.99f;x<9.13f;x+=.32f)light({x,2.46f,-14.719f},.37f);
  rtcCommitGeometry(g);rtcAttachGeometry(scene,g);rtcCommitScene(scene);
- vector<Pixel> verts(nv),map(2048*2560);
+ vector<Pixel> verts(nv),map(2048*2848);
  #pragma omp parallel for schedule(dynamic,128)
  for(int i=0;i<nv;i++)if(uv[i].z>=0)verts[i]=bake(P[i],N[i],i,true);
  ofstream o("points.bin",ios::binary);

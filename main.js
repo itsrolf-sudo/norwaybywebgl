@@ -208,7 +208,7 @@ function draw(t) {
   if (frameIndex % 6 === 0 && t > 0) screen(cm, weather)
   gl.setRenderTarget(img)
   lodge.bedroomVisibility(camera.position)
-  gl.render(scene, camera)
+  lodge.renderCabin(gl, camera, t, pet)
   // Reuse radiance for a few frames only when the projected view is unchanged.
   if (
     t - cacheTime > 0.068 ||
@@ -242,7 +242,7 @@ function tick(ms) {
   let dt = Math.min((ms - last) / 1000, 0.08)
   last = ms
   time += dt
-  explorer.advance(dt, time)
+  explorer.advance(dt, time, pet?.p)
   pet?.update(dt)
   if (camera.position.distanceToSquared(shadowCenter) > 570) refreshLighting()
   draw(time)

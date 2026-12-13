@@ -53,7 +53,26 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  vec3 bake=irradiance.z<0.?textureLod(radiance,irradiance.xy,0.).rgb:irradiance;
  bake*=bake;
  float ao=mix(.21,1.,bake.b);
- if(m==28.){
+ if(m==29.){
+   vec3 ax=abs(room(n));
+   vec2 planar=ax.y>.77?p.xz:ax.x>.75?p.zy:p.xy;
+   uv=planar*.43;
+   dat=texture(schist,uv).rgb;
+   vec3 fine=texture(schist,uv*4.7).rgb;
+   base*=.986+.34*(dat.b-.5)+.19*(fine.b-.5);
+   // Analytic grout coverage avoids broken seams as the projected
+   // width falls below one pixel. Keep the vanity stone seamless.
+   if(p.y<.005||p.x>9.18||p.x<5.12||p.z< -15.02||p.z> -10.38){
+     vec2 pitch=ax.y>.77?vec2(.82,.78):vec2(ax.x>.75?.78:.68333,.906);
+     vec2 offset=ax.y>.77?vec2(5.1,-10.36):vec2(ax.x>.75?-10.36:5.1,0.);
+     vec2 dist=abs(fract((planar-offset)/pitch+.5)-.5)*pitch;
+     vec2 width=max(fwidth(planar),vec2(.0003));
+     vec2 line=clamp((.0026+width*.5-dist)/width,0.,1.)*min(vec2(1.),.0052/width);
+     base*=1.-.46*max(line.x,line.y);
+   }
+   dat.rg=mix(dat.rg,fine.rg,.49);
+   strength=.24;rough=.49+.17*dat.b;shine=.072;
+ }else if(m==28.){
    float h=uv.y;
    vec2 grainUV=uv*vec2(2.75,.68)+step(3.955,p.x)*.41;
    dat=texture(joinery,grainUV).rgb;
@@ -178,12 +197,14 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  float indoor=smoothstep(.16,-.245,p.z)*smoothstep(5.1,4.82,p.x)*smoothstep(-9.33,-8.99,p.x)*smoothstep(-10.23,-9.91,p.z)*smoothstep(6.87,6.42,p.y+.49*abs(p.x));
  if(p.x< -4.91)indoor*=smoothstep(3.56,3.13,p.y)*smoothstep(-.78,-1.178,p.z);
  float suite=smoothstep(-10.,-10.24,p.z)*smoothstep(-16.62,-16.31,p.z)*smoothstep(-3.31,-3.1,p.x)*smoothstep(5.1,4.8,p.x)*smoothstep(3.14,2.75,p.y);
- indoor=max(indoor,suite);
+ bool bath=p.x>4.93&&p.x<9.19&&p.z< -10.34&&p.z> -15.04&&p.y<2.704;
+ indoor=bath?1.:max(indoor,suite);
  float occ=lightAt(w+on*.024)*(.156+.844*sunlit(w));
  float ndl=sat(dot(n,solar)+.022);
  float windowLight=exp(min(0.,p.z)*.235)+.81*smoothstep(-4.5,-9.12,p.x);
  vec3 inside=vec3(.107,.081,.071)+vec3(.174,.224,.347)*windowLight*(.55+.405*nl.z+.184*nl.y);
  inside=mix(inside,vec3(.119,.088,.071)+vec3(.25,.315,.48)*exp(-.26*abs(p.z+16.5))*(.62-.38*nl.z+.19*nl.y),suite);
+ if(bath)inside=vec3(.214,.19,.179);
  vec3 ambient=mix(mix(vec3(.085,.098,.175),cold,.52+.47*n.y),inside,indoor);
  float flick=1.+.084*sin(tm*11.)+.049*sin(tm*23.4);
  bool outside=p.z>1.;
@@ -192,7 +213,13 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  vec3 toKey=(p.x< -4.88?vec3(-6.93,2.08,clamp(p.z,-6.18,-4.19)):p.y>3.2&&p.z< -6.3?vec3(2.97,4.29,-8.52):vec3(-.11,3.26,-2.16))-p;
  if(suite>.5)toKey=(p.x>2.5?vec3(3.91,1.56,-14.57):vec3(-2.66,1.31,p.z< -12.96?-14.39:-11.53))-p;
  if(suite>.5 && p.z < -15.2 && p.x < -.35)toKey=vec3(-2.337,1.001,-15.818)-p;
+ if(bath){
+   vec2 k=clamp(round((p.xz-vec2(7.26,-12.68))/vec2(1.32,1.53)),-1.,1.);
+   toKey=vec3(7.26+k.x*1.32,2.59,-12.68+k.y*1.53)-p;
+   occ=0.;
+ }
  vec3 warm=vec3(1.,.548,.24),orange=vec3(1.,.399,.099);
+ if(bath)warm=vec3(.86,.603,.405);
  float sculpt=dot(nl-room(on),normalize(toKey));
  vec3 lamps=warm*bake.r*6.*max(.53,1.+sculpt)+orange*bake.g*9.*burn*max(.5,1.+dot(nl-room(on),normalize(toFire)));
  vec3 light=ambient*ao+lamps*mix(.61,1.,ao)+sunTint*3.36*ndl*occ;
@@ -204,8 +231,29 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  vec3 sky=textureLod(envMapLocal,reflect(-v,n),rough*6.).rgb;
  vec3 hit=p+refl*(.02-p.z)/max(.001,refl.z);
  float pane=smoothstep(5.33,4.34,abs(hit.x))*smoothstep(-.52,.32,hit.y)*smoothstep(7.,6.1,hit.y+.49*abs(hit.x))*step(.0,refl.z);
- if(suite>.5)pane=smoothstep(.0,.46,-refl.z);
+ if(bath)pane=0.;
+ else if(suite>.5)pane=smoothstep(.0,.46,-refl.z);
  vec3 environment=mix(sky*.67,vec3(.048,.038,.032)+sky*pane*.944+lamps*.188,indoor);
+ // The thin faces of the timber fins use vertex lighting. Filter the
+ // grazing highlights across their width to avoid bright broken lines.
+ if(bath && m==1. && p.z< -14.925 && p.x>6.78){
+   float wash=.36+1.64*exp(-1.94*abs(2.47-p.y));
+   vec3 oak=base*vec3(1.,.75,.46)*wash*(.41+.76*abs(nl.z));
+   color=mix(oak,min(color,oak*1.95),.29);
+ }
+ if(bath && p.x>9.18){
+   vec2 e=abs(p.zy-vec2(-11.96,1.696))-vec2(1.24,.59);
+   color+=vec3(1.,.62,.32)*1.45*exp(-14.*length(max(e,0.)));
+ }
+ if(bath && m==3.){
+   vec3 halfRay=normalize(toKey);
+   float strip=pow(max(0.,dot(refl,halfRay)),48.);
+   float glint=pow(max(0.,1.-abs(refl.y-.43)),14.);
+   environment+=vec3(1.,.79,.51)*(strip*1.86+.66*glint);
+   color*=.65;
+   environment+=vec3(.23,.17,.12)*pow(abs(refl.x),5.)+vec3(.48,.36,.25)*pow(max(0.,refl.y),10.);
+   environment*=.86+.31*texture(joinery,p.xy*vec2(2.,11.)+p.z).b;
+ }
  // Local reflections of the strip light and the side window, in cabin space.
  if(p.x< -4.7 && p.z< -8.86 && (m==3.||m==18.)){
    float blur=m==3.?.038:.13;

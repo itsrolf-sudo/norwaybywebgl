@@ -10,7 +10,7 @@ The supplied Morning Mist soundtrack loops in the background and shares the M mu
 
 ## Walking through the scene
 
-Walk diagonally right to the illuminated steps. Cross the deck toward the middle glass panel. It opens automatically. The staircase on the left leads up to the loft. Walk past the end of the stairs on the left to reach the dining table and kitchen. Walk to the right of the fireplace and through the open timber door for the bedroom. Both the terrace bowl and the living-room hearth can be lit and extinguished from nearby.
+Walk diagonally right to the illuminated steps. Cross the deck toward the middle glass panel. It opens automatically. The staircase on the left leads up to the loft. Walk past the end of the stairs on the left to reach the dining table and kitchen. Walk to the right of the fireplace and through the open timber door for the bedroom. The en-suite is through the timber pocket door beside the bedroom wardrobe. Approach from either side to slide it open. Both the terrace bowl and the living-room hearth can be lit and extinguished from nearby.
 
 | Input | Action |
 | --- | --- |
@@ -49,6 +49,7 @@ Open http://127.0.0.1:3741/ in a browser. While that server is running, node wal
 - shaders.js contains cloud density, solar transmittance, sky scattering, camera-ray integration through the fog, mountain and water shading and color grading.
 - geo.js contains mesh batching, the cabin coordinate system, collision bounds and the material shaders.
 - gallery.js mounts the supplied Bauhaus and MoMA posters along the bedroom passage and the landscape opposite the bedroom windows. The original PNGs are bundled at full resolution.
+- bathroom.js builds the en-suite. bath-view.js animates the pocket door, limits rendering to visible rooms and projects a planar reflection through the mirror corners. The mirror excludes the landscape and captures the cabin beyond the door only while open. The shower, taps and tub are decorative.
 - bedroom.js builds the rear bedroom and its curved textile surfaces. The framed musical cat poster above the bed uses musical-cat-painting.jpg.
   [View the rendered window desk](office-view.jpg)
 - office.js builds the walnut desk and mesh chair in the bedroom window corner. workstation.js adds the woven panels, keyboard legends, steam and a one-time reflection capture for the display. desktop.jpg uses a rendered view of the fjord. Press 7 and turn toward the corner beyond the bed.
@@ -122,6 +123,11 @@ Run node measure.cjs from this directory after building the development version 
 | Bedroom | — | 1820 | — | 1,724,484 |
 
 Each view has one unmeasured warm-up frame followed by six measured frames at 512 × 288, with a small rotation per frame, a fixed resolution and one weather update per six frames. The test synchronizes by reading back one pixel. Triangle counts and draw calls refer to the final frame of each view. The two versions used identical camera movement, viewport and test settings. This short rendering comparison excludes startup, walking physics and audio. Software rendering was too slow for interactive play. Use a hardware-accelerated browser for exploration.
+
+## En-suite checks
+[View the en-suite from the entrance](bathroom-view.jpg)
+
+Run `node bathroom-test.cjs http://127.0.0.1:3741` after starting the development server. It follows a walking route from the bedroom into the shower and back, checks fixture collisions and the cat route, and counts reflection captures for visible, stationary and hidden views.
 
 ## Cabin companion
 

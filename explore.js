@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { V, U, scene, camera } from './main.js'
+import { inBath, slideBath, blockedByDoor } from './bath-view.js'
 import { slider } from './lodge.js'
 import { world, local, clamp, sm, obstacles, rounds, C, S } from './geo.js'
 import { ground, step, eyeHeight } from './land.js'
@@ -31,6 +32,7 @@ let feet = ground(0, 0),
   blend = 0
 let velocity = V()
 function deck(p) {
+  if (inBath(p)) return true
   return (
     (p.x > -3.23 && p.x < 4.99 && p.z >= -16.55 && p.z < -10.15) ||
     (p.x > -9.28 && p.x < 6.04 && p.z > -10.22 && p.z < 3.967)
@@ -63,14 +65,14 @@ export function onProperty(p) {
 export function allowed(x, z) {
   let p = local(x, 0, z),
     h = level(p, x, z)
-  if (!onProperty(p)) return false
+  if (!onProperty(p) || blockedByDoor(p)) return false
   if (h > 2.185 && (p.x < -4.302 || p.x > 4.299)) return false
   if (abs(h - feet) > 0.34) return false
   if (!deck(p) && !stairs(p)) {
     for (let o of rounds)
       if (abs(o.x - x) < o.r + 0.31 && (x - o.x) ** 2 + (z - o.z) ** 2 < (o.r + 0.237) ** 2) return false
   }
-  if (p.z < 6 && p.z > -17 && p.x > -10 && p.x < 6.7) {
+  if (p.z < 6 && p.z > -17 && p.x > -10 && p.x < 10) {
     if (abs(p.z) < 0.237 && abs(p.x) < 0.938 && slide < 0.69) return false
     for (let o of obstacles) {
       if (h + 0.123 >= o.hi || h + 1.56 < o.low) continue
@@ -238,11 +240,13 @@ export function controls() {
   if (DEBUG) console.log({ eyeHeight, feet, start: local(0, 0, 0).toArray() })
 }
 const tmp = V()
-export function advance(dt, t) {
+export function advance(dt, t, cat) {
   let v = camera.position,
     p = local(v.x, 0, v.z)
   let indoor =
     p.z < 0 && ((p.z > -10.11 && p.x > -9.11) || (p.z > -16.5 && p.x > -3.23)) && p.x < 4.997 && feet > -0.11
+  indoor ||= inBath(p)
+  slideBath(p, dt, cat)
   let open = abs(p.x) < 1.52 && abs(p.z) < 2.1
   slide = clamp(slide + dt * (open ? 2.9 : -1.85))
   slider.position.set(-C * slide * 1.702, 0, -S * slide * 1.702)
