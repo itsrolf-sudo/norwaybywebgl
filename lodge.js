@@ -1,3 +1,4 @@
+import { groceries } from './groceries.js'
 import { gifts } from './gifts.js'
 import { guestBed } from './guest.js'
 import { sinkX as sx, sinkZ as sz, drainZ } from "./kitchen-sink.js"
@@ -1043,6 +1044,7 @@ export function lodge(samples, sculpture) {
   slicer(a)
   guestBed(a)
   gifts(a)
+  groceries(a)
   const {start:bathStart,lining} = bathroom(a,b)
   vinylBounds()
   if (sculpture) appendVinyl(a, sculpture)

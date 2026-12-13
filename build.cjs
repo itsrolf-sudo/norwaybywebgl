@@ -38,6 +38,7 @@ for (const n of [
   'surf.jpg',
   'powder.jpg',
   'spruce-tips.webp',
+  'grocery.webp',
   'n3.raw.gz',
 ])
   files[n] =

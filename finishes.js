@@ -66,7 +66,22 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    strength=1.62;
    shine=.057;
  #else
- if(m>=80.){
+ if(m>=91.){
+   // Packed grocery labels, kraft, waxy fruit, lacquer and floury crust.
+   if(m<=92.)base*=pow(texture(printing,uv).rgb,vec3(2.17));
+   uv=(p.xy+p.z*vec2(.64,.89))*4.;
+   dat=texture(hide,uv).rgb;
+   bool gloss=m==92.||m==94.;
+   rough=(gloss?.28:.78)+.13*(dat.b-.5);
+   strength=gloss?.16:.72;
+   shine=gloss?.054:.021;
+   base*=.85+.3*dat.b;
+   if(m==95.){
+     dat=texture(schist,uv*1.6).rgb;
+     base*=.53+dat.b;
+     strength=1.85;
+   }
+ }else if(m>=80.){
    // Wrapping shares the cabin's relief maps and the spare lower-right
    // corner of the print atlas. UV integer parts encode face size in mm.
    if(m==84.||m==85.){
@@ -505,7 +520,7 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    dat=texture(powder,uv*.58).rgb;
    base*=.936+.18*(dat.b-.5);strength=.47;rough=.723;
  }else if(m==13.||m==14.||m==15.){
-   vec3 ink=texture(printing,uv).rgb;
+   vec3 ink=texture(printing,uv*vec2(1.,2048./2688.)).rgb;
    if(m==13.)base=mix(base,vec3(.86,.602,.265),ink.r);
    else base*=ink*ink;
    rough=.634;
@@ -665,7 +680,8 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    light+=vec3(1.,.414,.084)*(.29*fall*fall)*(.25+.75*sat(dot(nl,normalize(offset))));
    if(p.y<.04)light*=smoothstep(.185,.279,rad)*(.51+.49*smoothstep(.24,.83,rad));
  }
- if(m>=80.){
+ if(m>=91.)light+=vec3(.39,.35,.32)*ao;
+ else if(m>=80.){
    // Window and ceiling bounce on the paper and nap, attenuated in folds.
    vec3 window=normalize(vec3(-.58,.52,.74));
    light+=vec3(.254,.218,.194)*ao*(.23+.77*sat(dot(nl,window)));

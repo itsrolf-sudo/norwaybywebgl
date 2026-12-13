@@ -316,7 +316,7 @@ async function init() {
     detail,
     field,
     heights,
-    powder, spruceTips,
+    powder, spruceTips, grocery,
   ] = await Promise.all([
     tex('desktop.jpg'),
     tex('joinery.jpg', true),
@@ -345,12 +345,25 @@ async function init() {
     read('map.gz'),
     tex('powder.jpg', true),
     tex('spruce-tips.webp'),
+    tex('grocery.webp'),
   ].map(async (asset, _, assets) => {
     const result = await asset
     meter.value = 2 + 58 * ++completed / assets.length
     return result
   }))
   await stage(60)
+  // Extend the book atlas without reserving another WebGL texture unit.
+  {
+    const page = document.createElement('canvas')
+    page.width = 2048
+    page.height = 2688
+    const ctx = page.getContext('2d')
+    ctx.drawImage(printing.image, 0, 0)
+    ctx.drawImage(grocery.image, 0, 2048)
+    printing.image = page
+    printing.needsUpdate = true
+    grocery.dispose()
+  }
   // Pair each new print with an existing texture to stay at 16 samplers.
   for (const [original, extra] of [[bauhaus,village],[moma,norway]]) {
     const atlas = document.createElement('canvas')
