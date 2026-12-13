@@ -1,3 +1,4 @@
+import { bonsaiSofa } from './sofa.js'
 import { saucer } from './saucer.js'
 import { refrigerator } from './refrigerator.js'
 import { appendVinyl, vinylBounds } from './vinyl.js'
@@ -639,7 +640,7 @@ export function lodge(samples, sculpture) {
       let x = -1.998 + j * 0.054
       B(x, 0.018, -3.69 + i * 1.891, 0.033, 0.01, 0.082 + rand() * 0.052, linen, cloth, [0, rand() * 0.1, 0])
     }
-  seat(2.487, 0.04, -3.48, -PI / 2, 2.951, linen, true)
+  bonsaiSofa(a)
   lcw(a)
   table(0.288, 0.034, -3.48, 1.37, 0.884, 0.41)
   stack(0.112, 0.444, -3.39, 3, 1.216, 'coffee')

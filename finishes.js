@@ -65,7 +65,30 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    strength=1.62;
    shine=.057;
  #else
- if(m==41.){
+ if(m>=43. && m<=46.){
+   // Bonsai upholstery. The cross-grain and nap follow each rolled section.
+   vec2 fabric=uv;
+   uv=mat2(.823,.568,-.568,.823)*fabric*2.14;
+   vec3 weave=texture(twill,uv).rgb;
+   vec3 fleck=texture(twill,mat2(.71,-.71,.71,.71)*fabric*.54).rgb;
+   float nap=clamp(1.+2.24*(weave.b-.5)+.46*(fleck.b-.5),.38,1.7);
+   base*=nap;
+   dat=vec3(.5+.72*(weave.rg-.5)+.19*(fleck.rg-.5),weave.b);
+   rough=.785+.13*(fleck.b-.5);
+   strength=1.38;shine=.014;fuzz=.71;
+   if(m!=46.){
+     float edge=abs(fract(fabric.x/.39+.5)-.5)*.39;
+     if(m==45.)edge=min(abs(fabric.x),abs(abs(fabric.x)-.453));
+     if(m==44. && abs(fabric.x)>1.09)edge=.19;
+     float seam=m==43.?min(edge,abs(fabric.y)):edge;
+     float along=seam==edge?fabric.y:fabric.x;
+     float aa=max(.0001,fwidth(seam));
+     float line=(1.-smoothstep(.00035,.00165+aa,seam))*.002/(.002+aa);
+     float thread=(1.-smoothstep(.00012,.00048+aa,abs(seam-.0031)))*.00075/(.00075+aa);
+     float loop=.64+.36*cos(1256.637*along)*(1.-smoothstep(.001,.004,fwidth(along)));
+     base*=1.-.74*line+.69*thread*loop;
+   }
+ }else if(m==41.){
    // Light diffused through a fine spun membrane. Filter the wire shadows
    // as the ribs converge at the collars or shrink at a distance.
    float arc=uv.x*44., px=max(.001,fwidth(arc));
@@ -305,6 +328,11 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  vec3 lampLight=warm*bake.r*6.*max(.53,1.+sculpt)+orange*bake.g*9.*burn*max(.5,1.+dot(nl-room(on),normalize(toFire)));
  vec3 light=ambient*ao+lampLight*mix(.61,1.,ao)+sunTint*3.36*ndl*occ;
  if((m>=22.&&m<28.)||m==37.)light=mix(light,vec3(dot(light,vec3(.4,.4,.2))),.62)+vec3(.14,.15,.18);
+ if(m>=43. && m<=46.){
+   // Soft skylight scattered through the raised fibres at grazing angles.
+   light+=vec3(.074,.135,.168)*ao*(.48+.52*nl.y);
+   light=mix(light,vec3(dot(light,vec3(.35,.52,.13))),.31);
+ }
  vec3 color=base*light*(1.+fr*fuzz);
  float gloss=highlight(vl,nl,toKey,rough);
  float glow=highlight(vl,nl,toFire,rough);
