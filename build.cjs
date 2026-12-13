@@ -23,6 +23,7 @@ for (const n of [
   'poster-1.png',
   'painting-1.png',
   'morning-mist.mp3',
+  'trailer.mp4',
   'joinery.jpg',
   'schist.jpg',
   'hide.jpg',
@@ -41,7 +42,7 @@ for (const n of [
   files[n] =
     pack || process.argv.includes('test')
       ? 'data:' +
-        (n.endsWith('png')
+        (n.endsWith('mp4') ? 'video/mp4' : n.endsWith('png')
           ? 'image/png'
           : n.endsWith('mp3')
             ? 'audio/mpeg'

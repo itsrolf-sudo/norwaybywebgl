@@ -11,6 +11,7 @@ export const materials = `
 #ifdef LODGE
 varying vec3 irradiance;
 // World-space contact on the visible receiver, including split levels.
+uniform vec3 tvGlow;
 uniform vec3 catJoints[6];
 float catContact(vec3 pos, float up){
  const float scaleCat=1.0/${catSize};
@@ -588,6 +589,13 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  float metal=m==58.?1.:step(abs(m-3.),.01);
  color+=mix(vec3(1.),sqrt(base)*1.87,metal)*(specular*shine*.625+environment*(shine+fr*.277)*ao*(1.-.83*rough));
  if(m==22.||m==23.)color+=sky*(.012+.096*fr);
+ if(p.y>3.12 && p.z< -7.19 && dot(tvGlow,tvGlow)>0.){
+   vec3 delta=p-vec3(.05,4.53,-7.55);
+   delta.xy-=clamp(delta.xy,vec2(-.976,-.549),vec2(.976,.549));
+   float facing=max(0.,dot(nl,-normalize(delta+vec3(0.,0.,.001))));
+   float spill=(.41+.94*facing)/(1.+5.*dot(delta,delta));
+   color+=base*tvGlow*spill*ao*smoothstep(0.,.12,p.y-3.12+.1);
+ }
  return color*catContact(w,on.y);
 }
 #endif

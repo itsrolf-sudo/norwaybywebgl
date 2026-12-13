@@ -53,6 +53,7 @@ const frame = 0x392b29,
   linen = 0xd3bfa6,
   slate = 0x676069
 const tvX = 0.05, tvY = 4.53, tvZ = -7.55
+export const television = { frame: { value: null }, visible: { value: false }, on: false }
 const screenW = 1.952, screenH = screenW * 9 / 16
 export let slider
 let bedding
@@ -1094,7 +1095,7 @@ export function lodge(samples, sculpture) {
   B(tvX, chin, tvZ + 0.006, screenW + 0.022, 0.012, 0.019, 0x343438, metal, null, 0.003)
   B(tvX, chin - 0.009, tvZ + 0.006, 0.069, 0.01, 0.016, black, ceramic, null, 0.003)
   B(tvX, chin - 0.009, tvZ - 0.003, 0.004, 0.002, 0.002, 0x902617, emissive)
-  add({ lamps, fire1: 1, fire2: 1 })
+  add({ tvGlow: V(), lamps, fire1: 1, fire2: 1 })
   for (const mount of downlights) mount()
   skis(a, b)
   const officeStart = a.i.length
@@ -1154,8 +1155,11 @@ export function loftScreen(renderer, target) {
   renderer.setRenderTarget(previousTarget)
   U.eye.value = previousEye
 
+  television.position = probe.position.clone()
   const glassPanel = new T.ShaderMaterial({
     uniforms: {
+      movie: television.frame,
+      playing: television.visible,
       roomImage: { value: target.texture },
       projectionScale: { value: new T.Vector2(
         probe.projectionMatrix.elements[0], probe.projectionMatrix.elements[5],
@@ -1171,7 +1175,8 @@ export function loftScreen(renderer, target) {
         gl_Position=projectionMatrix*viewMatrix*wp;
       }`,
     fragmentShader: `
-      uniform sampler2D roomImage;
+      uniform sampler2D roomImage, movie;
+      uniform bool playing;
       uniform vec2 projectionScale;
       varying vec3 toEye;
       varying vec2 panel;
@@ -1185,7 +1190,13 @@ export function loftScreen(renderer, target) {
         float fresnel=pow(1.-clamp(v.z,0.,1.),4.);
         vec3 coated=vec3(.0024,.0027,.0036)+fresnel*vec3(.019,.021,.027);
         vec3 reflected=room/(1.+room*.52)*(.062+.26*fresnel);
-        gl_FragColor=vec4(coated+reflected*coverage,1.);
+        vec3 glass=coated+reflected*coverage;
+        if(playing){
+          vec2 st=panel/vec2(${screenW},${screenH})+.5;
+          vec3 rgb=texture2D(movie,st).rgb;
+          glass=glass*.52+1.42*pow(rgb,vec3(2.2));
+        }
+        gl_FragColor=vec4(glass,1.);
       }`,
   })
   const screen = new T.Mesh(new T.PlaneGeometry(screenW, screenH), glassPanel)

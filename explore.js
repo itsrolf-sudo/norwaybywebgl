@@ -1,7 +1,8 @@
 import * as T from 'three'
 import { V, U, scene, camera } from './main.js'
 import { inBath, slideBath, blockedByDoor } from './bath-view.js'
-import { slider } from './lodge.js'
+import { toggleTV, updateTV } from './television.js'
+import { slider, television } from './lodge.js'
 import { world, local, clamp, sm, obstacles, rounds, C, S } from './geo.js'
 import { ground, step, eyeHeight } from './land.js'
 import { listen, walkSound, audio } from './sound.js'
@@ -96,7 +97,8 @@ function look(x, y) {
   yaw -= x * 0.00221
   pitch = clamp(pitch - y * 0.00217, -1.459, 1.466)
 }
-function setFire() {
+function interactNearby() {
+  if (interact === 2) return toggleTV()
   if (interact >= 0) ignition[interact] = 1 - ignition[interact]
 }
 export function go(i = 0) {
@@ -150,7 +152,7 @@ export function controls() {
   $('full').onclick = full
   $('help').onclick = help
   $('close').onclick = help
-  $('action').onclick = setFire
+  $('action').onclick = interactNearby
   document.querySelectorAll('[data-pos]').forEach(
     (button) =>
       (button.onclick = () => {
@@ -207,7 +209,7 @@ export function controls() {
     if ('wasd'.includes(k) || k.startsWith('arrow')) wake()
     if (k === 'h' || k === '?') help()
     if (k === 'f') full()
-    if (k === 'e') setFire()
+    if (k === 'e') interactNearby()
     if (k === 'm') audio(true)
     if (k === 'v') {
       body.classList.toggle('walking')
@@ -297,7 +299,11 @@ export function advance(dt, t, cat) {
     )
       interact = i
   }
-  let msg =
+  updateTV(dt, t)
+  if (p.z < -7.55 && v.distanceTo(television.position) < 2.65 &&
+      tmp.copy(television.position).sub(v).normalize().dot(camera.getWorldDirection(V())) > .4)
+    interact = 2
+  let msg = interact === 2 ? (television.on ? 'Turn TV off' : 'Turn TV on') :
     interact < 0
       ? ''
       : (ignition[interact] ? 'Extinguish' : 'Light') + (interact ? ' fireplace' : ' fire pit')

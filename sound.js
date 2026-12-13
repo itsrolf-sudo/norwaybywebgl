@@ -177,3 +177,14 @@ export function listen(indoor, t) {
 document.addEventListener('visibilitychange', () => {
   if (ctx) document.hidden ? ctx.suspend() : ctx.resume()
 })
+
+export function connectTV(video, position) {
+  if (!ctx) init()
+  const pan = ctx.createPanner()
+  pan.panningModel = 'HRTF'
+  pan.distanceModel = 'inverse'
+  pan.refDistance = 1.35
+  pan.rolloffFactor = 1.65
+  pan.setPosition(...position.toArray())
+  ctx.createMediaElementSource(video).connect(pan).connect(master)
+}
