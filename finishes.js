@@ -94,7 +94,8 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    strength=1.85;rough=.86;
    if(m==67.)base*=.275*(1.-.85*smoothstep(.68,1.43,p.y+.27*(grit-.5)));
    else{
-     float heat=noise(p*1.5+vec3(0.,-.14*tm,0.));
+     // Reuse the stone map so the cabin fits the WebGL 2 minimum of 16 fragment samplers.
+     float heat=sat(.5+1.65*(texture(schist,uv*.18-vec2(.017,.074)*tm).b-.5));
      float fissure=1.-smoothstep(.013,.069,abs(dat.b+.24*grit-.62));
      float live=m==69.?.12+heat:smoothstep(.44,.83,heat+.19*sin(49.*p.y));
      float ember=fire2*live*(.062+fissure*2.12)*(.31+grit);

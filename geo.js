@@ -285,7 +285,7 @@ void main(){
  if(m==7.){gl_FragColor=vec4(a.rgb,1.);return;}
  #ifdef LODGE
  gl_FragColor=vec4(cabin(n,p,v,m),1.);return;
- #endif
+ #else
  vec3 albedo=a.rgb;
  vec2 uv=vec2(w.x+.33*w.y,w.z+.64*w.y);
  vec3 noiseA=texture(detail,uv*.32).rgb;
@@ -378,6 +378,7 @@ void main(){
  color+=sheen*artificial*.091;
  if(m==5.)color+=albedo*vec3(.061,.034,.035)*pow(sat(dot(solar,-v)),5.)*(1.-shade);
  gl_FragColor=vec4(color,1.);
+ #endif
 }`
 export function surface(defines = {}, params = {}) {
   return mat(vs, fs, { defines, side: T.DoubleSide, ...params })
