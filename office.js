@@ -14,7 +14,9 @@ const walnut = 0x805237,
 export const desk = [-1.425, 0, -15.658],
   chair = [-1.49, 0.023, -14.94],
   swivel = 0.16
-export const display = [-0.132, 1.037, -0.166],
+export const macScale = 1.2
+const centre = [-.132, 1.037, -.166]
+export const display = [-.132, .76 + macScale * (centre[1] - .76), -.191 + macScale * .003],
   coffee = [0.595, 0.76, 0.172]
 const up = [PI / 2, 0, 0],
   axle = [0, 0, PI / 2]
@@ -248,15 +250,31 @@ export function office(a, b) {
     B(-0.064, 0.762, 0.132, 0.952, 0.004, 0.405, 0x653b28, 11, null, 0.002)
     for (let z of [-0.063, 0.327]) B(-0.064, 0.7642, z, 0.935, 0.0004, 0.001, 0xaa734f, cloth)
     for (let x of [-0.533, 0.405]) B(x, 0.7642, 0.132, 0.0015, 0.0004, 0.39, 0x542f20, 11)
+    // Scale around the desktop contact point. Set back the foot to clear the mat.
+    const desktopFrame = a.base
+    a.base = desktopFrame.clone().multiply(new T.Matrix4().makeTranslation(-.132,.76,-.191))
+      .multiply(new T.Matrix4().makeScale(macScale,macScale,macScale))
+      .multiply(new T.Matrix4().makeTranslation(.132,-.76,.169))
     // Cast aluminium foot, canted support and the display enclosure
-    B(-0.132, 0.764, -0.169, 0.213, 0.008, 0.197, silver, metal, null, 0.003)
-    B(-0.132, 0.856, -0.235, 0.126, 0.188, 0.01, silver, metal, [-0.28, 0, 0], 0.004)
-    Y(-0.132, 0.948, -0.208, 0.022, 0.142, 0x939294, metal, axle, 0.022, 20)
-    group(...display, [-0.093, 0, 0], () => {
-      B(0, -0.029, -0.024, 0.595, 0.35, 0.043, 0xa8a8a8, metal, null, 0.019)
-      B(0, -0.033, 0, 0.651, 0.45, 0.021, silver, metal, null, 0.009)
+    B(-0.132, 0.764, -0.169, 0.213, 0.008, 0.197, silver, 76, null, 0.003)
+    B(-0.132, 0.856, -0.235, 0.126, 0.188, 0.01, silver, 76, [-0.28, 0, 0], 0.004)
+    Y(-0.132, 0.948, -0.208, 0.022, 0.142, 0x939294, 76, axle, 0.022, 20)
+    group(...centre, [-0.093, 0, 0], () => {
+      B(0, -0.029, -0.024, 0.595, 0.35, 0.043, 0xa8a8a8, 76, null, 0.019)
+      B(0, -0.033, 0, 0.651, 0.45, 0.021, silver, 76, null, 0.009)
       B(0, 0, 0.011, 0.65, 0.384, 0.005, 0x0b0b0d, porcelain, null, 0.002)
       Y(0, 0.183, 0.014, 0.004, 0.001, 0x2a313e, metal, up)
+      // Recessed optical stack, mic, rear ventilation and inset sockets.
+      const detail = Object.create(a)
+      detail.uvShift = 0
+      detail.cyl(0,.183,.01465,.00285,.0004,0x090c12,17,up,.00285,24)
+      detail.cyl(0,.183,.01492,.00164,.00024,0x234065,3,up,.00164,24)
+      detail.ball(-.0006,.1836,.0151,.00043,.00043,.00012,0x98b2d0,17)
+      detail.cyl(.013,.183,.01365,.00076,.0004,black,17,up)
+      for(let i=-32;i<=32;i++)
+        detail.box(i*.006,.131,-.0456,.0036,.009,.0006,black,17)
+      for(let i=0;i<4;i++)
+        detail.box(.171+i*.024,-.165,-.0457,.014,.005,.0008,black,17,null,.00035)
       // Small inset silhouette on the chin
       const shape = new T.Shape()
       shape.moveTo(0, 0.013)
@@ -268,10 +286,11 @@ export function office(a, b) {
       a.put(new T.ShapeGeometry(shape, 5), 0, -0.226, 0.0108, 1, 1, 1, black, metal)
       L(0.003, -0.208, 0.011, 0.0024, 0.005, 0.0006, black, metal, [0, 0, -0.65])
     })
+    a.base = desktopFrame
     wire(
       [
-        V(-0.13, 0.966, -0.207),
-        V(-0.115, 0.803, -0.29),
+        V(-0.13, 1.007, -0.245),
+        V(-0.115, 0.82, -0.32),
         V(-0.032, 0.767, -0.34),
         V(0.146, 0.76, -0.394),
         V(0.34, 0.613, -0.39),

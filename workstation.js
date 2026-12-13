@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { U, near, scene } from './main.js'
-import { desk, coffee, chair, swivel, sling, display, keys } from './office.js'
+import { desk, coffee, chair, swivel, sling, display, macScale, keys } from './office.js'
 import { world, cabinFrame } from './geo.js'
 
 // Capture the room once from the glass, then project into that view as
@@ -11,7 +11,7 @@ export function workstation(renderer, target, wallpaper) {
   probe.position.copy(pos(display))
   probe.quaternion.setFromRotationMatrix(cabinFrame)
   probe.rotateX(-0.093)
-  probe.translateZ(0.015)
+  probe.translateZ(0.01385 * macScale)
   probe.rotateY(Math.PI)
   const prev = renderer.getRenderTarget(),
     eye = U.eye.value
@@ -39,17 +39,20 @@ export function workstation(renderer, target, wallpaper) {
       uniform sampler2D wallpaper,reflection;
       void main(){
         vec3 dir=normalize(look);
-        vec2 ray=(st-.5)*vec2(.32,.18)-dir.xy/max(.01,dir.z);
+        vec2 ray=(st-.5)*vec2(.384,.216)-dir.xy/max(.01,dir.z);
         vec2 p=.5+vec2(.156,.312)*ray;
         vec2 edge=min(p,1.-p);
         float fade=smoothstep(0.,.09,min(edge.x,edge.y));
         vec3 reflected=textureLod(reflection,p,1.).rgb;
         vec3 rgb=texture(wallpaper,vec2(st.x,1.-st.y)).rgb;
+        float border=min(min(st.x,1.-st.x)*1.778,min(st.y,1.-st.y));
+        rgb*=.91+.09*smoothstep(0.,.009,border);
         float f=pow(1.-max(0.,dir.z),4.);
-        gl_FragColor=vec4(pow(rgb,vec3(2.3))*1.12*(1.-f*.6)+fade*(.065+.34*f)*reflected/(1.+reflected*.55),1.);
+        gl_FragColor=vec4(pow(rgb,vec3(2.3))*1.12*(1.-f*.6)+fade*(.084+.41*f)*reflected/(1.+reflected*.55),1.);
       }`,
   })
   const screen = new T.Mesh(new T.PlaneGeometry(0.612, 0.34425), glass)
+  screen.scale.setScalar(macScale)
   screen.position.copy(probe.position)
   screen.quaternion.copy(probe.quaternion)
   screen.rotateY(Math.PI)

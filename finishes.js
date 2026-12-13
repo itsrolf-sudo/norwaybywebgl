@@ -66,7 +66,13 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    strength=1.62;
    shine=.057;
  #else
- if(m==75.){
+ if(m==76.){
+   // Satin anodised aluminium with fine directional brushing.
+   uv=vec2(p.y+p.z*.32,p.x)*vec2(8.,.58);
+   dat=texture(joinery,uv).rgb;
+   base*=.91+.13*dat.b;
+   strength=.042;rough=.38;shine=.28;
+ }else if(m==75.){
    uv=vec2(grain.x*4.,grain.y*.82);
    dat=texture(schist,uv).rgb;
    float oxide=smoothstep(.41,.64,dat.b+.38*(texture(schist,uv*5.).b-.5));
@@ -661,6 +667,12 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    color*=.65;
    environment+=vec3(.23,.17,.12)*pow(abs(refl.x),5.)+vec3(.48,.36,.25)*pow(max(0.,refl.y),10.);
    environment*=.86+.31*texture(joinery,p.xy*vec2(2.,11.)+p.z).b;
+ }
+ if(m==76.){
+   float sideLight=smoothstep(.12,.97,-refl.x);
+   float softbox=exp(-sq((refl.x+.32)*3.8));
+   vec3 satin=vec3(.18,.19,.215)+vec3(.28,.33,.42)*sideLight+vec3(.18,.18,.19)*softbox;
+   return base*(satin*ao+.22*light+.12*environment+.23*specular);
  }
  if(m==75.){
    vec3 delta=vec3(-5.,.76,2.68)-p;
