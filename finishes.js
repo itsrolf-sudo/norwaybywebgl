@@ -66,7 +66,14 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    strength=1.62;
    shine=.057;
  #else
- if(m==61.){
+ if(m==65.){
+   rough=.35;strength=0.;
+ }else if(m==66.){
+   uv=vec2(uv.x*3.6,uv.y*.82);
+   dat=texture(schist,uv).rgb;
+   rough=.328;strength=.72;shine=.072;
+   base*=.6+.54*dat.b;
+ }else if(m==61.){
    // Leaf coordinates are distance from the midrib and phase across one lobe.
    float u=uv.x, rib=fract(uv.y)-.5;
    float mid=1.-smoothstep(.0018,.006+.48*fwidth(u),u);
@@ -473,6 +480,11 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    float gap=max(0.,length(p.xz+vec2(3.065,9.35))-.15);
    light*=1.-.75*exp(-gap*31.);
  }
+ if(m==1. && abs(p.y+.0015)<.0015 && abs(p.z+6.775)<.39){
+   vec2 q=abs(p.xz+vec2(4.01,6.775))-vec2(.14,.114);
+   float gap=max(0.,length(max(q,0.))-.056);
+   light*=1.-.72*exp(-gap*48.);
+ }
  // Limit the flush button contact shadow to its actual footprint.
  if(m==57. && p.y>.756){
    float rim=smoothstep(.028,.042,length(p.xz-vec2(6.34,-10.473)));
@@ -602,6 +614,24 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  // Diffuse edge scattering in the pillar candles
  if(m==17.&&p.y>1.88&&p.y<2.282&&abs(p.z+6.03)<.172&&abs(p.x)>.55&&abs(p.x)<1.15){
    color+=vec3(1.,.554,.213)*(.288+.86*smoothstep(1.97,2.231,p.y));
+ }
+ if(m==66.){
+   float folds=texture(schist,uv).b;
+   environment+=vec3(.49,.44,.4)*smoothstep(.01,.8,refl.y)*folds;
+   color*=smoothstep(.0,.64,p.y);
+ }
+ if(m==65.){
+   // Brush across the shell and lid. Soft bands reflect the worktop and oak stair.
+   float grainY=mix(p.y,p.z,smoothstep(.6,.98,abs(nl.y)));
+   float scratch=texture(joinery,vec2(grainY*6.,(p.x+p.z)*.19)).b-.5;
+   float stripe=refl.x+2.1*(p.x+4.01);
+   float warmBand=exp(-sq((stripe+.62)*3.4));
+   float coolBand=exp(-sq((stripe-.39)*4.3));
+   float floorBounce=smoothstep(.08,.95,-refl.y);
+   vec3 stainless=vec3(.105,.108,.121)+vec3(.54,.44,.33)*warmBand+vec3(.58,.61,.65)*coolBand;
+   stainless+=vec3(.37,.24,.13)*floorBounce+vec3(.14,.141,.151)*abs(refl.x);
+   stainless+=vec3(.78,.55,.36)*pow(max(0.,dot(refl,normalize(vec3(-5.5,1.68,-9.47)-p))),16.);
+   return base*(stainless*(.33+.67*ao)+.105*light+.33*specular)*(1.+.34*scratch)*catContact(w,on.y);
  }
  if(m==38.||m==39.){
    // Anisotropic satin steel. Project the window and strip lights into

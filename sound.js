@@ -188,3 +188,23 @@ export function connectTV(video, position) {
   pan.setPosition(...position.toArray())
   ctx.createMediaElementSource(video).connect(pan).connect(master)
 }
+
+let pedalPan
+export function binSound(position, event) {
+  if (!enabled || !ctx) return
+  if (!pedalPan) {
+    pedalPan = ctx.createPanner()
+    pedalPan.setPosition(...position.toArray())
+    pedalPan.refDistance = 1.4
+    pedalPan.connect(master)
+  }
+  if (event === 'land') {
+    burst(brown, pedalPan, .14, .27, 258)
+    burst(white, pedalPan, .056, .043, 1020, .012, 'bandpass')
+  } else {
+    const opening = event === 'open'
+    burst(white, pedalPan, .062, opening ? .089 : .04, 1860, 0, 'bandpass')
+    burst(brown, pedalPan, opening ? .29 : .49, .134, opening ? 580 : 370, .019)
+    burst(white, pedalPan, opening ? .22 : .46, .028, 740, .043, 'bandpass')
+  }
+}

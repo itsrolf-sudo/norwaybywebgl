@@ -6,7 +6,8 @@ import { toggleTV, updateTV, enableTVSound } from './television.js'
 import { slider, television } from './lodge.js'
 import { world, local, clamp, sm, obstacles, rounds, C, S } from './geo.js'
 import { ground, step, eyeHeight } from './land.js'
-import { listen, walkSound, audio } from './sound.js'
+import { bin, moveBin } from './bin.js'
+import { listen, walkSound, audio, binSound } from './sound.js'
 import { fires } from './effects.js'
 import { updateTrees } from './spruce.js'
 const { PI, hypot, cos, sin, abs, min, max, floor } = Math
@@ -99,6 +100,11 @@ function look(x, y) {
   pitch = clamp(pitch - y * 0.00217, -1.459, 1.466)
 }
 function interactNearby() {
+  if (interact === 3) {
+    bin.open = !bin.open
+    binSound(bin.position, bin.open ? 'open' : 'close')
+    return
+  }
   if (interact === 2) return toggleTV()
   if (interact >= 0) ignition[interact] = 1 - ignition[interact]
 }
@@ -305,7 +311,12 @@ export function advance(dt, t, cat) {
   if (p.z < -7.55 && v.distanceTo(television.position) < 2.65 &&
       tmp.copy(television.position).sub(v).normalize().dot(camera.getWorldDirection(V())) > .4)
     interact = 2
-  let msg = interact === 2 ? (television.on ? 'Turn TV off' : 'Turn TV on') :
+  if (moveBin(dt)) binSound(bin.position, 'land')
+  if (p.z < -6.58 && v.distanceToSquared(bin.position) < 4.4 &&
+      tmp.copy(bin.position).sub(v).normalize().dot(camera.getWorldDirection(V())) > .65)
+    interact = 3
+  let msg = interact === 3 ? (bin.open ? 'Close bin' : 'Open bin') :
+    interact === 2 ? (television.on ? 'Turn TV off' : 'Turn TV on') :
     interact < 0
       ? ''
       : (ignition[interact] ? 'Extinguish' : 'Light') + (interact ? ' fireplace' : ' fire pit')

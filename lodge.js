@@ -1,3 +1,4 @@
+import { kitchenBin } from './bin.js'
 import { monstera } from './monstera.js'
 import { patioChairs } from './vaughn.js'
 import { salad } from './salad.js'
@@ -1104,6 +1105,7 @@ export function lodge(samples, sculpture) {
   const officeEnd = a.i.length
   refrigerator(a)
   monstera(a)
+  const mountBin = kitchenBin(a)
   brunost(a)
   const {start:bathStart,lining} = bathroom(a,b)
   vinylBounds()
@@ -1113,6 +1115,7 @@ export function lodge(samples, sculpture) {
   mesh.geometry.setAttribute('baked', new T.BufferAttribute(bake.light, 3))
   mesh.renderOrder = -1
   if (samples) {
+    mountBin(mesh.material)
     const g = mesh.geometry,
       bed = new T.BufferGeometry(),
       idx = g.index.array
