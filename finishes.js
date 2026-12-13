@@ -65,7 +65,17 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    strength=1.62;
    shine=.057;
  #else
- if(m==57.){
+ if(m==60.){
+   // Oiled teak. The long fibres follow the individual board axes.
+   vec3 figure=texture(joinery,uv*vec2(.86,.35)).rgb;
+   uv.x+=.009*(figure.b-.5)+.0023*sin(uv.y*7.2+uv.x*11.);
+   uv*=vec2(3.75,.87);
+   vec3 pores=texture(joinery,uv).rgb;
+   float fibre=clamp(1.06*(figure.b-.5)+.55*(pores.b-.5),-.44,.44);
+   base*=1.+vec3(.79,1.,1.14)*fibre;
+   dat=vec3(mix(figure.rg,pores.rg,.7),.5+.22*(pores.b-.5));
+   strength=.56;rough=.51-.06*fibre;shine=.038;
+ }else if(m==57.){
    rough=.22;shine=.068;strength=0.;
  }else if(m==58.){
    rough=p.y>.75?.21:.305;shine=.61;strength=.042;

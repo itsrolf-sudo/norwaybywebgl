@@ -191,6 +191,9 @@ const vs =
   definitions +
   `
 attribute vec4 surface;
+#if defined(LODGE) && defined(USE_INSTANCING)
+attribute vec3 baked1, baked2;
+#endif
 varying vec4 a;
 varying vec3 w,N;
 varying vec2 grain;
@@ -211,6 +214,11 @@ void main(){
  a=surface;grain=uv;
  #ifdef LODGE
  irradiance=baked;
+ #ifdef USE_INSTANCING
+ if(gl_InstanceID==1)irradiance=baked1;
+ if(gl_InstanceID==2)irradiance=baked2;
+ grain+=float(gl_InstanceID)*vec2(.491,.267);
+ #endif
  #endif
  #ifdef TREE
  w.z+=.012*cos(position.y*1.76+w.x*.41+tm*1.003)*max(.0,position.y*.16);

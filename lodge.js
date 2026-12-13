@@ -1,3 +1,4 @@
+import { patioChairs } from './vaughn.js'
 import { salad } from './salad.js'
 import { brunost } from './brunost.js'
 import { bonsaiSofa } from './sofa.js'
@@ -958,9 +959,9 @@ export function lodge(samples, sculpture) {
   for (let j of [-1, 1]) B(0.25, 3.155, -8.386 + j * 0.864, 4.698, 0.009, 0.079, 0x774f37, cloth)
   B(-6.945, 0.011, -5.134, 3.179, 0.018, 3.958, 0xab9180, 12)
 
-  seat(-6.876, 0, 1.722, 1.071, 1.656, linen)
-  seat(-3.19, 0, 1.319, -0.732, 1.244, linen, true)
-  seat(-1.826, 0, 2.076, -1.189, 1.034, linen, true)
+  // Preserve the procedural sequence used by the firepit and remaining props.
+  for (let i = 0; i < 271; i++) rand()
+  const instanceChairs = patioChairs(a)
   pot(
     -5,
     0.006,
@@ -1122,7 +1123,7 @@ export function lodge(samples, sculpture) {
     rest.set(idx.subarray(0, a.beddingStart))
     rest.set(idx.subarray(a.beddingEnd, officeStart), a.beddingStart)
     rest.set(idx.subarray(officeEnd, lining), officeStart-bedCount)
-    g.setIndex(new T.BufferAttribute(rest, 1))
+    g.setIndex(new T.BufferAttribute(instanceChairs(mesh, rest), 1))
     bedding = new T.Mesh(bed, mesh.material)
     bedding.renderOrder = -1
     const bounds = new T.Box3(),
