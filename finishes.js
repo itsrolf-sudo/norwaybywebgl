@@ -66,7 +66,15 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    strength=1.62;
    shine=.057;
  #else
- if(m==72.){
+ if(m==74.){
+   // Grain follows the turned handle, including its rounded heel.
+   uv=vec2(grain.x*.36+.007*sin(grain.y*8.),grain.y*.133);
+   dat=texture(joinery,uv).rgb;
+   base*=vec3(1.05,1.72,2.93)*max(.45,1.+1.07*(dat.b-.5)+.61*(texture(joinery,uv*3.7).b-.5));
+   rough=.47;strength=.24;shine=.056;
+ }else if(m==73.){
+   rough=.31;strength=0.;
+ }else if(m==72.){
    float pulse=sin(12.*tm+31.*p.x)*.09+sin(27.*tm+15.*p.z)*.05;
    return vec3(14.,6.,1.15)*(1.+pulse);
  }else if(m==71.){
@@ -529,6 +537,15 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    float gap=max(0.,length(p.xz+vec2(6.331,9.363))-.064);
    light*=1.-.71*exp(-gap*42.);
  }
+ if(m==18. && abs(p.y-.9655)<.001 && abs(p.x+5.071)<.11 && abs(p.z+9.249)<.16){
+   vec2 q=mat2(.971338,.237703,-.237703,.971338)*(p.xz+vec2(5.071,9.249));
+   float grip=length(vec2(q.x,q.y-clamp(q.y,.0,.095)));
+   float blade=length(vec2(q.x,q.y-clamp(q.y,-.101,-.054)));
+   float width=.041-.40*max(0.,-.054-q.y);
+   float edge=max(0.,blade-width);
+   float shadow=max(.79*exp(-220.*edge),.66*exp(-115.*max(0.,grip-.006)));
+   light*=1.-shadow;
+ }
  // Resolve the small contact patch below the lightmap texel scale.
  if(m==18. && abs(p.y-.9655)<.001 && abs(p.x+4.951)<.15){
    vec2 q=mat2(.9759,-.21823,.21823,.9759)*(p.xz+vec2(4.951,9.263));
@@ -630,6 +647,19 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    color*=.65;
    environment+=vec3(.23,.17,.12)*pow(abs(refl.x),5.)+vec3(.48,.36,.25)*pow(max(0.,refl.y),10.);
    environment*=.86+.31*texture(joinery,p.xy*vec2(2.,11.)+p.z).b;
+ }
+ if(m==73.){
+   // Brushed steel with a broad cross-grain highlight and a reflected under-cabinet strip.
+   vec2 q=mat2(.971338,.237703,-.237703,.971338)*(p.xz+vec2(5.071,9.249));
+   float scratch=texture(joinery,q*vec2(6.,.31)).b-.5;
+   float grainLine=texture(joinery,q*vec2(16.,.92)).b-.5;
+   float strip=dot(normalize(refl.yz),normalize(vec2(1.665-p.y,-9.53-p.z)));
+   float window=smoothstep(.24,.96,-refl.x);
+   float band=exp(-sq(3.6*(refl.x+.19+q.x*5.)));
+   vec3 steel=vec3(.095,.1,.114)+vec3(.32,.328,.34)*band+vec3(.49,.56,.69)*window;
+   steel+=vec3(.91,.68,.43)*pow(max(0.,strip),37.);
+   steel+=.14*light+.3*specular+.22*environment;
+   return base*steel*(.59+.41*ao)*(1.+.29*scratch+.18*grainLine);
  }
  // Local reflections of the strip light and the side window, in cabin space.
  if(p.x< -4.7 && p.z< -8.86 && (m==3.||m==18.)){

@@ -1,3 +1,4 @@
+import { slicer } from './slicer.js'
 import { hearth } from './hearth.js'
 import { kitchenBin } from './bin.js'
 import { monstera } from './monstera.js'
@@ -1066,6 +1067,7 @@ export function lodge(samples, sculpture) {
   monstera(a)
   const mountBin = kitchenBin(a)
   brunost(a)
+  slicer(a)
   const {start:bathStart,lining} = bathroom(a,b)
   vinylBounds()
   if (sculpture) appendVinyl(a, sculpture)
