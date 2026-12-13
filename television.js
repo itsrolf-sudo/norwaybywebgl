@@ -11,8 +11,8 @@ function createPlayer() {
   video = document.createElement('video')
   video.playsInline = true
   video.loop = true
-  video.src = resources['trailer.mp4']
-  connectTV(video, television.position)
+  video.src = resources['loft-tv.mp4']
+  video.muted = true
   const texture = new T.VideoTexture(video)
   texture.generateMipmaps = false
   television.frame.value = texture
@@ -26,6 +26,19 @@ function createPlayer() {
   if (DEBUG) window.tvVideo = video
 }
 
+// Start behind the title screen. Browsers allow sound after the entry gesture.
+export function startTV() {
+  createPlayer()
+  toggleTV()
+}
+
+export function enableTVSound() {
+  connectTV(video, television.position)
+  video.muted = false
+  if (!television.on) toggleTV()
+  else if (video.paused) video.play().catch(stop)
+}
+
 function stop() {
   television.on = television.visible.value = false
   video.pause()
@@ -37,7 +50,6 @@ function stop() {
 
 export function toggleTV() {
   if (television.on) return stop()
-  if (!video) createPlayer()
   television.on = true
   video.play().catch((error) => {
     if (error.name !== 'AbortError') {

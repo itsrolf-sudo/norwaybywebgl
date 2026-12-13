@@ -1,7 +1,8 @@
 import * as T from 'three'
 import { V, U, scene, camera } from './main.js'
 import { inBath, slideBath, blockedByDoor } from './bath-view.js'
-import { toggleTV, updateTV } from './television.js'
+export { startTV } from './television.js'
+import { toggleTV, updateTV, enableTVSound } from './television.js'
 import { slider, television } from './lodge.js'
 import { world, local, clamp, sm, obstacles, rounds, C, S } from './geo.js'
 import { ground, step, eyeHeight } from './land.js'
@@ -146,6 +147,7 @@ function lockMouse(e) {
 export function activate(e) {
   lockMouse(e)
   wake()
+  enableTVSound()
 }
 export function controls() {
   $('sound').onclick = () => audio(true)

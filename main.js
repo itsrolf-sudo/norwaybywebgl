@@ -451,6 +451,7 @@ async function init() {
   }).catch(console.error)
   if (DEBUG) await loadPet
   if (!(DEBUG && location.search.includes('physics'))) draw(0)
+  explorer.startTV()
   const testing = DEBUG && location.search.includes('test')
   function enter(event) {
     document.getElementById('game').inert = false
