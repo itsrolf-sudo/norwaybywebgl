@@ -1,3 +1,4 @@
+import { power } from './power.js'
 import { beoplay } from './a9.js'
 import { groceries } from './groceries.js'
 import { gifts } from './gifts.js'
@@ -1047,6 +1048,7 @@ export function lodge(samples, sculpture) {
   gifts(a)
   groceries(a)
   beoplay(a)
+  power(a)
   const {start:bathStart,lining} = bathroom(a,b)
   vinylBounds()
   if (sculpture) appendVinyl(a, sculpture)
