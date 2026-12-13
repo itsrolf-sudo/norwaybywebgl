@@ -1,3 +1,5 @@
+import {flyby,preloadBirds} from "./flyby.js"
+let birdsPending=true
 import {pantryBlocks,pantryPrompt,startPantry,updatePantry} from "./pantry.js"
 import {pantrySound} from "./sound.js"
 let kitchenLabel=""
@@ -172,6 +174,7 @@ export function activate(e) {
   enableTVSound()
 }
 export function controls() {
+  preloadBirds()
   $('sound').onclick = () => audio(true)
   $('full').onclick = full
   $('help').onclick = help
@@ -281,6 +284,7 @@ export function advance(dt, t, cat) {
     p.z < 0 && ((p.z > -10.11 && p.x > -9.11) || (p.z > -16.5 && p.x > -3.23)) && p.x < 4.997 && feet > -0.11
   indoor ||= inBath(p)
   slideBath(p, dt, cat)
+  if(birdsPending)birdsPending=flyby(p,feet,performance.now()*.001)
   let open = abs(p.x) < 1.52 && abs(p.z) < 2.1
   slide = clamp(slide + dt * (open ? 2.9 : -1.85))
   slider.position.set(-C * slide * 1.702, 0, -S * slide * 1.702)

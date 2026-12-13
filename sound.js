@@ -300,3 +300,26 @@ export function pantrySound(position,event){
   }
   setTimeout(()=>pan.disconnect(),1100)
 }
+
+// Brief, glass-muted two-note contact calls. Reuse the cabin's spatial mix.
+export function windowCall(p,tit){
+  if(!enabled||!ctx)return
+  const pan=ctx.createPanner()
+  pan.setPosition(p.x,p.y,p.z)
+  pan.refDistance=3
+  pan.connect(master)
+  const start=ctx.currentTime
+  for(let j=0;j<(tit?2:1);j++){
+    const osc=ctx.createOscillator(),env=ctx.createGain()
+    const t=start+j*.118, f=tit?3950-j*740:2180, d=tit?.087:.19
+    osc.frequency.setValueAtTime(f*.88,t)
+    osc.frequency.exponentialRampToValueAtTime(f,t+d*.24)
+    osc.frequency.exponentialRampToValueAtTime(f*(tit?.74:.79),t+d)
+    env.gain.setValueAtTime(0,t)
+    env.gain.linearRampToValueAtTime(tit?.032:.043,t+.019)
+    env.gain.exponentialRampToValueAtTime(.0001,t+d)
+    osc.connect(env).connect(pan)
+    osc.start(t);osc.stop(t+d)
+  }
+  setTimeout(()=>pan.disconnect(),420)
+}
