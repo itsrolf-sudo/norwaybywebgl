@@ -616,9 +616,10 @@ export function lodge(samples, sculpture) {
   cup(-0.156, 0.444, -3.705)
   seat(2.24, 3.13, -9.18, -0.613, 1.009, linen, true)
   seat(-1.82, 3.13, -9.14, 0.662, 1.122, 0x915631)
-  table(0.138, 3.14, -8.197, 0.824, 0.564, 0.441)
-  vase(-0.058, 3.581, -8.179, 0.264, 5)
-  cup(0.316, 3.581, -8.18)
+  table(0.138, 3.14, -7.855, 0.824, 0.564, 0.441)
+  // Preserve the seeded layout of the remaining decor after removing five stems.
+  for (let i = 0; i < 5 * (4 + 7 * 3); i++) rand()
+  cup(0.316, 3.581, -7.838)
   // Kitchen and dining wing
   B(-6.85, 0.358, -9.534, 4.23, 0.716, 0.81, frame, wood)
   block(-6.85, -9.534, 4.23, 0.819)
