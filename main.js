@@ -283,6 +283,18 @@ function refreshLighting() {
   updateShadow()
   treeLOD.updateTrees(true)
 }
+// Keep compressed media for the life of the scene. The players can seek
+// locally without another network request or decoding the full playlist.
+async function preloadMedia(name, type) {
+  const url = resources[name]
+  if (url.startsWith('data:')) return // already embedded in the standalone build
+  const response = await fetch(url)
+  if (!response.ok) throw new Error('Could not load ' + name)
+  const data = await response.blob()
+  if (!data.size) throw new Error('Empty media file ' + name)
+  resources[name] = URL.createObjectURL(data.slice(0, data.size, type))
+}
+
 async function init() {
   const meter = document.getElementById('meter')
   let completed = 0
@@ -346,6 +358,8 @@ async function init() {
     tex('powder.jpg', true),
     tex('spruce-tips.webp'),
     tex('grocery.webp'),
+    preloadMedia('loft-tv.mp4', 'video/mp4'),
+    preloadMedia('music-for-speaker.mp3', 'audio/mpeg'),
   ].map(async (asset, _, assets) => {
     const result = await asset
     meter.value = 2 + 58 * ++completed / assets.length

@@ -1,1 +1,1 @@
-export const a9Scale = 1.15
+export const a9Scale = 1.38
