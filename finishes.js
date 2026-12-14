@@ -87,7 +87,7 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    shine=.057;
  #else
  if(m>=120.){
-   vec3 d=vec3(.27-p.x,p.y+.0015,-10.371-p.z);
+   vec3 d=vec3(1.19-p.x,p.y+.0015,-10.40-p.z)/1.2;
    if(m==122.){
      base=pow(texture(skiPainting,(vec2(1160.,1246.)+uv*vec2(177.,66.))/vec2(2000.,2240.)).rgb,vec3(2.2));
      rough=.21;shine=.12;
@@ -929,8 +929,8 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    float edge=length((p.xz+vec2(6.948,5.078))/vec2(.086,.158));
    light*=1.-.8*exp(-max(0.,edge-1.)*4.);
  }
- if(m==1.&&abs(p.y+.0015)<.0015&&abs(p.z+10.371)<.4){
-   vec2 d=abs(p.xz-vec2(.27,-10.371));
+ if(m==1.&&abs(p.y+.0015)<.0015&&abs(p.z+10.40)<.4){
+   vec2 d=abs(p.xz-vec2(1.19,-10.40))/1.2;
    light*=1.-.74*exp(-length(d-vec2(.174,.097))*29.);
    light*=1.-.39*exp(-length(max(d-vec2(.19,.104),0.))*15.);
  }
