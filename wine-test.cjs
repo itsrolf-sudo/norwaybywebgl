@@ -41,11 +41,26 @@ const { chromium } = require('playwright-core')
           z = -5.128 + ((i % 3) - 1) * 0.941 - s * 0.211
         aimAt(-6.948 + s * 1.57, z - 0.3, -6.948 + s * 0.166, 1.006, z)
       }
-      rack(0)
     })
     const press = async (n) => {
       await p.keyboard.press('e')
       await p.evaluate((n) => ticks(n), n)
+    }
+    for (const [x, target, label] of [
+      [-7.92, -8.54, 'Pick up ICA bag'],
+      [-4.245, -4.245, 'Store ICA bag in fridge'],
+      [-4.245, -4.245, 'Close fridge'],
+      [-4.245, -4.245, 'Open fridge'],
+      [-4.245, -4.245, 'Close fridge'],
+    ]) {
+      await p.evaluate(
+        ([x, target, label]) => {
+          aimAt(x, x < -7 ? -8.29 : -7.45, target, 1.25, -9.31)
+          if (document.getElementById('label').textContent !== label) throw Error(label)
+        },
+        [x, target, label],
+      )
+      await press(55)
     }
     for (let i = 1; i < 5; i++) {
       await p.evaluate((i) => rack(i), i)
@@ -75,11 +90,25 @@ const { chromium } = require('playwright-core')
         throw Error('interrupted pour')
     })
     for (let i of [3, 4, 5, 0, 1, 2]) {
+      await p.evaluate(() => {
+        aimAt(-6.95, -7.4, -6.95, 0.79, -5.7)
+        if (
+          document.querySelector('[data-task=wine].done') ||
+          document.getElementById('label').textContent.includes('Set bottle')
+        )
+          throw Error('early placement')
+      })
       await p.evaluate((i) => glass(i), i)
       await press(100)
     }
     await p.evaluate(() => {
-      console.log(wineState.levels, wineState.remaining)
+      if (
+        !document.querySelector('[data-task=wine].done') ||
+        !document.querySelector('[data-task=groceries].done') ||
+        wineState.levels.some((v) => v !== 125) ||
+        wineState.remaining[0] !== 0
+      )
+        throw Error('fill levels')
       aimAt(-6.95, -7.4, -6.95, 0.79, -5.7)
     })
     await press(20)
@@ -105,11 +134,11 @@ const { chromium } = require('playwright-core')
       advance(0.02, 1)
       if (
         wineState.placed.some(Boolean) ||
-        wineState.levels.some((ml) => ml !== 125) ||
-        wineState.remaining[0] !== 0
+        wineState.levels.some((ml) => ml !== 0) ||
+        wineState.remaining[0] !== 750
       )
         throw Error('restore')
-      console.log('Levels restored')
+      console.log('Levels reset')
     })
   } finally {
     await browser.close()

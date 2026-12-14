@@ -127,16 +127,15 @@ export function pantryPrompt(p,camera){
   if(near>2.85||Math.abs(p.x-X)>1.7||aim(X,1.33,Z)<(near<1.35 ? .35 : .69))return ''
   if(!opened&&doorArc(p))return 'Step back to open fridge'
   if(carry)return store
-  if(opened){
-    const handle=Math.max(aim(X-.51,1.38,-8.67),aim(X+.51,1.38,-8.67))
-    if(!stored||handle>aim(X,1.19,-9.55))return close
-  }
-  return stored?pickup:open
+  return opened?close:open
 }
 export function startPantry(label,sound){
   if(!label||action||label.startsWith('Step'))return
+  if(label!==open&&label!==close){
+    if(stored || (carry ? label!==store&&label!==putBack : label!==pickup))return
+  }
   action=label
-  atShelf=label===store||(label===pickup&&stored)
+  atShelf=label===store
   time=0
   delay=atShelf && !opened ? .92 : 0
   if(delay||label===open||label===close)sound(world(X,1.3,Z),'hinge')
@@ -171,8 +170,10 @@ export function updatePantry(dt,sound,camera){
   place(taking?progress:1-progress,camera)
   if(progress===1){
     carry=taking
-    stored=!carry&&atShelf
-    if(stored)complete("groceries")
+    if(action===store){
+      stored=true
+      complete("groceries")
+    }
     action=''
   }
 }

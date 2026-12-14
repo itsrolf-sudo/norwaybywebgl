@@ -12,6 +12,7 @@ const glasses = [],
   spots = [],
   levels = Array(6).fill(0),
   remaining = Array(5).fill(750)
+const allGlassesFull = () => levels.every(ml => ml === capacity)
 const placed = Array(5).fill(false)
 const up = V(0, 1, 0),
   side = V(1, 0, 0).transformDirection(cabinFrame)
@@ -267,6 +268,7 @@ export function useWine() {
   }
   if (!action) return
   const { kind, id } = action
+  if (kind === 'table' && !allGlassesFull()) return
   if (kind === 'take') {
     held = id
     spots[id].shade.visible = false
@@ -318,7 +320,7 @@ function animate(dt) {
         levels[m.id] += amount
         if (capacity - levels[m.id] < 0.00001) {
           levels[m.id] = capacity
-          if(levels.every(ml=>ml>=capacity))complete('wine')
+          if (allGlassesFull()) complete('wine')
         }
         if (remaining[held] < 0.00001) remaining[held] = 0
         if (rippling >= 0 && rippling !== m.id) shape(rippling, 0)
@@ -413,6 +415,7 @@ export function updateWine(dt, p, available) {
     action = { kind: 'pour', id: selected }
     return 'Pour glass ' + (selected + 1) + ' · ' + Math.ceil(remaining[held]) + ' ml left'
   }
+  if (!allGlassesFull()) return
   for (const { base } of glasses) {
     if (score(base, 2.14) > 0.78) {
       action = { kind: 'table' }
