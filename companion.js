@@ -1,4 +1,3 @@
-import { complete } from './checklist.js'
 import { bowl, installFood, consume } from './feeding.js'
 import { catSize } from './finishes.js'
 import * as T from 'three'
@@ -237,7 +236,6 @@ export async function companion(bytes) {
           const progress = clamp((now - started) / 10000, 0, 1)
           consume(progress, now)
           if (progress === 1) {
-            complete('cat')
             feeding = false
             started = null
             rest = clock + 1.5

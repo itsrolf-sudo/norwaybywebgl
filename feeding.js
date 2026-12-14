@@ -1,3 +1,4 @@
+import { complete } from './checklist.js'
 import * as T from 'three'
 import { block, cabinFrame } from './geo.js'
 
@@ -83,6 +84,7 @@ export function fill() {
   bowl.full = true
   food.count = food.instanceMatrix.count
   food.visible = true
+  complete('cat')
 }
 export function consume(progress, now) {
   food.count = Math.ceil((1 - progress) * food.instanceMatrix.count)
