@@ -1,0 +1,450 @@
+import * as T from 'three'
+import { camera, scene, U, V } from './main.js'
+import { world, cabinFrame } from './geo.js'
+import { bottles } from './wine.js'
+import { wineSplash } from './sound.js'
+import { common } from './shaders.js'
+
+const key = 'norway.wine.v1',
+  capacity = 125
+const glasses = [],
+  homes = [],
+  spots = [],
+  levels = Array(6).fill(0),
+  remaining = Array(5).fill(750)
+const placed = Array(5).fill(false)
+const up = V(0, 1, 0),
+  side = V(1, 0, 0).transformDirection(cabinFrame)
+const front = V(0, 0, 1).transformDirection(cabinFrame)
+const dir = V(),
+  delta = V(),
+  hand = V(),
+  target = V(),
+  mouth = V()
+const roll = new T.Quaternion(),
+  toward = V()
+const tilt = new T.Quaternion(),
+  grip = new T.Quaternion(),
+  spin = new T.Quaternion()
+const smooth = (t) => T.MathUtils.smoothstep(t, 0, 1)
+let held = -1,
+  action,
+  motion,
+  flow,
+  drops,
+  liquid,
+  age = 0,
+  sound = 0,
+  rippling = -1,
+  ripple = 0
+export const carryingWine = () => held >= 0 || !!motion
+
+function save() {
+  try {
+    localStorage.setItem(key, JSON.stringify({ levels, remaining, placed }))
+  } catch {}
+}
+function init() {
+  window.addEventListener('pagehide', save)
+  try {
+    const data = JSON.parse(localStorage.getItem(key))
+    if (
+      data &&
+      [data.levels, data.remaining, data.placed].every(
+        (a, i) =>
+          Array.isArray(a) &&
+          a.length === (i ? 5 : 6) &&
+          a.every((v) =>
+            i === 2 ? typeof v === 'boolean' : Number.isFinite(v) && v >= 0 && v <= (i ? 750 : capacity),
+          ),
+      )
+    ) {
+      levels.splice(0, 6, ...data.levels)
+      remaining.splice(0, 5, ...data.remaining)
+      placed.splice(0, 5, ...data.placed)
+    }
+  } catch {}
+  for (const s of [-1, 1])
+    for (let j = -1; j <= 1; j++) {
+      const x = -6.948 + s * 0.166,
+        z = -5.128 + j * 0.941 - s * 0.211
+      glasses.push({ s, x, z, base: world(x, 0.786, z), rim: world(x, 1.006, z) })
+    }
+  const mat = new T.ShaderMaterial({
+    uniforms: U,
+    side: T.DoubleSide,
+    vertexShader: `varying vec3 w,n;
+    void main(){
+      vec4 p=vec4(position,1.);
+      n=normal;
+      #ifdef USE_INSTANCING
+      p=instanceMatrix*p;
+      n=mat3(instanceMatrix)*n;
+      #endif
+      w=(modelMatrix*p).xyz;
+      n=normalize(mat3(modelMatrix)*n);
+      gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);
+    }`,
+    fragmentShader:
+      common +
+      `
+   varying vec3 w,n;
+   void main(){
+     vec3 N=normalize(n)*(gl_FrontFacing?1.:-1.),v=normalize(eye-w);
+     vec3 r=reflect(-v,N);
+     float f=pow(1.-sat(dot(v,N)),4.);
+     float sun=lightAt(w+N*.004)*sunlit(w);
+     vec3 ref=textureCube(envMapLocal,r).rgb;
+     vec3 through=textureCube(envMapLocal,refract(-v,N,.74)).rgb;
+     float key=roomLights.y;
+     float glow=pow(sat(dot(r,normalize(vec3(.27,.89,-.34)))),42.);
+     vec3 body=vec3(.042,.00055,.003)*(.43+.69*key+.15*roomLights.x+sun*.81);
+     body+=vec3(.24,.002,.008)*(.08+through.r)*(.08+f);
+     gl_FragColor=vec4(body+ref*(.012+.5*f)+vec3(1.,.75,.55)*(key*.68*glow+sun*pow(sat(dot(r,solar)),96.)),1.);
+   }`,
+  })
+  // Each cross-section follows the inside of the existing lathed glass.
+  const profile = [
+    [0.001, 0.093],
+    [0.03, 0.102],
+    [0.044, 0.125],
+    [0.044, 0.165],
+  ]
+  const points = profile.map(([r, y]) => new T.Vector2(r, y))
+  for (const r of [0.04, 0.032, 0.024, 0.016, 0.008, 0]) points.push(new T.Vector2(r, 0.165))
+  const g = new T.LatheGeometry(points, 32)
+  liquid = new T.Mesh(g, mat)
+  // Six copies in a single buffer, updated only while pouring or settling.
+  const pos = new T.BufferAttribute(new Float32Array(g.attributes.position.count * 18), 3)
+  const index = []
+  for (let i = 0; i < 6; i++) for (const k of g.index.array) index.push(k + i * g.attributes.position.count)
+  liquid.geometry = new T.BufferGeometry()
+  liquid.geometry.setAttribute('position', pos)
+  liquid.geometry.setIndex(index)
+  liquid.geometry.boundingSphere = new T.Sphere(world(-6.948, 0.92, -5.128), 1.3)
+  liquid.name = 'Six wine levels'
+  scene.add(liquid)
+  flow = new T.Mesh(new T.CylinderGeometry(1, 1, 1, 10, 16, true), mat)
+  // A single tapered jet. Animate its centre line in world space.
+  flow.frustumCulled = false
+  drops = new T.InstancedMesh(new T.SphereGeometry(0.0016, 5, 4), mat, 7)
+  drops.frustumCulled = false
+  flow.visible = drops.visible = false
+  scene.add(flow, drops)
+  const shadow = new T.MeshBasicMaterial({
+    color: 0x170700,
+    transparent: true,
+    opacity: 0.45,
+    depthWrite: false,
+  })
+  bottles.forEach((b, i) => {
+    homes.push({ p: b.position.clone(), q: b.quaternion.clone() })
+    const z = [-6.33, -6.12, -5.95, -4.23, -4.02][i]
+    const shade = new T.Mesh(new T.CircleGeometry(0.044, 20), shadow)
+    shade.rotation.x = -Math.PI / 2
+    shade.position.copy(world(-6.948, 0.787, z))
+    shade.visible = placed[i]
+    scene.add(shade)
+    spots.push({
+      p: world(-6.948, 0.927, z),
+      q: new T.Quaternion().setFromAxisAngle(up, -0.39 + (i < 3 ? Math.PI : 0)),
+      shade,
+    })
+    if (placed[i]) {
+      b.position.copy(spots[i].p)
+      b.quaternion.copy(spots[i].q)
+    }
+    fillBottle(i)
+  })
+  for (let i = 0; i < 6; i++) shape(i, 0)
+  if (DEBUG) window.wineState = { levels, remaining, placed, bottles }
+}
+function fillBottle(i) {
+  const b = bottles[i],
+    vertical = Math.abs(1 - 2 * (b.quaternion.x ** 2 + b.quaternion.z ** 2))
+  const fraction = remaining[i] / 750
+  const tiltSign = 1 - 2 * (b.quaternion.x ** 2 + b.quaternion.z ** 2)
+  const low = tiltSign < 0 ? -0.159 : -0.141
+  const high = tiltSign < 0 ? 0.141 : 0.085
+  b.material.uniforms.fill.value =
+    fraction === 0
+      ? -0.17
+      : T.MathUtils.lerp((fraction - 0.5) * 0.084, T.MathUtils.lerp(low, high, fraction), vertical)
+}
+// Integrate the volume of each conical section in millilitres.
+function radius(h) {
+  if (h < 0.102) return 0.001 + ((h - 0.093) * 0.029) / 0.009
+  return Math.min(0.044, 0.03 + ((h - 0.102) * 0.014) / 0.023)
+}
+function height(ml) {
+  let h = 0.093
+  for (const end of [0.102, 0.125, 0.165]) {
+    const a = radius(h),
+      vol = (y) => (Math.PI * (y - h) * (a * a + a * radius(y) + radius(y) ** 2) * 1e6) / 3
+    if (ml <= vol(end)) {
+      let lo = h,
+        hi = end
+      for (let j = 0; j < 14; j++) {
+        const mid = (lo + hi) / 2
+        if (vol(mid) < ml) lo = mid
+        else hi = mid
+      }
+      return hi
+    }
+    ml -= vol(end)
+    h = end
+  }
+  return h
+}
+function shape(i, amp) {
+  const g = liquid.geometry,
+    a = g.attributes.position,
+    p = glasses[i].base
+  const h = height(levels[i]),
+    r = radius(h)
+  for (let j = 0; j <= 32; j++) {
+    const theta = (j * Math.PI) / 16
+    for (let k = 0; k < 10; k++) {
+      const y = k < 3 ? Math.min(h, [0.093, 0.102, 0.125][k]) : h
+      const dist = k <= 3 ? radius(y) : (r * (9 - k)) / 5.5
+      const wave =
+        k < 3
+          ? 0
+          : amp * 0.0017 * Math.sin(dist * 355 - age * 22 + Math.sin(theta) * dist * 20) * (1 - dist / r)
+      const at = (i * 33 + j) * 10 + k
+      if (!levels[i]) a.setXYZ(at, p.x, p.y, p.z)
+      else
+        a.setXYZ(
+          at,
+          p.x + dist * Math.sin(theta),
+          p.y + y + wave + (k === 3 ? 0.0008 : 0),
+          p.z + dist * Math.cos(theta),
+        )
+    }
+  }
+  a.needsUpdate = true
+  liquid.visible = levels.some((v) => v > 0)
+  if (liquid.visible) g.computeVertexNormals()
+  return h
+}
+const matrix = new T.Matrix4()
+function jet(i, h, strength, start = 0, end = 1) {
+  const base = glasses[i].base,
+    a = flow.geometry.attributes.position
+  const fall = mouth.y - base.y - h
+  for (let j = 0; j <= 16; j++) {
+    const t = start + ((end - start) * j) / 16,
+      r = (0.0044 * strength * (1 + 0.07 * Math.sin(47 * age - 14 * t))) / Math.sqrt(1 + 1.4 * t)
+    for (let k = 0; k <= 10; k++) {
+      const u = (k * Math.PI) / 5
+      a.setXYZ(
+        j * 11 + k,
+        T.MathUtils.lerp(mouth.x, base.x, t) + r * Math.sin(u),
+        mouth.y - fall * t * (0.24 + 0.76 * t),
+        T.MathUtils.lerp(mouth.z, base.z, t) + r * Math.cos(u),
+      )
+    }
+  }
+  a.needsUpdate = true
+  flow.geometry.computeVertexNormals()
+  flow.visible = true
+  drops.visible = end === 1
+  for (let j = 0; j < 7; j++) {
+    const t = (age * 5.8 + j * 0.31) % 1,
+      d = 0.017 * t
+    matrix
+      .makeScale(strength, strength * 1.4, strength)
+      .setPosition(
+        base.x + d * Math.cos(j * 2.4),
+        base.y + h + t * (1 - t) * 0.047,
+        base.z + d * Math.sin(j * 2.4),
+      )
+    drops.setMatrixAt(j, matrix)
+  }
+  drops.instanceMatrix.needsUpdate = true
+}
+
+function carryPose() {
+  const half = 0.24 * Math.tan((camera.fov * Math.PI) / 360)
+  hand.set(half * Math.min(0.94, camera.aspect * 0.6), -0.43 * half, -0.24)
+  hand.applyQuaternion(camera.quaternion).add(camera.position)
+  grip.copy(camera.quaternion).multiply(tilt.setFromAxisAngle(front, -0.19))
+  return Math.min(0.56, half * 3.65)
+}
+function move(b, p, q, scale, t, arc = 0) {
+  b.position.lerpVectors(motion.start, p, t)
+  b.position.y += arc * Math.sin(Math.PI * t)
+  b.quaternion.slerpQuaternions(motion.rotation, q, t)
+  b.scale.setScalar(T.MathUtils.lerp(motion.scale, scale, t))
+}
+function begin(kind, id) {
+  const b = bottles[held]
+  motion = {
+    kind,
+    id,
+    time: 0,
+    start: b.position.clone(),
+    rotation: b.quaternion.clone(),
+    scale: b.scale.x,
+  }
+}
+export function useWine() {
+  if (motion) {
+    if (motion.kind === 'pour') motion.stop = true
+    return
+  }
+  if (!action) return
+  const { kind, id } = action
+  if (kind === 'take') {
+    held = id
+    spots[id].shade.visible = false
+  }
+  begin(kind, id)
+  action = null
+}
+function animate(dt) {
+  const b = bottles[held],
+    m = motion
+  m.time += dt
+  const t = m.time,
+    scale = carryPose()
+  if (m.kind === 'pour') {
+    const glass = glasses[m.id]
+    const reach = smooth(t / 0.6),
+      angle = 1.94
+    spin.setFromAxisAngle(front, glass.s * angle)
+    tilt.setFromAxisAngle(up, -0.39)
+    spin.multiply(tilt)
+    mouth.copy(glass.rim).addScaledVector(side, glass.s * 0.023)
+    mouth.y += 0.083
+    target.copy(mouth).addScaledVector(delta.copy(up).applyQuaternion(spin), -0.159)
+    // Roll around the bottle axis without moving its mouth.
+    toward.subVectors(camera.position, target).applyQuaternion(roll.copy(spin).invert())
+    if (m.roll === undefined) m.roll = Math.atan2(toward.x, toward.z)
+    spin.multiply(roll.setFromAxisAngle(up, m.roll))
+    move(b, target, spin, 1, reach, 0.145)
+    if (t >= 0.6) {
+      // Ballistic flight time from the lip to the moving liquid surface.
+      const surface = height(levels[m.id])
+      const flight = Math.sqrt((2 * (mouth.y - glass.base.y - surface)) / 9.81)
+      if (!m.stop && t - 0.6 < flight) {
+        jet(m.id, surface, 0.72, 0, (t - 0.6) / flight)
+      } else if (m.stop || remaining[held] <= 0 || levels[m.id] >= capacity) {
+        if (flow.visible) {
+          m.cut = (m.cut || 0) + dt
+          if (m.cut < flight) {
+            jet(m.id, surface, 1 - m.cut / flight, m.cut / flight)
+            return
+          }
+        }
+        flow.visible = drops.visible = false
+        save()
+        begin('recover', m.id)
+      } else {
+        const strength = 0.72 + 0.28 * smooth((t - 0.6 - flight) / 0.15)
+        const amount = Math.min(remaining[held], capacity - levels[m.id], dt * 59 * strength)
+        remaining[held] -= amount
+        levels[m.id] += amount
+        if (capacity - levels[m.id] < 0.00001) levels[m.id] = capacity
+        if (remaining[held] < 0.00001) remaining[held] = 0
+        if (rippling >= 0 && rippling !== m.id) shape(rippling, 0)
+        rippling = m.id
+        ripple = 1
+        const h = shape(m.id, 1)
+        jet(m.id, h, strength)
+        if (age >= sound) {
+          wineSplash(glass.rim, levels[m.id] / capacity)
+          sound = age + 0.077
+        }
+      }
+    }
+  } else if (m.kind === 'take' || m.kind === 'recover') {
+    const rack = m.kind === 'take' && !placed[held]
+    const u = smooth((t - (rack ? 0.19 : 0)) / 0.48)
+    move(b, hand, grip, scale, u, rack ? 0 : 0.19)
+    if (rack) b.position.addScaledVector(side, -0.18 * smooth(t / 0.19) * (1 - u))
+    if (u === 1) {
+      motion = null
+      placed[held] = false
+      save()
+    }
+  } else {
+    const rack = m.kind === 'rack',
+      dest = rack ? homes[held] : spots[held]
+    const u = smooth(t / 0.5)
+    move(b, dest.p, dest.q, 1, u, rack ? 0 : 0.23)
+    if (rack) b.position.addScaledVector(side, -0.18 * u * (1 - smooth((t - 0.5) / 0.19)))
+    if (t >= (rack ? 0.69 : 0.5)) {
+      placed[held] = dest.shade ? true : false
+      spots[held].shade.visible = !rack
+      motion = null
+      held = -1
+      save()
+    }
+  }
+  fillBottle(bottles.indexOf(b))
+}
+const names = ['Lukas', 'Utne', 'Aga', 'Lofoten', 'Jølster']
+function score(point, max) {
+  delta.subVectors(point, camera.position)
+  if (delta.lengthSq() > max * max) return -1
+  return delta.normalize().dot(dir)
+}
+export function updateWine(dt, p, available) {
+  if (!liquid) init()
+  age += dt
+  action = null
+  if (rippling >= 0 && !flow.visible) {
+    ripple = Math.max(0, ripple - dt * 1.8)
+    shape(rippling, ripple)
+    if (!ripple) rippling = -1
+  }
+  if (motion) {
+    animate(dt)
+    if (motion?.kind === 'pour') return 'Stop pouring'
+    return
+  }
+  if (held >= 0) {
+    const b = bottles[held]
+    b.scale.setScalar(carryPose())
+    b.position.copy(hand)
+    b.quaternion.copy(grip)
+  }
+  if (!available || p.x > -4.56 || p.z > -2.1 || p.z < -8.68) return
+  camera.getWorldDirection(dir)
+  if (held < 0) {
+    let best = 0.986
+    bottles.forEach((b, id) => {
+      const d = score(b.position, placed[id] ? 1.95 : 1.55)
+      if (d > best) {
+        best = d
+        action = { kind: 'take', id }
+      }
+    })
+    if (action) return 'Pick up ' + names[action.id] + ' · ' + Math.round(remaining[action.id]) + ' ml'
+    return
+  }
+  if (score(homes[held].p, 1.75) > 0.89) {
+    action = { kind: 'rack' }
+    return 'Return bottle to rack'
+  }
+  let best = 0.986,
+    selected = -1
+  glasses.forEach(({ rim }, i) => {
+    const d = score(rim, 1.94)
+    if (d > best) {
+      best = d
+      selected = i
+    }
+  })
+  if (selected >= 0 && remaining[held] > 0 && levels[selected] < capacity) {
+    action = { kind: 'pour', id: selected }
+    return 'Pour glass ' + (selected + 1) + ' · ' + Math.ceil(remaining[held]) + ' ml left'
+  }
+  for (const { base } of glasses) {
+    if (score(base, 2.14) > 0.78) {
+      action = { kind: 'table' }
+      return 'Set bottle on table'
+    }
+  }
+}

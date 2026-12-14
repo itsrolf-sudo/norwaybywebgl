@@ -436,3 +436,27 @@ export function vacuumSound(pos,event,speed){
  wheel.gain.gain.setTargetAtTime(.41*speed,t,.06)
  wheel.src.playbackRate.setTargetAtTime(.56+speed,t,.08)
 }
+
+// Short overlapping splashes and rising air bubbles follow the actual flow.
+export function wineSplash(position,level){
+  if(!enabled||!ctx)return
+  const pan=ctx.createPanner()
+  pan.refDistance=.94
+  pan.setPosition(position.x,position.y,position.z)
+  pan.connect(master)
+  burst(white,pan,.22,.073,1150+level*800,0,'bandpass')
+  burst(brown,pan,.16,.13,410+level*220,0,'bandpass')
+  for(let i=0;i<3;i++){
+    const voice=ctx.createOscillator(),env=ctx.createGain()
+    const f=(i===0?214:520+Math.random()*740)*(1+.35*level)
+    const t=ctx.currentTime+i*.022
+    voice.frequency.setValueAtTime(f,t)
+    voice.frequency.exponentialRampToValueAtTime(f*1.55,t+.045)
+    env.gain.setValueAtTime(.0001,t)
+    env.gain.linearRampToValueAtTime(.014,t+.004)
+    env.gain.exponentialRampToValueAtTime(.0001,t+.052)
+    voice.connect(env).connect(pan)
+    voice.start(t);voice.stop(t+.055)
+  }
+  setTimeout(()=>pan.disconnect(),380)
+}

@@ -1,3 +1,4 @@
+import { updateWine, useWine, carryingWine } from './wine-service.js'
 import { updateMeal, useMeal, holdingMeal } from './dinner.js'
 import { handsBusy } from './pantry.js'
 import { vacuumPrompt, toggleVacuum, runVacuum, vacuum } from './vacuum.js'
@@ -156,6 +157,7 @@ const speakerId = 4 + taps.length, bowlId = speakerId + 1
 const speaker = new T.Vector3(), dirA9 = new T.Vector3()
 const switchId = bowlId + 2, saunaId = switchId + 2
 function interactNearby() {
+  if (interact === 1002) return useWine()
   if (interact === 1001) return useMeal()
   if (interact === 1000) return toggleVacuum()
   if (interact >= saunaId) return useSauna(interact - saunaId)
@@ -398,7 +400,7 @@ export function advance(dt, t, cat) {
   const target = updateTaps(dt,p)
   if (target >= 0) interact = target + 4
   updatePantry(dt,pantrySound,camera)
-  kitchenLabel=feet<1&&!holdingMeal()?pantryPrompt(p,camera):""
+  kitchenLabel=feet<1&&!holdingMeal()&&!carryingWine()?pantryPrompt(p,camera):""
   if(kitchenLabel)interact=bowlId+1
   let msg = kitchenLabel || (target >= 0 ? (taps[target].on ? 'Turn tap off' : 'Turn tap on') :
     interact === bowlId ? 'Fill Cat Bowl' :
@@ -423,10 +425,15 @@ export function advance(dt, t, cat) {
     interact=1000
     msg=vacuum.running?'Stop MATRIX':'Start MATRIX'
   }
-  const meal = updateMeal(camera, dt, feet<.3 && !handsBusy())
+  const meal = updateMeal(camera, dt, feet<.3 && !handsBusy() && !carryingWine())
   if (meal) {
     interact = 1001
     msg = meal
+  }
+  const wine = updateWine(dt,p,feet<.3 && !handsBusy() && !holdingMeal())
+  if (wine) {
+    interact = 1002
+    msg = wine
   }
   if ($('label').textContent !== msg) $('label').textContent = msg
   $('action').hidden = interact < 0 || !active
