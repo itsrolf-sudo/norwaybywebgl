@@ -1,4 +1,7 @@
 // One bit per line. Game events can arrive before the menu is mounted.
+// Start decoding alongside cabin assets, before the player enters.
+const art = document.getElementById('checklistArt')
+const decoded = art.decode().then(()=>true,()=>false)
 const tasks = ['cat','vacuum','groceries','food','wine','lights','music']
 const labels = ['Feed the cat','Start the vacuum cleaner','Get the groceries in the refrigerator','Serve the food','Serve the wine','Dim the living room lights','Start the music']
 const storageKey='norway.christmas.checklist.v1'
@@ -36,7 +39,7 @@ export function installChecklist(sound, releaseControls){
   paper.setAttribute('aria-hidden','true')
   // Sample separate strips of the original paper at native resolution.
   // The first line is traced over blank paper to separate the supplied ink.
-  paper.innerHTML=`<defs><image id="noteSource" width="540" height="675" href="${resources['to-do-checklist.webp']}"/>
+  paper.innerHTML=`<defs><image id="noteSource" width="540" height="675"/>
   <clipPath id="paperEdge"><path d="M35 40L228 39 423 40 508 43 506 139 507 320 505 633 40 636 35 633 35 330 34 143Z"/></clipPath></defs>
   <g clip-path="url(#paperEdge)">
   ${tasks.map((task,i)=>`<g data-task="${task}">
@@ -52,6 +55,9 @@ export function installChecklist(sound, releaseControls){
    ${strokes[i].map(d=>`<path class="strike" pathLength="1" d="${d}"/>`).join('')}
    </g>`).join('')}</g>`
   mini.append(paper)
+  const source=paper.querySelector('#noteSource')
+  source.onload=()=>{mini.hidden=false}
+  decoded.then(ok=>{if(ok)source.setAttribute('href',art.src)})
   const lines=[...paper.querySelectorAll('[data-task]')]
   const status=dialog.querySelector('ol')
   labels.forEach(()=>status.append(document.createElement('li')))
@@ -71,7 +77,7 @@ export function installChecklist(sound, releaseControls){
     })
   }
   function open(){
-    if(dialog.open)return
+    if(dialog.open || mini.hidden)return
     releaseControls()
     if(document.pointerLockElement)document.exitPointerLock()
     mini.style.opacity='0'

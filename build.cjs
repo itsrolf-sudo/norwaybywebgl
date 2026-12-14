@@ -11,7 +11,6 @@ const code = esbuild.buildSync({
 }).outputFiles[0].text
 let files = {}
 for (const n of [
-  'to-do-checklist.webp',
   'companion.glb.gz',
   'vinyl.gz', 'vinyl.jpg', 'vinyl-detail.jpg',
   'desktop.jpg',
@@ -65,6 +64,7 @@ for (const n of [
       : n
 const html = fs
   .readFileSync('layout.html', 'utf8')
+  .replace('CHECKLIST_ART','data:image/webp;base64,'+fs.readFileSync('to-do-checklist.webp').toString('base64'))
   .replace('READY_FONT','data:font/ttf;base64,'+fs.readFileSync('ready.ttf').toString('base64'))
   .replace('<style>',()=> '<!--'+fs.readFileSync('Caveat-OFL.txt','utf8')+'-->\n<style>')
   .replace('PRELOADER_BG', 'data:image/jpeg;base64,' + fs.readFileSync('preloader-bg.jpg').toString('base64'))

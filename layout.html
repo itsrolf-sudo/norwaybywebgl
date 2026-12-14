@@ -70,7 +70,8 @@ section .list button:hover{color:#ffcf96}
 #tasks #readyNote{position:absolute;top:89%;color:#74231c;font-size:min(7vw,4.5dvh,34px);text-shadow:none}
 @media(prefers-reduced-motion:reduce){#tasks::backdrop{animation:none}}
 </style>
-<button id="checklist" title="Christmas dinner checklist · C" aria-haspopup="dialog"></button>
+<img hidden id="checklistArt" alt="" src="CHECKLIST_ART">
+<button hidden id="checklist" title="Christmas dinner checklist · C" aria-haspopup="dialog"></button>
 <dialog id="tasks" aria-label="Christmas dinner checklist"><div class="sheet"><button aria-label="Minimize checklist">×</button></div><ol></ol></dialog>
 <div id="readyNote" role="status" hidden></div>
 <nav>
