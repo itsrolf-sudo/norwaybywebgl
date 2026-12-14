@@ -48,9 +48,11 @@ function speechMaterial(mesh, i) {
     shader.uniforms.speech = { value: voice }
     shader.uniforms.blink = blink
     shader.uniforms.lips = { value: origin }
+    // His lip seam sits 9 mm above the lower-lip landmark used by the blink mask.
+    shader.uniforms.seamOffset = { value: i === 0 ? 0.009 : 0 }
     shader.uniforms.unitScale = { value: mesh.scale.x }
     shader.vertexShader =
-      'varying float lipShade; uniform float blink; uniform vec4 speech; uniform vec3 lips; uniform float unitScale;\n' +
+      'varying float lipShade; uniform float blink; uniform vec4 speech; uniform vec3 lips; uniform float unitScale, seamOffset;\n' +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
         `
@@ -64,6 +66,7 @@ function speechMaterial(mesh, i) {
         }
         if(speech.x+speech.z+speech.w>0.){
           vec3 q=position*unitScale-lips;
+          q.y-=seamOffset;
           if(abs(q.x)<.063 && abs(q.y)<.074 && q.z>-.06){
             float x=abs(q.x);
             float front=smoothstep(-.06,-.015,q.z)*(1.-smoothstep(.028,.063,x));
