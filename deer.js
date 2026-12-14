@@ -107,8 +107,8 @@ export async function mountDeer() {
   for (const [name, attr] of Object.entries(high.attributes)) low.setAttribute(name, attr)
   low.setIndex(new T.BufferAttribute(new Uint16Array(data), 1))
   mesh.frustumCulled = false
-  model.position.copy(world(-0.48, 0, -21.2))
-  model.rotation.y = -0.39 - 1.12
+  model.position.copy(world(0.32, 0, -24.6))
+  model.rotation.y = -0.39 - 0.86
   model.scale.setScalar(0.96)
   scene.add(model)
   obstacle(model.position.x, model.position.z, 0.45)
@@ -184,7 +184,7 @@ export async function mountDeer() {
     const wave = t * 0.302 + 0.038 * Math.sin(t * 0.94),
       breath = Math.sin(wave * Math.PI * 2)
     const gaze = T.MathUtils.smoothstep(t - look, 0, 1.6) * (1 - T.MathUtils.smoothstep(t - look, 3.8, 6))
-    const yaw = 0.98 * gaze + 0.112 * Math.sin(t * 0.61) + 0.056 * Math.sin(t * 0.37)
+    const yaw = 0.10 + 0.74 * gaze + 0.112 * Math.sin(t * 0.61) + 0.056 * Math.sin(t * 0.37)
     bones.forEach((b, i) => b.quaternion.copy(original[i]))
     function rotate(b, axis, angle) {
       const v = axis.applyQuaternion(b.parent.getWorldQuaternion(new T.Quaternion()).invert())

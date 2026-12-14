@@ -78,6 +78,11 @@ function driftHeight(x, z) {
     sm(3.1, 1.54, abs(p.x - 3.8)) *
     sm(3.2, 4.3, p.z) *
     (-0.892 + min(0, a * 0.099) - high)
+  // Blend a snowy rise into the clearing beyond the bedroom sill.
+  if (p.z < -17.6 && p.z > -31.6 && abs(p.x - 0.32) < 7) {
+    const radius = hypot(p.x - 0.32, p.z + 24.6)
+    high += max(0, -0.85 + a * 0.13 - high) * sm(7, 0.85, radius)
+  }
   return high
 }
 const restHeight = driftHeight(sledX, sledZ)
