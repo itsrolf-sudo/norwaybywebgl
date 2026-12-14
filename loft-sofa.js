@@ -130,6 +130,8 @@ function throwBlanket(b) {
       q.y -= 0.019 * clamp((t - 0.61) * 9) * (1 - outer)
       q.x -= 0.026 * clamp((t - 0.84) * 10)
       q.y -= 0.011 * bell((t - 0.32) * 6) * u
+      // Clear the crowned seat at the trough between the first two folds.
+      q.y += 0.008 * bell((t - 0.365) * 10) * bell((u - 0.16) * 6)
       if (j) arc[i] += q.distanceTo(last[i])
       last[i].copy(q)
       p.setXYZ(k, q.x, q.y, q.z)
