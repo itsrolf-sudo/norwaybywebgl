@@ -36,6 +36,9 @@ float catContact(vec3 pos, float up){
  }
  return 1.-min(.88,shade);
 }
+#ifdef DINNER
+uniform sampler2D dinnerMap;
+#endif
 #ifdef VINYL
 uniform sampler2D vinylPaint,vinylDetail;
 #endif
@@ -77,7 +80,34 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  }
  bake*=bake;
  float ao=mix(.21,1.,bake.b);
- #ifdef VINYL
+ #ifdef DINNER
+   // Baked normal slopes, browning/seasoning and perceptual roughness.
+   vec4 food=texture(dinnerMap,uv);
+   dat=vec3(food.rg,.5);
+   rough=food.a;
+   strength=1.;
+   shine=.052;
+   if(m==52.){
+     base*=mix(vec3(.47,.19,.075),vec3(1.68,1.97,2.18),smoothstep(.1,.94,food.b));
+     shine=.032;strength=.78;
+   }else if(m==53.||m==0.){
+     base*=max(.08,1.+1.45*(food.b-.53));
+     if(m==0.)rough-=.08;
+     // Gravy just laps over the lower face of the first slice.
+     float edge=(p.x+6.331)*1000.+270.*(p.z+9.363)+.47*(p.y-.98)*1000.;
+     float curve=edge+2.*sin((p.z+9.363)*204.)+5.*(food.b-.5);
+     float sauce=1.-smoothstep(38.,42.,curve);
+     base=mix(base,vec3(.265,.063,.016)*(1.+.18*cos(curve*.32)),sauce);
+     shine=mix(.052,.1,sauce);
+     rough=mix(rough,.23,sauce);
+     strength=1.-.93*sauce;
+     dat.r+=.36*exp(-sq(curve-40.)*.45);
+   }else{
+     base*=.59+.8*food.b;
+     if(m==55.)shine=.102;
+     if(m==56.)rough=.65;
+   }
+ #elif defined(VINYL)
    vec3 paint=texture(vinylPaint,uv).rgb;
    base=mix(paint/12.92,pow((paint+.055)/1.055,vec3(2.4)),step(vec3(.04045),paint));
    vec3 finish=texture(vinylDetail,uv).rgb;
@@ -818,11 +848,20 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    light=mix(light,vec3(dot(light,vec3(.36,.52,.12))),.45);
    toKey=vec3(-5.02,1.67,-9.511)-p;
  }
+ #ifdef DINNER
+   toKey=vec3(-6.331,1.67,-9.511)-p;
+   light=mix(light,vec3(dot(light,vec3(.35,.52,.13))),.68)*(.57+.43*ao);
+   if(m==55.){
+     // Diffuse transmission in folded cabbage and berry skins.
+     light+=vec3(.38,.29,.19)*(.1+.9*roomLights.y)*(.38+.62*ao);
+   }
+ #else
  if(m>=51. && m<=56.){
    light=mix(light,vec3(dot(light,vec3(.36,.52,.12))),.47);
    if(m==52.)light+=vec3(.14,.22,.06)*ao*(1.-abs(nl.y));
    toKey=vec3(-4.951,1.67,-9.511)-p;
  }
+ #endif
  if(m==61. || m==62.){
    // Diffuse transmission through the blade under the warm dining pendants.
    toKey=vec3(-6.928,2.089,-6.083)-p;
@@ -858,6 +897,8 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  if(m==59. && p.z< -10.972 && p.y<.584)light+=vec3(.61,.49,.38);
  if(m==18. && abs(p.y-.9655)<.001){
    float gap=max(0.,length(p.xz+vec2(4.951,9.59))-.064);
+   float foot=length(p.xz+vec2(6.331,9.363));
+   light*=.28+.5*smoothstep(.074,.106,foot)+.22*smoothstep(.089,.153,foot);
    light*=1.-.71*exp(-gap*42.);
  }
  if(m==18. && abs(p.y-.9655)<.001 && abs(p.x+5.071)<.11 && abs(p.z+9.249)<.16){
@@ -1054,6 +1095,19 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    steel+=.14*light+.3*specular+.22*environment;
    return base*steel*(.59+.41*ao)*(1.+.29*scratch+.18*grainLine);
  }
+ #ifdef DINNER
+   // Narrow overhead strip and broad window reflection in the gravy and glaze.
+   float band=dot(normalize(refl.yz),normalize(toKey.yz));
+   environment+=roomLights.y*vec3(2.3,1.91,1.45)*smoothstep(1.-.35*rough*rough,1.,band)
+               +vec3(.82,.94,1.14)*smoothstep(.78,.98,-refl.x);
+   float broad=pow(sat(dot(refl,normalize(vec3(.18,.73,-.66)))),16.);
+   float edgeGlint=pow(sat(dot(refl,normalize(vec3(-.34,.76,-.55)))),82.);
+   environment+=vec3(2.8,2.45,2.2)*roomLights.y*edgeGlint;
+   environment+=vec3(1.,.90,.82)*broad*roomLights.y*.52;
+   float wetFlash=pow(sat(dot(refl,normalize(vec3(-.19,.75,-.65)))),122.);
+   if(m==55.||m==53.||m==51.)environment+=vec3(1.7,1.56,1.41)*wetFlash*roomLights.y;
+   specular*=ao;
+ #endif
  // Local reflections of the strip light and the side window, in cabin space.
  if(p.x< -4.7 && p.z< -8.86 && (m==3.||m==18.)){
    float blur=m==3.?.038:.13;

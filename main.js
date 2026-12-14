@@ -1,3 +1,4 @@
+import { counterDinner, dinnerAtlas } from './dinner.js'
 import {valleyFlock} from "./valley-flock.js"
 import { printMasks } from './gift-paper.js'
 import * as T from 'three'
@@ -332,7 +333,7 @@ async function init() {
     detail,
     field,
     heights,
-    powder, spruceTips, grocery, frostData, frostColor, frostNormal, riskremMap, wine, stock, away,
+    powder, spruceTips, grocery, dinnerData, dinnerMap, frostData, frostColor, frostNormal, riskremMap, wine, stock, away,
   ] = await Promise.all([
     tex('desktop.jpg'),
     tex('joinery.jpg', true),
@@ -363,6 +364,7 @@ async function init() {
     tex('powder.jpg', true),
     tex('spruce-tips.webp'),
     tex('grocery.webp'),
+    read('dinner.gz'),dinnerAtlas(resources['dinner.ktx2']),
     read('frost.gz'),tex('frost.webp'),tex('frost-n.webp'),
     tex('riskrem.webp'),
     tex('wine.webp'),
@@ -490,6 +492,7 @@ async function init() {
     hide,
     checks,
     radiance,
+    dinnerMap,
     frostColor,frostNormal,
     riskremMap,
     wine,
@@ -530,6 +533,7 @@ async function init() {
   const vinylStart = samples.length - 3 * new DataView(vinylData.buffer).getUint16(0, true)
   const split = circuits.length - (samples.length - vinylStart) / 3
   lodge.lodge(samples.subarray(0, vinylStart), undefined, circuits.subarray(0, split))
+  counterDinner(dinnerData, geo, near)
   const { displayVinyl } = await import('./vinyl.js')
   displayVinyl(vinylData, samples.slice(vinylStart), circuits.subarray(split))
   seed = 3894572356 // Keep the terrain and forest distribution independent of furniture edits.
