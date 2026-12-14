@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { rand, V } from './main.js'
-import { tint, wood, metal, cloth, glass, stone, emissive } from './geo.js'
+import { tint, wood, metal, cloth, glass, stone } from './geo.js'
 const { PI, sin, cos, abs, min, max } = Math
 const black = 0x211e20,
   brass = 0xb9884a,
@@ -186,7 +186,7 @@ export function workshop(a, b) {
     Y(x, y + 0.009, z, r * 1.35, 0.018, brass, metal, null, r * 1.35, 18)
     Y(x, y + h * 0.5 + 0.013, z, r, h, ivory, ceramic, null, r, 18)
     Y(x, y + h + 0.022, z, 0.003, 0.021, black, wood)
-    L(x, y + h + 0.047, z, 0.013, 0.028, 0.013, tint(0xffbd6a, 29), emissive, [0.11, 0, 0.089])
+    L(x, y + h + 0.047, z, 0.013, 0.028, 0.013, 0xffbd6a, 72)
   }
   function curate(x, y, z, w, i) {
     let l = x - w * 0.5 + 0.089,

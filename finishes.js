@@ -69,6 +69,11 @@ float poweredLamp(ivec2 pixel){
  return l.r*sqrt(max(0.,1.-dot(shares,1.-roomLights)));
 }
 vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
+ if(m==72.){
+   float h=grain.x;
+   vec3 flame=mix(vec3(.38,.31,.65),vec3(17.,9.,2.7),smoothstep(.02,.24,h));
+   return mix(flame,vec3(5.,1.45,.13),smoothstep(.39,1.,h))*grain.y;
+ }
  vec3 base=a.rgb;
  float rough=.59,shine=.034,fuzz=0.,strength=1.;
  vec2 uv=grain;
@@ -415,10 +420,6 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    rough=.47;strength=.24;shine=.056;
  }else if(m==73.){
    rough=.31;strength=0.;
- }else if(m==72.){
-   float pulse=sin(12.*tm+31.*p.x)*.09+sin(27.*tm+15.*p.z)*.05;
-   if(roomLights.x==0.)discard;
-   return vec3(14.,6.,1.15)*roomLights.x*(1.+pulse);
  }else if(m==71.){
    rough=.49;shine=.07; base*=.68;
  }else if(m==70.){
@@ -873,6 +874,17 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  float sculpt=dot(nl-room(on),normalize(toKey));
  vec3 lampLight=warm*bake.r*6.*max(.53,1.+sculpt)+orange*bake.g*(outside?10.6:11.3)*burn*max(.5,1.+dot(nl-room(on),normalize(toFire)));
  vec3 light=ambient*ao+lampLight*mix(.61,1.,ao)+sunTint*3.36*ndl*occ;
+ // Only evaluate the closest table wick within its short throw.
+ if(p.y<1.35 && p.y>.36 && (abs(p.x+6.938)<.36 || abs(p.x-.723)<.36)){
+   vec3 wick=p.x<0.?vec3(-6.938,.993,p.z< -5.07?-5.501:-4.639):vec3(.723,.599,-3.258);
+   vec3 ray=wick-p;
+   float d2=dot(ray,ray);
+   if(d2<.1296){
+     float fall=1.-d2/.1296;
+     float wrap=.19+.81*sat(dot(nl,ray*inversesqrt(.0001+d2)));
+     light+=vec3(1.,.425,.11)*(.023*fall*fall*wrap/(.006+d2))*(1.+.06*sin(tm*11.+wick.z*17.));
+   }
+ }
  if((m>=22.&&m<28.)||m==37.)light=mix(light,vec3(dot(light,vec3(.4,.4,.2))),.62)+vec3(.14,.15,.18);
  if(m>=43. && m<=46.){
    // Soft skylight scattered through the raised fibres at grazing angles.
@@ -976,7 +988,7 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
        float wrap=m==71.?.45:.095;
        float diffuse=wrap+.82*sat(dot(nl,normalize(ray)));
        float gleam=pow(sat(dot(refl,normalize(ray))),24.)*shine;
-       light+=vec3(1.,.445,.115)*(roomLights.x*.074*pulse/(.009+r2))*(diffuse+gleam*6.);
+       light+=vec3(1.,.445,.115)*(.074*pulse/(.009+r2))*(diffuse+gleam*6.);
      }
    }
  }

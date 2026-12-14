@@ -78,6 +78,6 @@ export function hearth(batch) {
       const t=rand()*6.28,len=.004+.039*rand()
       L(x+.055*Math.sin(t),top-len*.7,z+.055*Math.cos(t),.006,len,.006,0xffe3b6,wax)
     }
-    L(x,top+.038,z,.008,.025,.008,0xffcf70,72,[.02,0,.13],10)
+    L(x,top+.038,z,.008,.025,.008,0xffcf70,72,null,10)
   }
 }

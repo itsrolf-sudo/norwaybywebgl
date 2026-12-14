@@ -93,9 +93,18 @@ export class Batch {
       v.fromBufferAttribute(P, j).applyMatrix4(mt)
       n.fromBufferAttribute(N, j).applyNormalMatrix(nm).normalize()
       let f = typeof ao === 'number' ? ao : ao(v, n, j)
+      // Taper the existing candle sphere. Store height and a shared wick phase.
+      if (m === 72) {
+        const height = .5 + .5 * P.getY(j)
+        const taper = .97 - .78 * height * height
+        v.x = mt.elements[12] + (v.x - mt.elements[12]) * taper
+        v.z = mt.elements[14] + (v.z - mt.elements[14]) * taper
+        this.u.push(height, 17 * mt.elements[12] + 11 * mt.elements[14])
+      }
       this.p.push(v.x, v.y, v.z)
       this.n.push(n.x, n.y, n.z)
       this.a.push(col.r * f, col.g * f, col.b * f, typeof m === 'number' ? m : m(v, n, j))
+      if (m === 72) continue
       let a = P.getX(j) * sx,
         b = P.getY(j) * sy,
         d = P.getZ(j) * sz
@@ -219,6 +228,14 @@ void main(){
  N=normalize(mat3(modelMatrix)*nn);
  a=surface;grain=uv;
  #ifdef LODGE
+ if(surface.w==72.){
+   float h=uv.x, phase=uv.y;
+   float drift=sin(tm*3.7+phase), flutter=sin(tm*14.3+phase*2.3+drift);
+   float pulse=.067*flutter+.041*sin(tm*23.7+phase);
+   w.xz+=h*h*vec2(.005*drift+.0023*flutter,.004*sin(tm*5.3+phase+flutter*.32));
+   w.y+=h*.05*pulse;
+   grain.y=1.+pulse;
+ }
  irradiance=baked;
  #ifndef USE_INSTANCING
  if(baked.z>=0.){
