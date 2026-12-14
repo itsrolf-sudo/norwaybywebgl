@@ -537,7 +537,7 @@ export function lodge(samples, sculpture, circuits) {
     }
     B(x, floor + h - 0.037, z + (0.214 + backFace) / 2, span, 0.072, 0.214 - backFace, oak, wood)
     B(x, floor + h - 0.074, z + 0.159, span, 0.015, 0.017, glow(1.54), emissive)
-    block(x, z, w, 0.43, floor, floor + h)
+    block(x, z, w, 0.43, floor, floor + h, floor > 3 ? .16 : undefined)
   }
   // Keep the seeded book arrangements and furnishings beyond the removed left shelf.
   for (let i = 0; i < 1179; i++) rand()
@@ -610,14 +610,10 @@ export function lodge(samples, sculpture, circuits) {
     }
     if (blanket) throwRug(-w / 2 + 0.163, 0.015)
     a.base = saved
-    block(
-      x,
-      z,
-      abs(cos(turn)) * w + abs(sin(turn)) * 0.91,
-      abs(sin(turn)) * w + abs(cos(turn)) * 0.91,
-      y,
-      y + 1.02,
-    )
+    // Follow the angled armrests so their empty bounding-box corners stay walkable.
+    if (y > 3) block(x, z, w, .99, y, y + 1.02, .145, turn)
+    else block(x, z, abs(cos(turn))*w + abs(sin(turn))*.91,
+      abs(sin(turn))*w + abs(cos(turn))*.91, y, y + 1.02)
   }
   function table(x, y, z, w, d, h) {
     B(x, y + h - 0.064, z, w, 0.078, d, oak, wood, null, 0.033)
@@ -629,7 +625,7 @@ export function lodge(samples, sculpture, circuits) {
         B(u, y + h * 0.5 - 0.045, v, 0.063, h - 0.099, 0.063, black, metal)
         B(u, y + 0.033, v, 0.067, 0.051, 0.067, bronze, metal)
       }
-    block(x, z, w, d, y, y + h)
+    block(x, z, w, d, y, y + h, y > 3 ? .115 : undefined)
   }
   B(0.38, 0.013, -3.69, 4.92, 0.034, 3.722, 0xc2b29d, 16)
   for (let i of [-1, 1])

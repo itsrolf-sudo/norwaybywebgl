@@ -74,7 +74,7 @@ export function onProperty(p) {
   const t = clamp((p.z - 6) / 14.53)
   return hypot(p.x - (3.8 - 2.19 * t), p.z - (6 + 14.53 * t)) <= 4.6 - 1.5 * t
 }
-export function allowed(x, z) {
+export function allowed(x, z, contact = null) {
   let p = local(x, 0, z),
     h = level(p, x, z)
   if ((h<1 && pantryBlocks(p)) || !onProperty(p) || blockedByDoor(p)) return false
@@ -88,15 +88,55 @@ export function allowed(x, z) {
     if (abs(p.z) < 0.237 && abs(p.x) < 0.938 && slide < 0.69) return false
     for (let o of obstacles) {
       if (h + 0.123 >= o.hi || h + 1.56 < o.low) continue
+      if (o.clearance) {
+        // Closest point on the actual footprint gives a rounded player boundary.
+        const dx=p.x-o.x, dz=p.z-o.z
+        const u=dx*o.c-dz*o.s, v=dx*o.s+dz*o.c
+        const du=u-clamp(u,-o.w,o.w), dv=v-clamp(v,-o.d,o.d)
+        if (du*du+dv*dv >= o.clearance*o.clearance) continue
+        if (contact) {
+          const nx=du*o.c+dv*o.s, nz=dv*o.c-du*o.s
+          contact.set(nx*C-nz*S,nx*S+nz*C).normalize()
+          contact.aisle=o.hi<3.7 && abs(nx)>abs(nz) && dz<=0
+        }
+        return false
+      }
       if (abs(o.x - p.x) < o.w + 0.203 && abs(o.z - p.z) < o.d + 0.203) return false
     }
   }
   return true
 }
+const contactNormal = new T.Vector2()
 function move(x, z) {
   const c = camera.position
   let n = Math.ceil(hypot(x, z) / 0.061)
   for (let j = 0; j < n; j++) {
+    if (feet > 3) {
+      // Keep the tangential component of a step against the loft furniture.
+      const dx=x/n, dz=z/n
+      contactNormal.set(0,0)
+      if (allowed(c.x+dx,c.z+dz,contactNormal)) {
+        c.x+=dx
+        c.z+=dz
+        feet=level(local(c.x,0,c.z),c.x,c.z)
+        continue
+      }
+      const dot=dx*contactNormal.x+dz*contactNormal.y
+      if (dot<0) {
+        let sx=c.x+dx-dot*contactNormal.x, sz=c.z+dz-dot*contactNormal.y
+        // Guide a sideways approach along the low table toward the aisle.
+        if(contactNormal.aisle && -dx*S+dz*C <= 0.00001){
+          const assist=-dot*.75
+          sx+=S*assist
+          sz-=C*assist
+        }
+        if (allowed(sx,sz)) {
+          c.x=sx
+          c.z=sz
+          continue
+        }
+      }
+    }
     let next = c.x + x / n
     if (allowed(next, c.z)) c.x = next
     next = c.z + z / n

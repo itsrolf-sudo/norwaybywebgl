@@ -444,8 +444,10 @@ export const transparent = surface(
 )
 export const obstacles = [],
   rounds = []
-export function block(x, z, w, d, low = 0, hi = 2.5) {
-  obstacles.push({ x, z, w: w / 2, d: d / 2, low, hi })
+export function block(x, z, w, d, low = 0, hi = 2.5, clearance, angle = 0) {
+  const bounds = { x, z, w: w / 2, d: d / 2, low, hi }
+  if (clearance) Object.assign(bounds, { clearance, c: cos(angle), s: sin(angle) })
+  obstacles.push(bounds)
 }
 export function obstacle(x, z, r) {
   rounds.push({ x, z, r })
