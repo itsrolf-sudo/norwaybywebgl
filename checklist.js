@@ -86,7 +86,7 @@ export function installChecklist(sound, releaseControls, showAtStart){
     releaseControls()
     if(document.pointerLockElement)document.exitPointerLock()
     mini.style.opacity='0'
-    sheet.prepend(paper,notice)
+    sheet.prepend(paper)
     dialog.showModal()
     animate(true)
   }
@@ -99,7 +99,6 @@ export function installChecklist(sound, releaseControls, showAtStart){
       mini.append(paper)
       mini.style.opacity=''
       dialog.close()
-      dialog.after(notice)
       dialog.classList.remove('closing')
       closing=false
     }
@@ -124,11 +123,11 @@ export function installChecklist(sound, releaseControls, showAtStart){
     }
     sound(done===127)
     if(done===127){
+      if(dialog.open)setTimeout(close,500)
       setTimeout(()=>{
-        notice.textContent='Ready for Christmas!'
         notice.hidden=false
         notice.animate([{opacity:0},{opacity:1,offset:.12},{opacity:1,offset:.82},{opacity:0}],3200).onfinish=()=>{notice.hidden=true}
-      },620)
+      },dialog.open?800:620)
     }
   }
   if(DEBUG)window.checkTask=complete
