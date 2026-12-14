@@ -654,7 +654,7 @@ async function init() {
   function enter(event) {
     cancelAnimationFrame(previewFrame)
     document.getElementById('game').inert = false
-    explorer.controls()
+    explorer.controls(!testing)
     if (testing) {
       loading.remove()
       return
@@ -665,7 +665,7 @@ async function init() {
       fpsTimer = last = ms
       requestAnimationFrame(tick)
     })
-    explorer.activate(event)
+    explorer.activate()
   }
   if (testing) enter()
   else {

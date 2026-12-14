@@ -30,7 +30,7 @@ const strokes=[
 ]
 const bounds=[39,141,205,314,370,430,497,637]
 const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches
-export function installChecklist(sound, releaseControls){
+export function installChecklist(sound, releaseControls, showAtStart){
   const mini=document.querySelector('#checklist')
   const dialog=document.querySelector('#tasks')
   const sheet=dialog.querySelector('.sheet')
@@ -58,7 +58,10 @@ export function installChecklist(sound, releaseControls){
    </g>`).join('')}</g>`
   mini.append(paper)
   const source=paper.querySelector('#noteSource')
-  source.onload=()=>{mini.hidden=false}
+  source.addEventListener('load',()=>{
+    mini.hidden=false
+    if(showAtStart)open()
+  },{once:true})
   decoded.then(ok=>{if(ok)source.setAttribute('href',art.src)})
   const lines=[...paper.querySelectorAll('[data-task]')]
   const status=dialog.querySelector('ol')
@@ -105,7 +108,7 @@ export function installChecklist(sound, releaseControls){
   dialog.onclick=e=>{if(e.target===dialog||e.target.closest('button'))close()}
   dialog.oncancel=e=>{e.preventDefault();close()}
   window.addEventListener('keydown',e=>{
-    if(e.key.toLowerCase()==='c'&&!e.metaKey&&!e.ctrlKey&&!e.altKey){
+    if(['q','c'].includes(e.key.toLowerCase())&&!e.metaKey&&!e.ctrlKey&&!e.altKey){
       if(!e.repeat)(dialog.open?close:open)()
       e.preventDefault()
     }

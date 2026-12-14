@@ -222,18 +222,17 @@ function lockMouse(e) {
     } catch {}
   }
 }
-export function activate(e) {
-  lockMouse(e)
+export function activate() {
   wake()
   enableTVSound()
 }
-export function controls() {
+export function controls(showChecklist) {
   installChecklist(checklistSound, () => {
     keys = {}
     dx = dz = 0
     stick = drag = null
     pad.style.display = 'none'
-  })
+  }, showChecklist)
   installSwitches()
   preloadBirds()
   $('sound').onclick = () => audio(true)
