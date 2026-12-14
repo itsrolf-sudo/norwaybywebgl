@@ -902,15 +902,21 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    light+=vec3(1.,.414,.084)*(roomLights.x*.29*fall*fall)*(.25+.75*sat(dot(nl,normalize(offset))));
    if(p.y<.04)light*=smoothstep(.185,.279,rad)*(.51+.49*smoothstep(.24,.83,rad));
  }
+ // Shared bounce for foreground props. Preserve daylight and baked lamp shadows.
+ float propPower=.8*roomBounce+.12*roomLights.y+.08*roomLights.x;
+ if(m>=80. && suite<.1 && loft<.1 && p.z<0.){
+   float spill=burn*ao/(1.+dot(toFire,toFire));
+   light+=orange*spill*(.28+.96*sat(dot(nl,normalize(toFire))));
+ }
  if(m>=120.){
    light+=vec3(.38,.44,.43)*(.5+.5*ao)*(.58+.42*sat(-nl.z));
  }else if(m>=107.){
    // Cool light from the panoramic windows balances the warm loft lamp.
-   light+=vec3(.16,.174,.214)*ao*(.47+.53*max(0.,nl.y));
+   light+=vec3(.16,.174,.214)*(m>=112.?.27+.73*propPower:1.)*ao*(.47+.53*max(0.,nl.y));
    if(m==110.)light+=vec3(.116,.058,.023)*ao;
  }else if(m>=100.){
-   light=mix(light,vec3(dot(light,vec3(.36,.49,.15))),.37)+vec3(.135,.152,.18)*ao;
-   if(m==106.)light=mix(light,vec3(.74,.68,.61)*(.89+.22*nl.y-.14*nl.x),.72);
+   light=mix(light,vec3(dot(light,vec3(.36,.49,.15))),.37)+vec3(.135,.152,.18)*(.3+.7*propPower)*ao;
+   if(m==106.)light=mix(light,vec3(.74,.68,.61)*(.23+.77*propPower)*(.89+.22*nl.y-.14*nl.x),.72);
    if(m==100.)light=mix(light,vec3(dot(light,vec3(.36,.49,.15))),.53);
    if(m==102.||m==103.)light=mix(light,vec3(.38,.39,.414)*(.92+.28*nl.y),.56);
    if(m==101.)light*=.39;
@@ -918,7 +924,7 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  else if(m>=80.){
    // Window and ceiling bounce on the paper and nap, attenuated in folds.
    vec3 window=normalize(vec3(-.58,.52,.74));
-   light+=vec3(.254,.218,.194)*ao*(.23+.77*sat(dot(nl,window)));
+   light+=vec3(.254,.218,.194)*(.28+.72*propPower)*ao*(.23+.77*sat(dot(nl,window)));
    light*=1.+.16*ao;
  }
  if(m==1. && abs(p.y-3.581)<.001){
@@ -1140,8 +1146,8 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  if(m==83.||m==85.||m==84.){
    float band=pow(sat(dot(refl,normalize(vec3(-.5,1.,.82)))),9.);
    float rim=pow(sat(dot(refl,normalize(vec3(.76,.42,.68)))),16.);
-   float glint=(.96*band+.74*rim)*ao;
-   float line=exp(-sq((refl.x+.29)*6.))*sat(refl.z);
+   float glint=(.96*band+.74*rim)*ao*(.23+.77*propPower);
+   float line=exp(-sq((refl.x+.29)*6.))*sat(refl.z)*propPower;
    float shineFold=pow(1.-sat(dot(nl,vl)),3.);
    if(m==83.){
      environment+=vec3(1.,.77,.42)*(glint+.068+.91*line+.31*shineFold);

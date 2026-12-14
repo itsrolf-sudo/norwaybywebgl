@@ -65,14 +65,20 @@ void main(){
  float radial=length(d.xz)/max(.08,.81-.365*d.y);
  float ao=.084+.916*smoothstep(.12,1.,radial);
  float fire=fire2*(1.+.084*sin(tm*11.)+.049*sin(tm*23.4));
- vec3 fromFire=normalize(vec3(2.15,1.,.5)-d);
+ // Lamp spill crosses the stair opening. Only the living switch powers bulbs.
+ vec3 hearth=vec3(2.152,1.05,.499)-d;
+ vec3 fromFire=normalize(hearth);
+ fire*=5.2/(1.8+dot(hearth,hearth));
+ vec3 kitchen=normalize(vec3(-4.45,2.08,-1.82)-d);
+ float spill=roomLights.y*(.16+.12*sat(.5-d.x));
+ float lamps=.76*roomLights.x+spill;
  vec3 key=normalize(vec3(.98,3.46,3.09)-d);
  #ifdef SPRAY
  vec4 needles=texture(tips,p.xy,-.67);
  if(needles.a<.34)discard;
  vec3 base=needles.rgb*needles.rgb*(.57+.62*p.z)*vec3(.56,.75,.87);
- vec3 lit=cold*.54+vec3(.34,.32,.16)*(.44+.65*abs(n.y));
- lit+=honey*(glow*3.08+fire*.18*sat(d.x+.35));
+ vec3 lit=cold*.54+vec3(.34,.32,.16)*lamps*(.44+.65*abs(n.y));
+ lit+=honey*(glow*3.08+fire*(.12+.58*sat(dot(n,fromFire)))*sat(d.x+.65)+spill*.65*sat(dot(n,kitchen)));
  lit+=sunTint*lightAt(w)*(.19+.81*sunlit(w))*(.56+abs(dot(n,solar)));
  vec3 rgb=base*lit*ao+vec3(.013,.026,.011)*ao*pow(1.-abs(dot(n,v)),4.);
  gl_FragColor=vec4(rgb,1.);
@@ -99,25 +105,25 @@ void main(){
  }
  if(m==5.||m==6.||m==8.)base*=.86+.25*hash(floor((p.xy+p.z*.67)*1250.));
  float direct=lightAt(w+n*.006)*(.17+.83*sunlit(w));
- vec3 fill=vec3(.214,.168,.15)+cold*max(0.,n.z);
+ vec3 fill=vec3(.05,.062,.08)+vec3(.164,.106,.07)*lamps+cold*max(0.,n.z);
  vec3 lit=fill+vec3(.58,.47,.34)*roomLights.x*sat(dot(n,key));
- lit+=honey*(fire*.44*sat(dot(n,fromFire))+glow*(.53+.81*sat(dot(n,normalize(delta)))));
+ lit+=honey*(fire*.64*sat(dot(n,fromFire))+spill*.85*sat(dot(n,kitchen))+glow*(.53+.81*sat(dot(n,normalize(delta)))));
  lit+=sunTint*direct*2.8*sat(dot(n,solar));
  vec3 r=reflect(-v,n);
  vec3 ref=textureLod(envMapLocal,r,rough*6.).rgb;
  float pane=smoothstep(.53,.85,r.z)*(1.-smoothstep(.3,.56,abs(r.y)));
  ref=ref*(.21+pane)+pane*vec3(.52,.46,.42)*smoothstep(.04,.12,abs(fract(r.x*3.4)-.5));
  float power=2./(rough*rough);
- ref+=honey*(3.*fire*pow(sat(dot(r,fromFire)),power)+roomLights.x*8.*pow(sat(dot(r,key)),power)+roomLights.x*13.*pow(sat(dot(r,normalize(delta))),power*2.));
+ ref+=honey*(spill*3.*pow(sat(dot(r,kitchen)),power)+3.*fire*pow(sat(dot(r,fromFire)),power)+roomLights.x*8.*pow(sat(dot(r,key)),power)+roomLights.x*13.*pow(sat(dot(r,normalize(delta))),power*2.));
  float fres=.056+.85*pow(1.-sat(dot(n,v)),5.);
  vec3 color=base*lit+ref*fres*(1.-rough);
- if(m==2.)color=base*(lit*.75+ref*.65+vec3(.24,.16,.07));
+ if(m==2.)color=base*(lit*.75+ref*.65+vec3(.24,.16,.07)*lamps);
  if(m==3.){
    color=color*vec3(.52,.27,.26)+ref*vec3(.23,.104,.091);
    vec2 glint=fract(r.xy*vec2(2.4,2.)+.5)-.5;
    color+=honey*roomLights.x*exp(-dot(glint,glint)*560.)*.8;
  }
- if(m==1.)color+=vec3(.064,.047,.034)*pow(sat(dot(n,key)),8.);
+ if(m==1.)color+=vec3(.064,.047,.034)*lamps*pow(sat(dot(n,key)),8.);
  if(m==5.||m==6.)color*=.71;
  gl_FragColor=vec4(color*(d.y<.304?.78*smoothstep(-.014,.046,d.y):.57+.43*ao),1.);
  #endif

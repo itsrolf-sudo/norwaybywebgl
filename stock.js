@@ -8,7 +8,7 @@ import {U} from './main.js'
 // Atlas rectangles are measured in half-resolution reference pixels.
 export function stockFridge(parent,right){
   const material=new T.ShaderMaterial({
-    uniforms:{labels:U.stock,grain:U.schist},
+    uniforms:{labels:U.stock,grain:U.schist,rooms:U.roomLights,hearth:U.fire2,clock:U.tm},
     vertexShader:`
     attribute vec4 finish;
     varying vec4 tint;
@@ -22,6 +22,8 @@ export function stockFridge(parent,right){
     }`,
     fragmentShader:`
     uniform sampler2D labels,grain;
+    uniform vec2 rooms;
+    uniform float hearth,clock;
     varying vec4 tint;
     varying vec3 N,V,P;
     varying vec2 st;
@@ -42,7 +44,12 @@ export function stockFridge(parent,right){
       float ceiling=max(0.,dot(normalize(panel),normalize(cross(dFdx(P),dFdy(P)))));
       vec3 light=vec3(.64,.69,.76)+vec3(.48,.52,.54)*led+vec3(.26,.29,.32)*ceiling;
 
-      vec3 color=albedo*light*(.94+.12*g.b)+vec3(.84,.93,1.)*(1.-r)*(.36*strip+.135*vertical+.145*edge);
+      // The refrigerator LED stays on when the room lights are off.
+      float bounce=.79*rooms.y+.21*rooms.x;
+      float flame=hearth*(1.+.084*sin(clock*11.)+.049*sin(clock*23.4));
+      light*=.72+.28*bounce;
+      light+=vec3(1.,.42,.13)*.072*flame*max(0.,dot(n,vec3(.47,-.1,.87)));
+      vec3 color=albedo*light*(.94+.12*g.b)+vec3(.84,.93,1.)*(1.-r)*(.36*strip+(.07+.065*bounce)*vertical+.145*edge);
       // Project compact contact shadows only on rack floors.
       if(st.x < -1.5){
         float dx=abs(P.x-.221);

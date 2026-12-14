@@ -408,6 +408,16 @@ export function advance(dt, t, cat) {
   }
   if ($('label').textContent !== msg) $('label').textContent = msg
   $('action').hidden = interact < 0 || !active
+  // Tint the prompt surround, keeping label contrast independent of exposure.
+  if (interact >= 0 && active) {
+    const rooms=U.roomLights.value
+    const nearby=feet<1 && indoor && p.z>-10.1
+    const warmth=nearby ? .65*(p.x < -4 ? rooms.y : rooms.x) +
+      U.fire2.value*(.35+.04*sin(t*11))/(1+.12*((p.x-.05)**2+(p.z+5.467)**2)) : 0
+    const style=$('action').style
+    style.backgroundColor=nearby ? 'rgba('+Math.round(19+32*warmth)+',22,25,.82)' : ''
+    style.borderColor=nearby ? 'rgba(255,210,163,'+(.19+.29*warmth)+')' : ''
+  }
   listen(indoor, t)
   updateTrees()
 }
