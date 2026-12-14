@@ -191,7 +191,7 @@ export function dine(g, dt, plant) {
     m.newFood = m.newWine = m.done = false
     schedule(m)
   }
-  if (m.done) return
+  if (m.done || m.paused) return
   const prev = m.t,
     t = (m.t += dt * m.speed)
   if (t < 0) return
@@ -302,6 +302,10 @@ export function dine(g, dt, plant) {
       m.nextSip += 2 + Math.floor(Math.random() * 2)
     } else m.food++
     if (m.food === bites && m.wine === sips) m.done = true
-    else schedule(m)
+    else {
+      schedule(m)
+      // Pause only after utensils are down. Keep the next gesture and timer intact.
+      if (!sip && m.food === bites / 2 && !m.midPlayed) m.paused = true
+    }
   }
 }

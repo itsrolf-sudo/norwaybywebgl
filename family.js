@@ -534,14 +534,14 @@ function update(g, dt, player, h, slide, cat, robot) {
   body.visible = frustum.intersectsSphere(g.bounds)
   g.elapsed += dt
   const d = center.distanceTo(camera.position)
-  if (g.voice && (!g.meal || g.meal.done)) {
+  if (g.voice && (!g.meal || g.meal.done || g.meal.paused)) {
     g.voice.z = g.voice.w = 0
     const level = voicePose(g)
     g.voice.x = level
     g.voice.y = max(level, g.voice.y * Math.exp(-dt * 5))
     if (g.voice.y < 0.001) g.voice.y = 0
   }
-  if (!body.visible && (!g.meal || g.meal.done)) return
+  if (!body.visible && (!g.meal || g.meal.done || g.meal.paused)) return
   const handling = d < 4 && g.meal && !g.meal.done && g.meal.t >= 0
   const interval = !body.visible ? .095 : d > 14 ? .05 : d > 9 || (g.settle === 1 && !handling) ? .032 : 0
   if (g.elapsed < interval) return
@@ -582,7 +582,7 @@ function update(g, dt, player, h, slide, cat, robot) {
   g.chest.rotateX(0.018 * sin(u * 2) * t)
   if (g.settle === 1) {
     const reacting = i === 2 && g.talking === 7
-    const chatting = i < 2 && (guests[1].talking === 5 || guests[0].talking === 6)
+    const chatting = i < 2 && (g.meal?.conversing || guests[1].talking === 5 || guests[0].talking === 6)
     g.attention = T.MathUtils.damp(g.attention || 0, reacting || chatting ? 1 : 0, 5, step)
     if (g.attention > .001) {
       const focus = g.attention
@@ -597,10 +597,16 @@ function update(g, dt, player, h, slide, cat, robot) {
         g.head.rotateY(-.115*sin(u*.71)*focus)
         g.head.rotateX(focus*(.024*sin(3*u)+.03*g.voice.y))
         g.chest.rotateX(.026*focus)
+        if (g.meal?.midPlayed && !g.meal.done) {
+          const nod = sin(2.7*u + .36*sin(u)) * focus
+          g.head.rotateX(.018*nod + (i ? -.036 : .036)*focus)
+          g.head.rotateZ(.021*sin(u*1.17)*focus)
+          g.chest.rotateY(.017*nod)
+        }
       }
     }
   }
-  if ((!g.meal || g.meal.done) && g.voice?.y) {
+  if ((!g.meal || g.meal.done || g.meal.paused) && g.voice?.y) {
     const emphasis = g.voice.y
     g.head.rotateX(0.052 * emphasis * sin(u * 5.2))
     g.head.rotateY((i === 0 ? -1 : 1) * 0.075 * emphasis * (1 - t))
@@ -631,6 +637,16 @@ export function advanceFamily(dt, player, h, slide, cat, robot) {
     Promise.resolve(exchange(guests, 2)).then(() => guests.slice(0,2).forEach(startDining))
   }
   const [man,woman,boy] = guests
+  if (woman.meal?.paused && man.meal?.paused && !woman.meal.midPlayed) {
+    const pair = [woman, man]
+    for (const g of pair) g.meal.midPlayed = g.meal.conversing = true
+    Promise.resolve(exchange(pair, 8)).finally(() => {
+      for (const g of pair) {
+        g.meal.paused = g.meal.conversing = false
+        g.voice.set(0, 0, 0, 0)
+      }
+    })
+  }
   if (dialogueStage === 2 && woman.meal?.done) {
     dialogueStage = 3
     Promise.resolve(exchange([woman],5)).then(() => { dialogueStage = 4 })

@@ -59,7 +59,23 @@ const { chromium } = require('playwright-core')
     }
     await p.waitForFunction(() => window.family[1].meal !== undefined, null, { timeout: 60000 })
     await p.evaluate(() => {
+      for (let j = 0; j < 2000; j++) {
+        advanceFamily(0.04, { x: 0, z: 0 }, 0, 0)
+        if (family[1].meal.conversing) break
+      }
+      window.midState = family.slice(0,2).map(({meal:m}) => {
+        if (!m.paused || m.food !== 4 || m.t >= 0 || m.morsel.visible) throw Error('Unsafe pause')
+        return [m.wine,m.t]
+      })
+    })
+    await p.waitForFunction(() => family[1].talking === 8)
+    await p.waitForFunction(() => family[0].talking === 9 && family[1].talking === null)
+    await p.waitForFunction(() => !family[0].meal.paused)
+    await p.evaluate(() => {
       const adults = family.slice(0, 2)
+      adults.forEach(({meal:m},i) => {
+        if (m.food !== 4 || m.wine !== midState[i][0] || m.t !== midState[i][1]) throw Error('Meal advanced')
+      })
       for (let j = 0; j < 3500; j++) {
         advanceFamily(0.04, { x: 0, z: 0 }, 0, 0)
         if (adults.every((g) => g.meal.done)) break
