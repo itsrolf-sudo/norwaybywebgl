@@ -332,7 +332,7 @@ async function init() {
     detail,
     field,
     heights,
-    powder, spruceTips, grocery, riskremMap, wine, stock, away,
+    powder, spruceTips, grocery, frostData, frostColor, frostNormal, riskremMap, wine, stock, away,
   ] = await Promise.all([
     tex('desktop.jpg'),
     tex('joinery.jpg', true),
@@ -363,6 +363,7 @@ async function init() {
     tex('powder.jpg', true),
     tex('spruce-tips.webp'),
     tex('grocery.webp'),
+    read('frost.gz'),tex('frost.webp'),tex('frost-n.webp'),
     tex('riskrem.webp'),
     tex('wine.webp'),
     tex('stock.webp'),
@@ -489,6 +490,7 @@ async function init() {
     hide,
     checks,
     radiance,
+    frostColor,frostNormal,
     riskremMap,
     wine,
     stock,
@@ -532,7 +534,7 @@ async function init() {
   displayVinyl(vinylData, samples.slice(vinylStart), circuits.subarray(split))
   seed = 3894572356 // Keep the terrain and forest distribution independent of furniture edits.
   await stage(80)
-  land.land()
+  land.land(frostData)
   treeLOD.trees()
   weatherEffects.effects()
   const { terraceSnow } = await import("./thaw.js")

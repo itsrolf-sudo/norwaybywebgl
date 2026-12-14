@@ -261,6 +261,9 @@ uniform vec2 origin;
 uniform float fire1,fire2;
 uniform vec4 lamps[15];
 uniform sampler2D powder;
+#ifdef FROST
+uniform sampler2D frostColor,frostNormal;
+#endif
 #ifdef SLED
 uniform sampler2D joinery;
 #endif
@@ -357,6 +360,17 @@ void main(){
    float flash=dot(n,normalize(v+solar));
    sparkle=smoothstep(.72,.92,drift.b)*(.27+2.3*pow(sat(flash),14.));
    sss=.082;rough=.64-.23*graininess;
+   #ifdef FROST
+   vec3 dye=texture(frostColor,grain).rgb;
+   albedo*=pow(dye,vec3(2.2))*1.17;
+   float iceMask=smoothstep(.37,.8,min(dye.b,dye.r));
+   sparkle*=iceMask;sss*=iceMask;rough=mix(.38,rough,iceMask);
+   vec3 dx=dFdx(w),dy=dFdy(w);vec2 du=dFdx(grain),dv=dFdy(grain);
+   vec3 T=cross(dy,n)*du.x+cross(n,dx)*dv.x;
+   vec3 B=cross(dy,n)*du.y+cross(n,dx)*dv.y;
+   vec2 bump=texture(frostNormal,grain).rg*2.-1.;
+   n=normalize(n+(T*bump.x+B*bump.y)*inversesqrt(max(1e-24,max(dot(T,T),dot(B,B)))));
+   #endif
    sheen=.065;
    #ifdef GROUND
    vec2 t=(w.xz-origin)/32.+.5;

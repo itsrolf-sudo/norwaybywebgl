@@ -1,3 +1,4 @@
+import {snowman} from './snowman.js'
 import { bed, grooves, kicksled, sledX, sledZ } from './kicksled.js'
 import { partition } from './geo.js'
 import * as T from 'three'
@@ -274,10 +275,11 @@ function shrubs() {
   }
   partition(b.emit(opaque), 23, 4, -12)
 }
-export function land() {
+export function land(frostData) {
   footprints()
   groundMesh()
   kicksled(restHeight)
+  snowman(ground,frostData)
   outcrops()
   shrubs()
 }
