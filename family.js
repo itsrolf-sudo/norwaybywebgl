@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { gl, camera, scene, U } from './main.js'
-import { world, local, cabinFrame, clamp } from './geo.js'
+import { world, local, cabinFrame, clamp, sm } from './geo.js'
 import { ground } from './land.js'
 import { walkSound } from './sound.js'
 import { navigation, cabinSkin } from './companion.js'
@@ -96,6 +96,12 @@ async function prepare() {
       people.push({
         i,
         legs,
+        boots: legs.map(([, , foot]) =>
+          body
+            .getWorldQuaternion(new T.Quaternion())
+            .invert()
+            .multiply(foot.getWorldQuaternion(new T.Quaternion())),
+        ),
         seat,
         target,
         p,
@@ -183,16 +189,6 @@ function climb(g, inside) {
   root.updateWorldMatrix(true, true)
   const origin = root.getWorldPosition(new T.Vector3())
   const forward = new T.Vector3(0, 0, 1).applyQuaternion(root.getWorldQuaternion(new T.Quaternion()))
-  function aim(joint, from, to) {
-    const frame = joint.parent.getWorldQuaternion(new T.Quaternion()).invert()
-    joint.quaternion.premultiply(
-      new T.Quaternion().setFromUnitVectors(
-        from.applyQuaternion(frame).normalize(),
-        to.applyQuaternion(frame).normalize(),
-      ),
-    )
-    joint.updateMatrixWorld(true)
-  }
   for (const [side, [hip, knee, foot]] of g.legs.entries()) {
     const a = hip.getWorldPosition(new T.Vector3()),
       b = knee.getWorldPosition(new T.Vector3()),
@@ -207,19 +203,62 @@ function climb(g, inside) {
       .addScaledVector(forward, (planted - progress) * run - 0.04 - c.clone().sub(origin).dot(forward))
     target.y = (inside ? 0 : -5 * rise) + (planted + 0.5) * rise + 0.12 * g.scale + 0.12 * sin(PI * lift)
     target.lerp(c, 1 - weight)
-    const axis = target.clone().sub(a)
-    const length = clamp(axis.length(), 0.1, thigh + shin - 0.001)
-    axis.normalize()
-    const along = (thigh * thigh - shin * shin + length * length) / (2 * length)
-    const bend = forward.clone().addScaledVector(axis, -forward.dot(axis)).normalize()
-    const next = axis
-      .multiplyScalar(along)
-      .addScaledVector(bend, Math.sqrt(max(0, thigh * thigh - along * along)))
-    const orientation = foot.getWorldQuaternion(new T.Quaternion())
-    aim(hip, b.sub(a), next)
-    knee.getWorldPosition(b)
-    aim(knee, foot.getWorldPosition(c).sub(b), target.sub(b))
-    foot.quaternion.copy(knee.getWorldQuaternion(orientation.clone()).invert().multiply(orientation))
+    plant([hip, knee, foot], target, forward, a, b, c, thigh, shin)
+  }
+}
+function plant([hip, knee, foot], target, forward, a, b, c, thigh, shin, orientation) {
+  function aim(joint, from, to) {
+    const frame = joint.parent.getWorldQuaternion(new T.Quaternion()).invert()
+    joint.quaternion.premultiply(
+      new T.Quaternion().setFromUnitVectors(
+        from.applyQuaternion(frame).normalize(),
+        to.applyQuaternion(frame).normalize(),
+      ),
+    )
+    joint.updateMatrixWorld(true)
+  }
+  const axis = target.clone().sub(a)
+  const length = clamp(axis.length(), 0.1, thigh + shin - 0.001)
+  axis.normalize()
+  const along = (thigh * thigh - shin * shin + length * length) / (2 * length)
+  const bend = forward.clone().addScaledVector(axis, -forward.dot(axis)).normalize()
+  const next = axis
+    .multiplyScalar(along)
+    .addScaledVector(bend, Math.sqrt(max(0, thigh * thigh - along * along)))
+  orientation ??= foot.getWorldQuaternion(new T.Quaternion())
+  aim(hip, b.sub(a), next)
+  knee.getWorldPosition(b)
+  aim(knee, foot.getWorldPosition(c).sub(b), target.sub(b))
+  foot.quaternion.copy(knee.getWorldQuaternion(orientation.clone()).invert().multiply(orientation))
+}
+// Two short side steps into the gap, then hold both boots in cabin space
+// while the hips move back. Offsets are measured from the cushion center.
+function chairSteps(g, phase) {
+  const root = g.body
+  root.updateWorldMatrix(true, true)
+  const facing = root.getWorldQuaternion(new T.Quaternion())
+  const forward = new T.Vector3(0, 0, 1).applyQuaternion(facing)
+  for (const [side, leg] of g.legs.entries()) {
+    const [hip, knee, foot] = leg
+    const a = hip.getWorldPosition(new T.Vector3()),
+      b = knee.getWorldPosition(new T.Vector3()),
+      c = foot.getWorldPosition(new T.Vector3())
+    const lead = side === g.i
+    const start = lead ? 0.025 : 0.135
+    const first = sm(start, start + 0.125, phase),
+      second = sm(start + 0.22, start + 0.345, phase)
+    const stride = 0.5 * (first + second)
+    const lift = sin(PI * first) + sin(PI * second)
+    const lateral = (g.i ? 1 : -1) * (side ? 1 : -1)
+    const z = g.anchor.z + (g.seat.z - g.anchor.z) * stride + lateral * 0.112
+    const reach = (g.i ? 0.28 : 0.31) + (lead ? 0.025 : -0.025)
+    const target = world(g.seat.x + (g.i ? -1 : 1) * reach, g.p.y + 0.112 * g.scale + 0.067 * lift, z)
+    const blend = sm(0, 0.12, phase)
+    target.lerp(c, 1 - blend)
+    const orientation = foot
+      .getWorldQuaternion(new T.Quaternion())
+      .slerp(facing.clone().multiply(g.boots[side]), blend)
+    plant(leg, target, forward, a, b, c, a.distanceTo(b), b.distanceTo(c), orientation)
   }
 }
 function update(g, dt, player, h, slide, cat, robot) {
@@ -288,12 +327,16 @@ function update(g, dt, player, h, slide, cat, robot) {
     }
   } else if (g.settle < 1) {
     if (!g.anchor) g.anchor = p.clone()
-    if (abs(delta) < 0.15 && !nearPlayer(seat)) g.settle = min(1, g.settle + dt * 0.74)
+    if (abs(delta) < 0.15 && !nearPlayer(seat))
+      g.settle = min(1, g.settle + dt * (i === 2 ? 0.74 : i === 0 ? 0.39 : 0.315))
     const t = g.settle * g.settle * (3 - 2 * g.settle)
-    p.lerpVectors(g.anchor, seat, t)
+    p.lerpVectors(g.anchor, seat, i === 2 ? t : sm(0.035, 0.455, g.settle))
     p.y = g.anchor.y
   }
-  const t = g.settle * g.settle * (3 - 2 * g.settle)
+  const phase = g.settle
+  const dining = i < 2 && phase > 0
+  const t = dining ? sm(0.49, 0.87, phase) : phase * phase * (3 - 2 * phase)
+  const brace = dining ? sm(0.34, 0.62, phase) * (1 - sm(0.72, 1, phase)) : 0
   body.position.copy(p)
   body.rotation.y = g.yaw
   const center = g.bounds.center.copy(p).applyMatrix4(cabinFrame)
@@ -304,7 +347,8 @@ function update(g, dt, player, h, slide, cat, robot) {
   if (!body.visible || g.elapsed < (d > 11 ? 0.066 : d > 6 || g.settle === 1 ? 0.032 : 0)) return
   g.elapsed = 0
   g.mesh.geometry = d > 9 ? g.low : g.high
-  g.walk.time = (g.travel % 1) * g.walk.getClip().duration
+  const cycle = g.travel % 1
+  g.walk.time = (dining ? cycle + (0.5 - cycle) * sm(0, 0.22, phase) : cycle) * g.walk.getClip().duration
   g.walk.weight = 1 - t
   g.sit.weight = t
   g.sit.time = (clock + i * 0.21) % g.sit.getClip().duration
@@ -313,6 +357,15 @@ function update(g, dt, player, h, slide, cat, robot) {
   for (const { bone, rotation } of g.pose) rotation.copy(bone.quaternion)
   g.model.position.z = 0.22 * t * g.scale
   g.model.position.y = t * (seat.y - p.y - 0.51 * g.scale)
+  if (dining) {
+    const align = sm(0.035, 0.455, phase)
+    const cushion = sm(0.8, 0.87, phase) * (1 - sm(0.87, 0.98, phase))
+    g.model.position.z += (g.i ? 0.235 : 0.26) * align * (1 - t)
+    g.model.position.y -= 0.027 * brace + 0.012 * cushion + 0.016 * sin(phase * PI * 9) ** 2 * (1 - align)
+    g.chest.rotateX(0.32 * brace)
+    g.head.rotateX(-0.15 * brace + 0.075 * sm(0.15, 0.39, phase) * (1 - t))
+    chairSteps(g, phase)
+  }
   if (stair || porch) climb(g, stair)
   g.shadow.visible = !stair && !porch
   g.shadow.position.y = 0.009 + t * (seat.y - p.y)
