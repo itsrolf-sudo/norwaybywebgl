@@ -235,7 +235,7 @@ export function updateShadow() {
     scene.add(near)
   }
 }
-let updateChristmas, updateFlock, updateDrinks
+let updateChristmas, updateFlock, updateDrinks, updateDeer
 function draw(t) {
   if (paused()) return
   if (pendingSize || innerWidth !== viewportWidth || innerHeight !== viewportHeight) {
@@ -250,6 +250,7 @@ function draw(t) {
   updateChristmas?.(camera)
   updateDrinks?.(camera)
   updateFlock?.(t,camera)
+  updateDeer?.(t)
   U.tm.value = t
   camera.updateMatrixWorld()
   U.inv.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse)
@@ -655,6 +656,7 @@ async function init() {
     cancelAnimationFrame(previewFrame)
     document.getElementById('game').inert = false
     explorer.controls(!testing)
+    import("./deer.js").then(m=>m.mountDeer()).then(fn=>{updateDeer=fn;if(DEBUG)window.deerReady=true}).catch(console.error)
     if (testing) {
       loading.remove()
       return
