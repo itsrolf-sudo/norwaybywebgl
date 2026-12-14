@@ -1,3 +1,4 @@
+import { speech } from './speech.js'
 import { complete } from './checklist.js'
 import { fires } from './effects.js'
 import { V, U, camera } from './main.js'
@@ -512,16 +513,7 @@ export function preloadVoices() {
       const response = await fetch(resources['guest-' + i + '.mp3'])
       if (!response.ok) throw Error('Missing guest voice ' + i)
       const audio = await ctx.decodeAudioData(await response.arrayBuffer())
-      const samples = audio.getChannelData(0)
-      const envelope = new Float32Array(Math.ceil(audio.duration * 50) + 1)
-      const step = Math.round(audio.sampleRate / 50)
-      for (let k = 0; k < envelope.length - 1; k++) {
-        let power = 0
-        for (let j = k * step; j < Math.min(samples.length, (k + 1) * step); j++)
-          power += samples[j] * samples[j]
-        const level = Math.min(1, Math.max(0, (Math.sqrt(power / step) - 0.006) * 6))
-        envelope[k] = 0.55 * level + 0.45 * (envelope[k - 1] || 0)
-      }
+      const envelope = Uint8Array.from(atob(speech[i]), c => c.charCodeAt(0))
       return { audio, envelope }
     } catch (e) {
       console.warn(e)
@@ -538,9 +530,15 @@ export function voicePose(g) {
   const { x, y, z } = mouthPosition
   pan.setPosition(x, y + 0.04, z)
   const f = (ctx.currentTime - start) * 50
-  if (f < 0 || f >= envelope.length - 1) return 0
-  const k = Math.floor(f)
-  return envelope[k] + (envelope[k + 1] - envelope[k]) * (f - k)
+  if (f < 0 || f >= envelope.length / 3 - 1) return 0
+  const k = Math.floor(f), offset = 3 * k, t = f - k
+  g.voice.z = sample(envelope, offset + 1, t)
+  g.voice.w = sample(envelope, offset + 2, t)
+  return sample(envelope, offset, t)
+}
+
+function sample(data, k, t) {
+  return (data[k] + (data[k + 3] - data[k]) * t) / 255
 }
 
 async function line(guest, index, delay) {

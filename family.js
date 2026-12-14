@@ -36,30 +36,41 @@ function contact() {
 // These rigs have no jaw joint. Shape the lower lip, chin and cheeks in
 // unscaled bind coordinates, before skinning carries the face with the head.
 function speechMaterial(mesh, i) {
-  const voice = new T.Vector2()
+  const voice = new T.Vector4(0, 0, 0, 0)
   const material = mesh.material
   const shade = material.onBeforeCompile
-  const origin = new T.Vector3(0, [1.701, 1.681, 1.655][i], [0.14, 0.136, 0.116][i]).sub(mesh.position)
+  const origin = new T.Vector3(0, [1.699, 1.683, 1.655][i], [0.14, 0.136, 0.116][i]).sub(mesh.position)
   material.onBeforeCompile = (shader) => {
     shade(shader)
     shader.uniforms.speech = { value: voice }
     shader.uniforms.lips = { value: origin }
     shader.uniforms.unitScale = { value: mesh.scale.x }
     shader.vertexShader =
-      'uniform vec2 speech; uniform vec3 lips; uniform float unitScale;\n' +
+      'varying float lipShade; uniform vec4 speech; uniform vec3 lips; uniform float unitScale;\n' +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
         `
         #include <begin_vertex>
-        vec3 q=position*unitScale-lips;
-        if(speech.y>0. && abs(q.x)<.062 && abs(q.y)<.075 && q.z>-.07){
-          float front=smoothstep(-.07,-.012,q.z)*(1.-smoothstep(.034,.062,abs(q.x)));
-          float jaw=(1.-smoothstep(-.006,.004,q.y))*smoothstep(-.075,-.038,q.y);
-          float cheek=smoothstep(.009,.032,abs(q.x))*(1.-smoothstep(.005,.029,abs(q.y)));
-          transformed.y+=front*(.0023*cheek*speech.y-.007*jaw*speech.x)/unitScale;
-          transformed.z-=front*.002*jaw*speech.x/unitScale;
+        lipShade=0.;
+        if(speech.x+speech.z+speech.w>0.){
+          vec3 q=position*unitScale-lips;
+          if(abs(q.x)<.063 && abs(q.y)<.074 && q.z>-.06){
+            float x=abs(q.x);
+            float front=smoothstep(-.06,-.015,q.z)*(1.-smoothstep(.028,.063,x));
+            float lip=(1.-smoothstep(.017,.037,x))*(1.-smoothstep(.004,.018,abs(q.y)));
+            float jaw=(1.-smoothstep(-.005,.003,q.y))*smoothstep(-.074,-.041,q.y);
+            float corner=smoothstep(.008,.026,x)*(1.-smoothstep(.003,.024,abs(q.y)));
+            float upper=smoothstep(.000,.006,q.y)*lip;
+            vec3 offset=vec3(q.x*lip*(.115*speech.w-.19*speech.z),
+              (.0013*upper-.0075*jaw)*speech.x+.002*corner*speech.w,
+              .004*lip*speech.z-.0019*jaw*speech.x);
+            transformed+=front*offset/unitScale;
+            lipShade=.68*front*lip*(1.-smoothstep(.0006,.004,abs(q.y)))*speech.x;
+          }
         }`,
       )
+    shader.fragmentShader = 'varying float lipShade;\n' + shader.fragmentShader.replace(
+      '#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= 1. - lipShade;')
   }
   return voice
 }
@@ -455,6 +466,7 @@ function update(g, dt, player, h, slide, cat, robot) {
   g.elapsed += dt
   const d = center.distanceTo(camera.position)
   if (g.voice) {
+    g.voice.z = g.voice.w = 0
     const level = voicePose(g)
     g.voice.x = level
     g.voice.y = max(level, g.voice.y * Math.exp(-dt * 5))
