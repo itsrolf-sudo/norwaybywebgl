@@ -74,16 +74,23 @@ export function bathroom(a, b) {
   B(7.19, -2.56, -12.7, 4.39, 4.98, 4.99, 0x584e47, stone)
   B(7.18, 2.846, -12.7, 4.64, 0.254, 5.32, walnut, wood)
   B(7.19, 3.09, -12.7, 4.71, 0.274, 5.39, 0xfffaff, snow, null, 0.116)
+  a.saunaCut = []
   for (let z of [-10.27, -15.13]) {
+    if (z === -10.27) a.saunaCut.push(a.p.length)
     B(7.225, 1.34, z, 4.33, 2.76, 0.164, walnut, wood)
-    block(7.225, z, 4.33, 0.18, 0, 3.3)
+    if (z === -10.27) {
+      block(5.17,z,.3,.22,0,3.3)
+      block(7.75,z,3.28,.22,0,3.3)
+    } else block(7.225, z, 4.33, 0.18, 0, 3.3)
   }
   B(9.3, 1.34, -12.7, 0.18, 2.76, 4.69, walnut, wood)
   block(9.3, -12.7, 0.2, 4.72, 0, 3.3)
   for (let i = 0; i < 26; i++) {
     let x = 5.065 + (i + 0.5) * 0.166
-    for (let z of [-10.177, -15.223])
+    for (let z of [-10.177, -15.223]) {
+      if (z === -10.177 && i < 7) a.saunaCut.push(a.p.length)
       B(x, 1.35, z, 0.16, 2.72, 0.036, tint(walnut, 0.72 + rand() * 0.38), wood)
+    }
   }
   for (let i = 0; i < 30; i++)
     B(9.405, 1.35, -15.19 + (i + 0.5) * 0.166, 0.04, 2.72, 0.16, tint(walnut, 0.75 + rand() * 0.4), wood)
@@ -108,6 +115,7 @@ export function bathroom(a, b) {
   // Continuous substrate with filtered joints in the limestone material.
   B(7.15, -0.01, -12.7, 4.1, 0.024, 4.68, 0xb0aa9f, tile)
   B(9.2, 1.359, -12.7, 0.023, 2.718, 4.68, limestone, tile)
+  a.saunaCut.push(a.p.length)
   B(7.15, 1.359, -10.36, 4.1, 2.718, 0.024, 0xa2998e, tile)
   B(7.15, 1.359, -15.04, 4.1, 2.718, 0.024, slate, tile)
   B(5.104, 1.359, -13.48, 0.023, 2.718, 3.12, slate, tile)

@@ -9,6 +9,7 @@ import { a9Scale } from './speaker-scale.js'
 import { taps, updateTaps } from './taps.js'
 import * as T from 'three'
 import { V, U, scene, camera } from './main.js'
+import { inSauna, saunaBlocks, useSauna, updateSauna, saunaPrompt } from './sauna.js'
 import { inBath, slideBath, blockedByDoor } from './bath-view.js'
 export { startTV } from './television.js'
 import { toggleTV, updateTV, enableTVSound } from './television.js'
@@ -44,7 +45,7 @@ let feet = ground(0, 0),
   blend = 0
 let velocity = V()
 function deck(p) {
-  if (inBath(p)) return true
+  if (inBath(p) || inSauna(p)) return true
   return (
     (p.x > -3.23 && p.x < 4.99 && p.z >= -16.55 && p.z < -10.15) ||
     (p.x > -9.28 && p.x < 6.04 && p.z > -10.22 && p.z < 3.967)
@@ -77,7 +78,7 @@ export function onProperty(p) {
 export function allowed(x, z, contact = null) {
   let p = local(x, 0, z),
     h = level(p, x, z)
-  if ((h<1 && pantryBlocks(p)) || !onProperty(p) || blockedByDoor(p)) return false
+  if ((h<1 && pantryBlocks(p)) || !onProperty(p) || blockedByDoor(p) || saunaBlocks(p)) return false
   if (h > 2.185 && (p.x < -4.302 || p.x > 4.299)) return false
   if (abs(h - feet) > 0.34) return false
   if (!deck(p) && !stairs(p)) {
@@ -150,8 +151,9 @@ function look(x, y) {
 }
 const speakerId = 4 + taps.length, bowlId = speakerId + 1
 const speaker = new T.Vector3(), dirA9 = new T.Vector3()
-const switchId = bowlId + 2
+const switchId = bowlId + 2, saunaId = switchId + 2
 function interactNearby() {
+  if (interact >= saunaId) return useSauna(interact - saunaId)
   if (interact >= switchId) return flipSwitch(interact - switchId)
   if(interact===bowlId+1)return startPantry(kitchenLabel,pantrySound)
   if (interact === bowlId) return fill()
@@ -326,7 +328,7 @@ export function advance(dt, t, cat) {
     p = local(v.x, 0, v.z)
   let indoor =
     p.z < 0 && ((p.z > -10.11 && p.x > -9.11) || (p.z > -16.5 && p.x > -3.23)) && p.x < 4.997 && feet > -0.11
-  indoor ||= inBath(p)
+  indoor ||= inBath(p) || inSauna(p)
   slideBath(p, dt, cat)
   if(birdsPending)birdsPending=flyby(p,feet,performance.now()*.001)
   let open = abs(p.x) < 1.52 && abs(p.z) < 2.1
@@ -405,6 +407,11 @@ export function advance(dt, t, cat) {
   if (light >= 0) {
     interact = switchId + light
     msg = switchPrompt(light)
+  }
+  const sauna = updateSauna(p,camera,dt)
+  if (sauna >= 0) {
+    interact = saunaId + sauna
+    msg = saunaPrompt(sauna)
   }
   if ($('label').textContent !== msg) $('label').textContent = msg
   $('action').hidden = interact < 0 || !active

@@ -296,6 +296,7 @@ export const finish =
   screen +
   `
 uniform vec3 bowl;
+uniform vec4 saunaPlume;
 uniform float fire1;
 vec3 film(vec3 v){
  return (v*(1.94*v+.18))/(v*(1.87*v+1.08)+.215);
@@ -337,6 +338,15 @@ void main(){
    vec3 offset=rd*along-plume;
    float weight=1.-smoothstep(.04,.51,length(offset*vec3(1.,.58,1.)));
    if(weight>0.)sampleUV+=fire1*weight*vec2(.0016,.0007)*(noise(offset*2.6-vec3(0.,tm*.83,0.))-.5);
+ }
+ if(saunaPlume.w>0.){
+   vec3 delta=saunaPlume.xyz-eye;
+   float t=dot(delta,rd);
+   if(t>0. && t<d){
+     vec3 q=rd*t-delta;
+     float haze=1.-smoothstep(.025,.255,length(q*vec3(1.,.49,1.)));
+     if(haze>0.) sampleUV+=vec2(.003,.0013)*saunaPlume.w*haze*(noise(q*8.-vec3(0.,tm*2.,0.))-.5);
+   }
  }
  vec3 c=texture(hdr,sampleUV).rgb;
  bool isSky=z>.9999999;

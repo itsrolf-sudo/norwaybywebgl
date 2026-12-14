@@ -67,6 +67,7 @@ export function add(params) {
 }
 add({
   tm: 0,
+  saunaPlume: new T.Vector4(),
   roomLights: new T.Vector2(1, 1), // Living room, kitchen
   tapAngles: V(0,0,0),
   solar: sun,

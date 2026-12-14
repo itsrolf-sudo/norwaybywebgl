@@ -336,3 +336,39 @@ export function switchClick(position, on) {
   burst(white, pan, .028, .074, 1680, .015, 'bandpass')
   setTimeout(() => pan.disconnect(), 350)
 }
+
+let stove
+export function stoveSound(position, heat, nearby) {
+  if (!ctx) return
+  if (!enabled || !nearby || !heat) {
+    if (stove) {
+      const {pan,source,gain}=stove
+      gain.gain.setTargetAtTime(0,ctx.currentTime,.08)
+      source.stop(ctx.currentTime+.5)
+      source.onended=()=>pan.disconnect()
+      stove=null
+    }
+    return
+  }
+  if (!stove) {
+    const pan=ctx.createPanner(), gain=ctx.createGain(), source=ctx.createBufferSource()
+    const band=ctx.createBiquadFilter()
+    band.type='bandpass'
+    band.frequency.value=1760
+    source.buffer=white
+    source.loop=true
+    gain.gain.value=0
+    pan.setPosition(...position.toArray())
+    pan.refDistance=.84
+    pan.rolloffFactor=1.8
+    source.connect(band).connect(gain).connect(pan).connect(master)
+    source.start()
+    stove={source,gain,pan,next:ctx.currentTime+1}
+  }
+  stove.gain.gain.setTargetAtTime(.034*heat,ctx.currentTime,.22)
+  if (ctx.currentTime>stove.next) {
+    burst(white,stove.pan,.045,.079*heat,1900+Math.random()*2400,0,'bandpass')
+    burst(brown,stove.pan,.078,.105*heat,800,.015)
+    stove.next=ctx.currentTime+1.4+Math.random()*5
+  }
+}

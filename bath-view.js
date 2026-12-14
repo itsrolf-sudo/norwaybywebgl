@@ -1,3 +1,4 @@
+import { installSauna, saunaView, inSauna, doorOffset } from './sauna.js'
 import * as T from 'three'
 import { V, U, near, scene } from './main.js'
 import { Batch, wood, metal, C, S, world, local, cabinFrame, clamp } from './geo.js'
@@ -132,6 +133,7 @@ export function fitBath(g, material, index, trimIndex) {
   mirror.rotateY(-Math.PI / 2)
   mirror.layers.enable(3)
   room.add(mirror)
+  installSauna()
 }
 
 export function bathShadow() {
@@ -142,17 +144,19 @@ export function bathShadow() {
 export function renderCabin(renderer, camera, t, pet) {
   const mask = camera.layers.mask
   bathView(renderer, camera, t, pet)
-  if (room.visible && amount === 0) {
+  if (room.visible && amount === 0 && !showWindow) {
     camera.layers.set(1)
     camera.layers.enable(3)
   }
   renderer.render(scene, camera)
   camera.layers.mask = mask
 }
+let showWindow, previousSlide
 function bathView(renderer, camera, t, pet) {
   const eye = camera.position
   const p = local(eye.x, eye.y, eye.z)
-  const inside = inBath(p)
+  const inside = inBath(p) || inSauna(p)
+  showWindow = saunaView(p,camera,amount)
   room.visible = false
   if (!inside && (amount === 0 || p.x > 5 || p.z > -9.8 || p.z < -16.55 || p.y > 2.85)) return
   frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
@@ -163,7 +167,7 @@ function bathView(renderer, camera, t, pet) {
   const cat = !!pet && pet.p.x > (amount > 0 ? 3.3 : 4.9) && pet.p.z < -10
   if (
     lastCat === cat &&
-    previousAmount === amount &&
+    previousSlide === doorOffset && previousAmount === amount &&
     last.distanceToSquared(eye) < 0.000001 &&
     (!cat || t - lastRefresh < 0.06)
   )
@@ -173,6 +177,7 @@ function bathView(renderer, camera, t, pet) {
   if (amount > 0) probe.layers.enable(2)
   last.copy(eye)
   lastRefresh = t
+  previousSlide = doorOffset
   previousAmount = amount
   // Off-axis projection through the four edges of the mirror. The near
   // plane clips everything behind the silvering, including the exterior.

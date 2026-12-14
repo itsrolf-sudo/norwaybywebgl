@@ -239,11 +239,16 @@ export function lodge(samples, sculpture, circuits) {
         )
     }
     B((x + x2) / 2, h + floor, (z + z2) / 2, abs(x - x2) + 0.068, 0.048, abs(z - z2) + 0.068, bronze, metal)
+    if (x === 6.02) z2 = -7.25
     block((x + x2) / 2, (z + z2) / 2, abs(x - x2) + 0.05, abs(z2 - z) + 0.05, floor, floor + h)
   }
   rail(-9.29, 3.855, -4.95, 3.855)
   rail(-9.29, 3.855, -9.29, -1)
+  // Terminate the side deck at the sauna. Keep the original nine panels
+  // for the seeded geometry and resize them after lightmap allocation.
+  const railStarts = [a.p.length,b.p.length]
   rail(6.02, 3.82, 6.02, -10.29)
+  const railEnds = [a.p.length,b.p.length]
   // Snow is now a continuous surface in thaw.js. Retain the seeded layout.
   for (let k = 0; k < 148; k++) rand()
   // Pitched roof, verge flashing, projecting eaves
@@ -1100,6 +1105,21 @@ export function lodge(samples, sculpture, circuits) {
   vinylBounds()
   if (sculpture) appendVinyl(a, sculpture)
   let bake = unwrap(a, samples)
+  for (const [i,batch] of [a,b].entries()) {
+    for(let j=railStarts[i];j<railEnds[i];j+=3){
+      const p=local(batch.p[j],batch.p[j+1],batch.p[j+2])
+      world(p.x,p.y,3.82+(p.z-3.82)*11.07/14.11).toArray(batch.p,j)
+    }
+  }
+  // Keep panel indices and the existing room light atlas stable. Trim the
+  // wall skins to the jamb and stop the exterior battens above the track.
+  a.saunaCut.forEach((start,i) => {
+    for (let j=start;j<start+72;j+=3) {
+      const p=local(a.p[j],a.p[j+1],a.p[j+2])
+      if (i && i<a.saunaCut.length-1) a.p[j+1]=Math.max(p.y,2.21)
+      else if (p.x<6.11) world(6.11,p.y,p.z).toArray(a.p,j)
+    }
+  })
   const mesh = a.emit(surface({ LODGE: 1 }, { side: T.FrontSide }))
   mesh.geometry.setAttribute('baked', new T.BufferAttribute(bake.light, 3))
   mesh.renderOrder = -1
