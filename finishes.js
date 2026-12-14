@@ -86,7 +86,41 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    strength=1.62;
    shine=.057;
  #else
- if(m==106.){
+ if(m>=107.){
+   // Project in cabin space to maintain a continuous grain across seams.
+   vec3 d=p-vec3(.316,3.581,-7.838);
+   uv=(d.xz+vec2(.47,.94)*d.y)*7.3;
+   vec3 fleck=texture(schist,uv).rgb;
+   vec3 micro=texture(twill,uv*2.83).rgb;
+   if(m==107.){
+     float radius=length(d.xz);
+     float edge=smoothstep(.123,.129,radius+.006*(fleck.b-.5));
+     vec2 cell=d.xz*415.;
+     float seed=hash(floor(cell));
+     float aa=clamp(fwidth(cell.x)+fwidth(cell.y),.03,.55)*.43;
+     float spot=step(.78,seed)*(1.-smoothstep(.14-aa,.14+aa,length(fract(cell)-.5)));
+     spot+=smoothstep(.59,.75,micro.b+.44*(fleck.b-.5));
+     base*=mix(vec3(1.),vec3(.46,.27,.116),min(1.,spot+.92*edge));
+     base*=.84+.29*fleck.b;
+     dat=fleck; strength=.085; rough=.23+.16*micro.b; shine=.18;
+     // Soft occlusion around the irregular outline of the loaf.
+     vec2 loaf=abs(mat2(.943,.333,-.333,.943)*d.xz)/vec2(.094,.055);
+     float cover=dot(pow(loaf,vec2(2.67)),vec2(1.));
+     base*=.45+.55*smoothstep(.78,1.35,cover);
+   }else if(m==110.){
+     dat=micro;
+     float satin=texture(joinery,uv*vec2(.45,2.7)).b;
+     base*=.87+.16*satin+.095*micro.b;
+     rough=.325+.086*satin;strength=.047;shine=.115;
+   }else{
+     vec3 pores=texture(schist,uv*2.24).rgb;
+     float pit=1.-smoothstep(.275,.46,pores.b+.47*(fleck.b-.5));
+     float flour=smoothstep(.54,.73,fleck.b+.47*(micro.b-.5));
+     base*=max(.14,.44+.97*fleck.b+.34*(micro.b-.48)-pit*.63);
+     base=mix(base,vec3(.93,.71,.44),flour*(m==108.?.26:.21));
+     dat=mix(pores,fleck,.38);rough=.79;strength=m==111.?.41:1.43;shine=.026;
+   }
+ }else if(m==106.){
    rough=.226;shine=.095;strength=.045;
    dat=texture(hide,uv*3.).rgb;
    vec2 offset=p.xz-vec2(-8.32,-1.76);
@@ -786,7 +820,11 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    light+=vec3(1.,.414,.084)*(roomLights.x*.29*fall*fall)*(.25+.75*sat(dot(nl,normalize(offset))));
    if(p.y<.04)light*=smoothstep(.185,.279,rad)*(.51+.49*smoothstep(.24,.83,rad));
  }
- if(m>=100.){
+ if(m>=107.){
+   // Cool light from the panoramic windows balances the warm loft lamp.
+   light+=vec3(.16,.174,.214)*ao*(.47+.53*max(0.,nl.y));
+   if(m==110.)light+=vec3(.116,.058,.023)*ao;
+ }else if(m>=100.){
    light=mix(light,vec3(dot(light,vec3(.36,.49,.15))),.37)+vec3(.135,.152,.18)*ao;
    if(m==106.)light=mix(light,vec3(.74,.68,.61)*(.89+.22*nl.y-.14*nl.x),.72);
    if(m==100.)light=mix(light,vec3(dot(light,vec3(.36,.49,.15))),.53);
@@ -798,6 +836,10 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    vec3 window=normalize(vec3(-.58,.52,.74));
    light+=vec3(.254,.218,.194)*ao*(.23+.77*sat(dot(nl,window)));
    light*=1.+.16*ao;
+ }
+ if(m==1. && abs(p.y-3.581)<.001){
+   float gap=max(0.,length(p.xz-vec2(.316,-7.838))-.074);
+   light*=1.-.81*exp(-gap*48.);
  }
  vec3 color=base*light*(1.+fr*fuzz);
  float gloss=highlight(vl,nl,toKey,rough);

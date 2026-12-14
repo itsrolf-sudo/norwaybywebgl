@@ -1,3 +1,4 @@
+import { matpakke } from './matpakke.js'
 import { flue } from './flue.js'
 import {mountPantry} from "./pantry.js"
 import { dish } from './feeding.js'
@@ -646,7 +647,8 @@ export function lodge(samples, sculpture, circuits) {
   table(0.138, 3.14, -7.855, 0.824, 0.564, 0.441)
   // Preserve the seeded layout of the remaining decor after removing five stems.
   for (let i = 0; i < 5 * (4 + 7 * 3); i++) rand()
-  cup(0.316, 3.581, -7.838)
+  matpakke(a, 0.316, 3.581, -7.838)
+  for (let i = 0; i < 5; i++) rand() // Preserve the five former cup UV offsets.
   // Kitchen and dining wing
   B(-6.85, 0.358, -9.534, 4.23, 0.716, 0.81, frame, wood)
   block(-6.85, -9.534, 4.23, 0.819)
