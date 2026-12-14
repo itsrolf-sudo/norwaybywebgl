@@ -2,7 +2,7 @@ import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
-import { camera, gl, scene, V } from './main.js'
+import { camera, gl, scene, V, U } from './main.js'
 import { world, clamp, obstacle } from './geo.js'
 import { ground } from './land.js'
 import { cabinSkin } from './companion.js'
@@ -109,19 +109,31 @@ export async function mountDeer() {
   mesh.frustumCulled = false
   model.position.copy(world(0.32, 0, -24.6))
   model.rotation.y = -0.39 - 0.86
-  model.scale.setScalar(0.96)
+  model.scale.setScalar(0.96 * 1.15)
   scene.add(model)
-  obstacle(model.position.x, model.position.z, 0.45)
+  obstacle(model.position.x, model.position.z, 0.45 * 1.15)
   const { shadow, offsets } = grounding(model)
   const { points, phase } = vapor()
   const face = new T.Vector3()
   const mat = mesh.material
   mat.metalness = 0
   mat.normalScale.multiplyScalar(0.5)
-  cabinSkin(mat)
+  // Winter skylight and snow bounce replace the cabin's unshadowed key.
+  cabinSkin(
+    mat,
+    `vec3 nw=inverseTransformDirection(normal,viewMatrix);
+       vec3 sky=mix(vec3(.22,.20,.25),vec3(.19,.24,.38),nw.y*.5+.5);
+       float ndl=max(0.,dot(nw,solar));
+       float rim=pow(1.-abs(dot(normal,normalize(vViewPosition))),3.);
+       outgoingLight=diffuseColor.rgb*(sky+vec3(3.36,1.43,.63)*sun*(ndl+.15*rim))
+         +reflectedLight.indirectSpecular;`,
+  )
   const shade = mat.onBeforeCompile
   mat.onBeforeCompile = (s) => {
     shade(s)
+    deform(s)
+  }
+  function deform(s) {
     s.uniforms.expression = { value: face }
     s.uniforms.heights = { value: offsets }
     s.vertexShader =
@@ -147,10 +159,41 @@ export async function mountDeer() {
   const [neck, upper, head, chest, jaw] = bones
   const nose = head.worldToLocal(model.localToWorld(V(0, 1.29, 0.755)))
   const center = model.position.clone()
-  center.y += 0.94
-  const sphere = new T.Sphere(center, 1.4),
+  center.y += 0.94 * 1.15
+  const sphere = new T.Sphere(center, 1.4 * 1.15),
     frustum = new T.Frustum(),
     clip = new T.Matrix4()
+  // Reuse the lower-detail skinned mesh for a tightly cropped sun depth map.
+  const depth = new T.DepthTexture(256, 256)
+  depth.compareFunction = T.LessEqualCompare
+  depth.minFilter = depth.magFilter = T.LinearFilter
+  const tile = new T.WebGLRenderTarget(256, 256, { depthTexture: depth })
+  const sunCam = new T.OrthographicCamera(-1.6, 1.6, 1.6, -1.6, 0.1, 28)
+  sunCam.position.copy(center).addScaledVector(U.solar.value, 5)
+  sunCam.lookAt(center)
+  sunCam.updateMatrixWorld()
+  const caster = new T.MeshDepthMaterial({ side: T.DoubleSide })
+  caster.onBeforeCompile = deform
+  const castScene = new T.Scene()
+  castScene.overrideMaterial = caster
+  let castTime = -Infinity
+  function cast(t) {
+    const prev = gl.getRenderTarget(),
+      geometry = mesh.geometry
+    castScene.add(model)
+    mesh.geometry = low
+    try {
+      gl.setRenderTarget(tile)
+      gl.render(castScene, sunCam)
+      U.stagDepth.value = depth
+      U.stagMatrix.value.multiplyMatrices(sunCam.projectionMatrix, sunCam.matrixWorldInverse)
+      castTime = t
+    } finally {
+      gl.setRenderTarget(prev)
+      mesh.geometry = geometry
+      scene.add(model)
+    }
+  }
   let last = -10,
     blink = 3,
     twitch = 4,
@@ -184,7 +227,7 @@ export async function mountDeer() {
     const wave = t * 0.302 + 0.038 * Math.sin(t * 0.94),
       breath = Math.sin(wave * Math.PI * 2)
     const gaze = T.MathUtils.smoothstep(t - look, 0, 1.6) * (1 - T.MathUtils.smoothstep(t - look, 3.8, 6))
-    const yaw = 0.10 + 0.74 * gaze + 0.112 * Math.sin(t * 0.61) + 0.056 * Math.sin(t * 0.37)
+    const yaw = 0.1 + 0.74 * gaze + 0.112 * Math.sin(t * 0.61) + 0.056 * Math.sin(t * 0.37)
     bones.forEach((b, i) => b.quaternion.copy(original[i]))
     function rotate(b, axis, angle) {
       const v = axis.applyQuaternion(b.parent.getWorldQuaternion(new T.Quaternion()).invert())
@@ -204,6 +247,7 @@ export async function mountDeer() {
     jaw.rotateX(0.012 * breath)
     phase.value = (wave + 0.75) % 1
     points.visible = d < 14 && phase.value < 0.61
+    if (t - castTime > (d < 14 ? 0.085 : 0.22)) cast(t)
     if (points.visible) head.localToWorld(points.position.copy(nose))
   }
 }

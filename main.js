@@ -84,6 +84,8 @@ add({
   weather: weather.texture,
   smat: new T.Matrix4().multiplyMatrices(light.projectionMatrix, light.matrixWorldInverse),
   shadowTex: shadows.depthTexture,
+  stagDepth: shadows.depthTexture,
+  stagMatrix: new T.Matrix4().makeTranslation(10, 0, 0).multiply(new T.Matrix4().makeScale(0,0,0)),
   hdr: img.texture,
   zbuf: img.depthTexture,
   skymap: atmo.texture,

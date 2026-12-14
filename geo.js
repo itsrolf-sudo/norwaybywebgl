@@ -270,6 +270,10 @@ void main(){
 const fs =
   common +
   `
+#ifdef GROUND
+uniform sampler2DShadow stagDepth;
+uniform mat4 stagMatrix;
+#endif
 varying vec4 a;
 varying vec3 w,N;
 varying vec2 grain;
@@ -422,6 +426,18 @@ void main(){
   vec3 shift=w+n*.035;float rad=.047;
   occ=(occ+lightAt(shift+vec3(rad,0,0))+lightAt(shift-vec3(rad,0,0))+lightAt(shift+vec3(0,0,rad))+lightAt(shift-vec3(0,0,rad)))*.2;
  }
+ #ifdef GROUND
+ vec3 stag=(stagMatrix*vec4(w,1.)).xyz*.5+.5;
+ if(all(lessThan(abs(stag-.5),vec3(.49)))){
+   vec2 stepUV=vec2(.003, .0015);
+   float visibility=0.;
+   for(int i=0;i<4;i++){
+     visibility+=texture(stagDepth,stag+vec3(stepUV,-.001));
+     stepUV=vec2(-stepUV.y,stepUV.x);
+   }
+   occ*=visibility*.25;
+ }
+ #endif
  float trans=sunlit(w);
  float exposure=occ*(.194+.806*trans);
  float shade=sat((dot(n,solar)+sss)/(1.+sss));

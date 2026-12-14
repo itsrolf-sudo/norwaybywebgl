@@ -298,7 +298,7 @@ export async function companion(bytes) {
   return { update, p, nav, model, rig }
 }
 
-export function cabinSkin(material){
+export function cabinSkin(material, lighting = 'outgoingLight+=diffuseColor.rgb*vec3(2.5,1.16,.5)*sun*max(0.,dot(normal,mat3(viewMatrix)*solar));'){
   material.onBeforeCompile = (s) => {
     for (const name of ['weather', 'solar', 'smat', 'shadowTex']) s.uniforms[name] = U[name]
     s.vertexShader =
@@ -314,7 +314,7 @@ export function cabinSkin(material){
       `
      vec3 sc=(smat*vec4(catWorld,1.)).xyz*.5+.5;
      float sun=texture(shadowTex,sc-vec3(0,0,.00009))*texture2D(weather,(catWorld.xz-catWorld.y*solar.xz/solar.y)/5600.+.5).r;
-     outgoingLight+=diffuseColor.rgb*vec3(2.5,1.16,.5)*sun*max(0.,dot(normal,mat3(viewMatrix)*solar));
+     ${lighting}
      #include <opaque_fragment>`,
     )
   }
