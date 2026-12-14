@@ -1,3 +1,4 @@
+import { restoreLoftLight } from './loft-light.js'
 import { counterDinner, dinnerAtlas } from './dinner.js'
 import {valleyFlock} from "./valley-flock.js"
 import { printMasks } from './gift-paper.js'
@@ -473,6 +474,7 @@ async function init() {
   sheet.width = 0
   roomMap.dispose()
   for (let i = 0; i < width * height; i++) pixels[4 * i + 3] = shares[i]
+  restoreLoftLight(pixels)
   const circuits = shares.slice(width * height)
   const radiance = new T.DataTexture(new Uint8Array(pixels.buffer), width, height)
   radiance.magFilter = T.LinearFilter

@@ -817,7 +817,16 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
     bake.r=mix(bake.r,.063+.049*roomLights.x,fade);
     ao=mix(ao,.84-.48*exp(-max(0.,p.y-3.83)*6.)*smoothstep(.89,.55,p.x),fade);
  }
- float occ=lightAt(w+on*.024)*(.156+.844*sunlit(w));
+ // Cover the bilinear comparison footprint at grazing sun angles, including
+ // the raised rug border. Keep the original bias outside the loft receiver.
+ bool loftFloor=(m==1.||m==4.) && p.y>3.125 && p.y<3.161 && on.y>.99 && p.z< -7.3;
+ float bias=.024;
+ if(loftFloor){
+   float texel=86./float(textureSize(shadowTex,0).x);
+   float lip=.011+.021*(1.-smoothstep(3.13,3.149,p.y));
+   bias=max(bias,texel*sqrt(max(0.,1.-solar.y*solar.y))+lip);
+ }
+ float occ=lightAt(w+on*bias)*(.156+.844*sunlit(w));
  float ndl=sat(dot(n,solar)+.022);
  float windowLight=exp(min(0.,p.z)*.235)+.81*smoothstep(-4.5,-9.12,p.x);
  // Diffuse room bounce crosses the open stair bay. Preserve the loft
@@ -1249,10 +1258,12 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    float d=min(length(vec2(abs(q.x)-.274,q.y+.066)),length(q+vec2(0.,.403)));
    color*=1.-.72*exp(-d*72.)-.16*exp(-d*19.);
  }
- if((m==1.||m==4.) && p.y>3.12 && p.y<3.162 && nl.y>.95 && p.z< -8.47){
-   vec2 footprint=abs(p.xz-vec2(-.65,-9.375))-vec2(1.13,.394);
-   float gap=max(0.,length(max(footprint,0.))-.075);
-   color*=1.-.82*exp(-gap*16.);
+ // Sub-texel contact at the four 44 mm radius glides. The atlas
+ // already contains the larger base, arm and area-light shadows.
+ if(loftFloor && p.z< -8.8){
+   vec2 foot=abs(p.xz-vec2(-.65,-9.375))-vec2(1.055,.379);
+   float gap=max(0.,length(foot)-.043);
+   color*=1.-.58*exp(-gap*68.);
  }
  float metal=m==101.?1.:m==83.?1.:m==58.?1.:step(abs(m-3.),.01);
  color+=mix(vec3(1.),sqrt(base)*1.87,metal)*(specular*shine*.625+environment*(shine+fr*.277)*ao*(1.-.83*rough));
