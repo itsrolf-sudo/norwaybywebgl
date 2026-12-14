@@ -1,7 +1,7 @@
 import { complete } from './checklist.js'
 import { fires } from './effects.js'
 import { V, U, camera } from './main.js'
-let music, soundtrack,
+let music, soundtrack, musicBus,
   ctx,
   master,
   wind,
@@ -15,6 +15,9 @@ function init() {
   ctx = new AudioContext()
   master = ctx.createGain()
   master.connect(ctx.destination)
+  musicBus = ctx.createGain()
+  musicBus.connect(master)
+  if (DEBUG) window.guestMusicBus = musicBus
   soundtrack = new Audio(resources['morning-mist.mp3'])
   soundtrack.loop = true
   music = ctx.createGain()
@@ -22,7 +25,7 @@ function init() {
   soundtrack.addEventListener('playing', () => {
     music.gain.setTargetAtTime(speakerOn ? 0 : 0.18, ctx.currentTime, 0.7)
   })
-  ctx.createMediaElementSource(soundtrack).connect(music).connect(master)
+  ctx.createMediaElementSource(soundtrack).connect(music).connect(musicBus)
   white = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate)
   brown = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate)
   let s = white.getChannelData(0),
@@ -273,7 +276,7 @@ export function toggleSpeaker(position) {
     pan.setPosition(...position.toArray())
     const volume = ctx.createGain()
     volume.gain.value = 0.62
-    ctx.createMediaElementSource(player).connect(volume).connect(pan).connect(master)
+    ctx.createMediaElementSource(player).connect(volume).connect(pan).connect(musicBus)
   }
   if (speakerOn) {
     player.pause()
@@ -496,4 +499,103 @@ export function checklistSound(final) {
     for(const [i,hz] of [987.77,987.77,987.77,1174.66,1479.98,1975.53].entries())
       bell(hz,.91+[0,.16,.32,.64,.8,.98][i],.039)
   }
+}
+
+// Decode on checklist progress, outside the initial loading path.
+let voices,
+  speaking,
+  queue = Promise.resolve()
+export function preloadVoices() {
+  if (!ctx || voices) return
+  voices = [0, 1, 2, 3].map(async (i) => {
+    try {
+      const response = await fetch(resources['guest-' + i + '.mp3'])
+      if (!response.ok) throw Error('Missing guest voice ' + i)
+      const audio = await ctx.decodeAudioData(await response.arrayBuffer())
+      const samples = audio.getChannelData(0)
+      const envelope = new Float32Array(Math.ceil(audio.duration * 50) + 1)
+      const step = Math.round(audio.sampleRate / 50)
+      for (let k = 0; k < envelope.length - 1; k++) {
+        let power = 0
+        for (let j = k * step; j < Math.min(samples.length, (k + 1) * step); j++)
+          power += samples[j] * samples[j]
+        const level = Math.min(1, Math.max(0, (Math.sqrt(power / step) - 0.006) * 6))
+        envelope[k] = 0.55 * level + 0.45 * (envelope[k - 1] || 0)
+      }
+      return { audio, envelope }
+    } catch (e) {
+      console.warn(e)
+      return null
+    }
+  })
+}
+
+const mouthPosition = V()
+export function voicePose(g) {
+  if (speaking?.guest !== g) return 0
+  const { pan, start, envelope } = speaking
+  g.head.getWorldPosition(mouthPosition)
+  const { x, y, z } = mouthPosition
+  pan.setPosition(x, y + 0.04, z)
+  const f = (ctx.currentTime - start) * 50
+  if (f < 0 || f >= envelope.length - 1) return 0
+  const k = Math.floor(f)
+  return envelope[k] + (envelope[k + 1] - envelope[k]) * (f - k)
+}
+
+async function line(guest, index, delay) {
+  const clip = await voices[index]
+  if (!clip) return
+  const source = ctx.createBufferSource(),
+    pan = ctx.createPanner()
+  source.buffer = clip.audio
+  pan.refDistance = 2.5
+  pan.rolloffFactor = 0.52
+  pan.panningModel = 'HRTF'
+  source.connect(pan).connect(master)
+  // Short diffuse room reflections, shared by the dry and reflected spatial signal.
+  const room = ctx.createConvolver(),
+    wet = ctx.createGain()
+  const impulse = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.36), ctx.sampleRate)
+  const data = impulse.getChannelData(0)
+  for (let j = Math.floor(0.018 * ctx.sampleRate); j < data.length; j++)
+    data[j] = (2 * Math.random() - 1) * Math.exp((-6 * j) / data.length)
+  room.buffer = impulse
+  wet.gain.value = 0.105
+  pan.connect(room).connect(wet).connect(master)
+  const start = ctx.currentTime + delay
+  speaking = { guest, pan, start, envelope: clip.envelope }
+  voicePose(guest)
+  if (DEBUG) console.log('guest-line', index, start, clip.audio.duration, guest.p.z, guest.settle)
+  try {
+    await new Promise((resolve) => {
+      source.onended = resolve
+      source.start(start)
+    })
+  } finally {
+    speaking = null
+    source.disconnect()
+    setTimeout(() => {
+      pan.disconnect()
+      room.disconnect()
+      wet.disconnect()
+    }, 400)
+  }
+}
+
+export function exchange(guests, first) {
+  preloadVoices()
+  if (!voices) return
+  queue = queue
+    .then(async () => {
+      await voices[first]
+      musicBus.gain.setTargetAtTime(0.55, ctx.currentTime, 0.1)
+      try {
+        await line(guests[0], first, first === 0 ? 0.025 : 0.22)
+        await line(guests[1], first + 1, first === 0 ? 0.38 : 0.26)
+      } finally {
+        musicBus.gain.setTargetAtTime(1, ctx.currentTime, 0.38)
+      }
+    })
+    .catch(console.warn)
 }

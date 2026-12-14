@@ -5,11 +5,12 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { gl, camera, scene, U } from './main.js'
 import { world, local, cabinFrame, clamp, sm } from './geo.js'
 import { ground } from './land.js'
-import { walkSound } from './sound.js'
+import { walkSound, preloadVoices, exchange, voicePose } from './sound.js'
 import { navigation, cabinSkin } from './companion.js'
 
 const { sin, cos, hypot, atan2, min, max, abs, PI } = Math
-let retries = 0,
+let dialogueStage = 0,
+  retries = 0,
   loading,
   guests,
   nav,
@@ -30,6 +31,37 @@ function contact() {
   c.fillStyle = gradient
   c.fillRect(0, 0, 64, 64)
   return new T.MeshBasicMaterial({ map: new T.CanvasTexture(canvas), transparent: true, depthWrite: false })
+}
+
+// These rigs have no jaw joint. Shape the lower lip, chin and cheeks in
+// unscaled bind coordinates, before skinning carries the face with the head.
+function speechMaterial(mesh, i) {
+  const voice = new T.Vector2()
+  const material = mesh.material
+  const shade = material.onBeforeCompile
+  const origin = new T.Vector3(0, i === 0 ? 1.701 : 1.681, i === 0 ? 0.14 : 0.136).sub(mesh.position)
+  material.onBeforeCompile = (shader) => {
+    shade(shader)
+    shader.uniforms.speech = { value: voice }
+    shader.uniforms.lips = { value: origin }
+    shader.uniforms.unitScale = { value: mesh.scale.x }
+    shader.vertexShader =
+      'uniform vec2 speech; uniform vec3 lips; uniform float unitScale;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `
+        #include <begin_vertex>
+        vec3 q=position*unitScale-lips;
+        if(speech.y>0. && abs(q.x)<.062 && abs(q.y)<.075 && q.z>-.07){
+          float front=smoothstep(-.07,-.012,q.z)*(1.-smoothstep(.034,.062,abs(q.x)));
+          float jaw=(1.-smoothstep(-.006,.004,q.y))*smoothstep(-.075,-.038,q.y);
+          float cheek=smoothstep(.009,.032,abs(q.x))*(1.-smoothstep(.005,.029,abs(q.y)));
+          transformed.y+=front*(.0023*cheek*speech.y-.007*jaw*speech.x)/unitScale;
+          transformed.z-=front*.002*jaw*speech.x/unitScale;
+        }`,
+      )
+  }
+  return voice
 }
 
 async function prepare() {
@@ -86,7 +118,8 @@ async function prepare() {
         chest = model.getObjectByName('Spine2')
       // The animation mixer skips unchanged tracks. Restore the clip pose
       // before adding a fresh layer of gaze, breathing and stair correction.
-      const pose = [head, chest, ...legs.flat()].map((bone) => ({
+      const arm = model.getObjectByName(i === 0 ? 'RightForeArm' : 'LeftForeArm')
+      const pose = [head, chest, arm, ...legs.flat()].map((bone) => ({
         bone,
         rotation: bone.quaternion.clone(),
       }))
@@ -96,6 +129,8 @@ async function prepare() {
       people.push({
         i,
         legs,
+        arm,
+        voice: i < 2 ? speechMaterial(mesh, i) : null,
         boots: legs.map(([, , foot]) =>
           body
             .getWorldQuaternion(new T.Quaternion())
@@ -148,6 +183,7 @@ async function prepare() {
 }
 
 export function familyProgress(final) {
+  preloadVoices()
   requested ||= final
   if (!loading)
     loading = prepare().catch((e) => {
@@ -344,6 +380,12 @@ function update(g, dt, player, h, slide, cat, robot) {
   body.visible = frustum.intersectsSphere(g.bounds)
   g.elapsed += dt
   const d = center.distanceTo(camera.position)
+  if (g.voice) {
+    const level = voicePose(g)
+    g.voice.x = level
+    g.voice.y = max(level, g.voice.y * Math.exp(-dt * 5))
+    if (g.voice.y < 0.001) g.voice.y = 0
+  }
   if (!body.visible || g.elapsed < (d > 11 ? 0.066 : d > 6 || g.settle === 1 ? 0.032 : 0)) return
   g.elapsed = 0
   g.mesh.geometry = d > 9 ? g.low : g.high
@@ -373,6 +415,13 @@ function update(g, dt, player, h, slide, cat, robot) {
   const u = clock + i * 2
   g.head.rotateY(0.13 * sin(u * 0.71) * t)
   g.chest.rotateX(0.018 * sin(u * 2) * t)
+  if (g.voice?.y) {
+    const emphasis = g.voice.y
+    g.head.rotateX(0.052 * emphasis * sin(u * 5.2))
+    g.head.rotateY((i === 0 ? -1 : 1) * 0.075 * emphasis * (1 - t))
+    g.chest.rotateX(0.037 * emphasis)
+    g.arm.rotateX(-0.11 * emphasis * t)
+  }
   const lamps = U.roomLights.value
   const light = p.y > 2 || p.z > 0 ? 1 : p.x < -4.6 ? lamps.y : lamps.x
   g.mesh.material.color.setScalar(0.63 + 0.54 * light)
@@ -386,5 +435,13 @@ export function advanceFamily(dt, player, h, slide, cat, robot) {
   camera.updateMatrixWorld()
   frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
   for (const g of guests) update(g, min(0.04, dt), player, h, slide, cat, robot)
+  if (dialogueStage === 0 && guests[0].active && guests[0].p.z <= 0) {
+    dialogueStage = 1
+    exchange(guests, 0)
+  }
+  if (dialogueStage === 1 && guests[0].settle === 1 && guests[1].settle === 1) {
+    dialogueStage = 2
+    exchange(guests, 2)
+  }
   return guests.some((g) => g.active && abs(g.p.z) < 1.9 && abs(g.p.x) < 1.5)
 }

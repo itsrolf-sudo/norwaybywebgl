@@ -24,6 +24,7 @@ for (const n of [
   'ski-print.jpg',
   'cat-print.jpg', 'village.jpg', 'norway.jpg',
   'painting-1.png',
+  'guest-0.mp3','guest-1.mp3','guest-2.mp3','guest-3.mp3',
   'morning-mist.mp3',
   'music-for-speaker.mp3',
   'loft-tv.mp4',
