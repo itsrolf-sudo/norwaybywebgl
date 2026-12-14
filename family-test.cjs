@@ -27,6 +27,7 @@ const { chromium } = require('playwright-core')
     await p.waitForFunction(() => window.family, null, { timeout: 65000 })
     await p.evaluate(() => {
       window.dispatchEvent(new KeyboardEvent('keyup', { key: 'w' }))
+      television.on = false
       for (let j = 0; j < 1550; j++) {
         advance(0.033, j * 0.033, pet.p)
         if (j === 1000) {
@@ -75,6 +76,27 @@ const { chromium } = require('playwright-core')
         throw Error('Invalid dinner completion or pose')
       if (portion.lengthSq() !== 0 || wineState.levels.join() !== '125,125,0,125,125,0')
         throw Error('Incorrect portions or glass levels')
+    })
+    await p.waitForFunction(()=>family[1].talking===5)
+    await p.waitForFunction(()=>family[1].talking===null)
+    await p.evaluate(()=>advanceFamily(.04,{x:0,z:0},0,0))
+    await p.waitForFunction(()=>family[0].talking===6)
+    await p.waitForFunction(()=>family[0].talking===null)
+    await p.evaluate(()=>{
+      for(let j=0;j<525;j++)advanceFamily(.04,{x:0,z:0},0,0)
+      for(const on of [true,false,true,false]){
+        television.on=on
+        advanceFamily(.04,{x:0,z:0},0,0)
+      }
+    })
+    await p.waitForFunction(()=>family[2].talking===7)
+    await p.waitForFunction(()=>!family[2].pendingTV)
+    await p.evaluate(()=>{
+      for(const on of [true,false]){
+        television.on=on
+        advanceFamily(.04,{x:0,z:0},0,0)
+      }
+      if(family[2].pendingTV)throw Error('TV cooldown failed')
     })
   } finally {
     await browser.close()

@@ -201,7 +201,7 @@ export function connectTV(video, position) {
   pan.refDistance = 1.35
   pan.rolloffFactor = 1.65
   pan.setPosition(...position.toArray())
-  ctx.createMediaElementSource(video).connect(pan).connect(master)
+  ctx.createMediaElementSource(video).connect(pan).connect(musicBus)
 }
 
 let pedalPan
@@ -508,7 +508,7 @@ let voices,
   queue = Promise.resolve()
 export function preloadVoices() {
   if (!ctx || voices) return
-  voices = [0, 1, 2, 3, 4].map(async (i) => {
+  voices = [0, 1, 2, 3, 4, 5, 6, 7].map(async (i) => {
     try {
       const response = await fetch(resources['guest-' + i + '.mp3'])
       if (!response.ok) throw Error('Missing guest voice ' + i)
@@ -562,6 +562,7 @@ async function line(guest, index, delay) {
   wet.gain.value = 0.105
   pan.connect(room).connect(wet).connect(master)
   const start = ctx.currentTime + delay
+  guest.talking = index
   speaking = { guest, pan, start, envelope: clip.envelope }
   voicePose(guest)
   if (DEBUG) console.log('guest-line', index, start, clip.audio.duration, guest.p.z, guest.settle)
@@ -571,6 +572,7 @@ async function line(guest, index, delay) {
       source.start(start)
     })
   } finally {
+    guest.talking = null
     speaking = null
     source.disconnect()
     setTimeout(() => {
@@ -582,19 +584,20 @@ async function line(guest, index, delay) {
 }
 
 let responsePending = false
-export function exchange(guests, first) {
+export function exchange(guests, first, valid) {
   preloadVoices()
   if (!voices) return
-  const response = guests.length === 1
+  const response = first === 4
   if (response && responsePending) return
   if (response) responsePending = true
   queue = queue
     .then(async () => {
       await voices[first]
+      if (valid && !valid()) return
       musicBus.gain.setTargetAtTime(0.55, ctx.currentTime, 0.1)
       try {
-        await line(guests[0], first, first === 2 ? 0.22 : 0.025)
-        if (!response) await line(guests[1], first + 1, first === 0 ? 0.38 : 0.26)
+        await line(guests[0], first, first === 6 ? .48 : first >= 5 ? .16 : first === 2 ? 0.22 : 0.025)
+        if (guests.length > 1) await line(guests[1], first + 1, first === 0 ? 0.38 : 0.26)
       } finally {
         if (response) responsePending = false
         musicBus.gain.setTargetAtTime(1, ctx.currentTime, 0.38)

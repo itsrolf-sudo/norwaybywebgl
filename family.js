@@ -1,3 +1,4 @@
+import { television } from './lodge.js'
 import { startDining, dine } from './dining-motion.js'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -254,7 +255,7 @@ async function prepare() {
   nav = navigation()
   scene.add(rig)
   guests = people
-  if (DEBUG) Object.assign(window, { family: guests, advanceFamily })
+  if (DEBUG) Object.assign(window, { family: guests, advanceFamily, television })
 }
 
 export function familyProgress(final) {
@@ -475,7 +476,7 @@ function update(g, dt, player, h, slide, cat, robot) {
   body.visible = frustum.intersectsSphere(g.bounds)
   g.elapsed += dt
   const d = center.distanceTo(camera.position)
-  if (g.voice && !g.meal) {
+  if (g.voice && (!g.meal || g.meal.done)) {
     g.voice.z = g.voice.w = 0
     const level = voicePose(g)
     g.voice.x = level
@@ -520,7 +521,27 @@ function update(g, dt, player, h, slide, cat, robot) {
   const u = clock + i * 2
   g.head.rotateY(0.13 * sin(u * 0.71) * t)
   g.chest.rotateX(0.018 * sin(u * 2) * t)
-  if (!g.meal && g.voice?.y) {
+  if (g.settle === 1) {
+    const reacting = i === 2 && g.talking === 7
+    const chatting = i < 2 && (guests[1].talking === 5 || guests[0].talking === 6)
+    g.attention = T.MathUtils.damp(g.attention || 0, reacting || chatting ? 1 : 0, 5, step)
+    if (g.attention > .001) {
+      const focus = g.attention
+      if (i === 2) {
+        const direction = body.worldToLocal(camera.position.clone())
+        const yaw = clamp(atan2(direction.x,direction.z),-.93,.93)
+        g.look = T.MathUtils.damp(g.look || 0,yaw,6,step)
+        g.head.rotateY(.82*g.look*focus)
+        g.chest.rotateY(.18*g.look*focus)
+        g.head.rotateX(-.18*focus)
+      } else {
+        g.head.rotateY(-.115*sin(u*.71)*focus)
+        g.head.rotateX(focus*(.024*sin(3*u)+.03*g.voice.y))
+        g.chest.rotateX(.026*focus)
+      }
+    }
+  }
+  if ((!g.meal || g.meal.done) && g.voice?.y) {
     const emphasis = g.voice.y
     g.head.rotateX(0.052 * emphasis * sin(u * 5.2))
     g.head.rotateY((i === 0 ? -1 : 1) * 0.075 * emphasis * (1 - t))
@@ -549,6 +570,26 @@ export function advanceFamily(dt, player, h, slide, cat, robot) {
   if (dialogueStage === 1 && guests[0].settle === 1 && guests[1].settle === 1) {
     dialogueStage = 2
     Promise.resolve(exchange(guests, 2)).then(() => guests.slice(0,2).forEach(startDining))
+  }
+  const [man,woman,boy] = guests
+  if (dialogueStage === 2 && woman.meal?.done) {
+    dialogueStage = 3
+    Promise.resolve(exchange([woman],5)).then(() => { dialogueStage = 4 })
+  }
+  if (dialogueStage === 4 && man.meal?.done) {
+    dialogueStage = 5
+    exchange([man],6)
+  }
+  // Undefined on first sitting, then react only to a falling power edge.
+  if (boy.settle === 1) {
+    if (!television.on && boy.tvOn !== false && !boy.pendingTV && clock >= (boy.nextTV || 0)) {
+      boy.pendingTV = true
+      Promise.resolve(exchange([boy],7,()=>!television.on)).finally(()=>{
+        boy.pendingTV = false
+        boy.nextTV = clock + 20
+      })
+    }
+    boy.tvOn = television.on
   }
   return guests.some((g) => g.active && abs(g.p.z) < 1.9 && abs(g.p.x) < 1.5)
 }
