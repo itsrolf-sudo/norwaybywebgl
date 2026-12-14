@@ -18,6 +18,7 @@ varying vec3 irradiance;
 // World-space contact on the visible receiver, including split levels.
 uniform vec3 tvGlow;
 uniform vec3 robotPose;
+uniform float mealState;
 uniform vec3 catJoints[6];
 float catContact(vec3 pos, float up){
  const float scaleCat=1.0/${catSize};
@@ -39,6 +40,7 @@ float catContact(vec3 pos, float up){
 }
 #ifdef DINNER
 uniform sampler2D dinnerMap;
+varying vec3 dishPosition;
 #endif
 #ifdef VINYL
 uniform sampler2D vinylPaint,vinylDetail;
@@ -95,8 +97,8 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
      base*=max(.08,1.+1.45*(food.b-.53));
      if(m==0.)rough-=.08;
      // Gravy just laps over the lower face of the first slice.
-     float edge=(p.x+6.331)*1000.+270.*(p.z+9.363)+.47*(p.y-.98)*1000.;
-     float curve=edge+2.*sin((p.z+9.363)*204.)+5.*(food.b-.5);
+     float edge=dishPosition.x*1000.+270.*dishPosition.z+.47*(dishPosition.y-.0145)*1000.;
+     float curve=edge+2.*sin(dishPosition.z*204.)+5.*(food.b-.5);
      float sauce=1.-smoothstep(38.,42.,curve);
      base=mix(base,vec3(.265,.063,.016)*(1.+.18*cos(curve*.32)),sauce);
      shine=mix(.052,.1,sauce);
@@ -882,7 +884,7 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    toKey=vec3(-5.02,1.67,-9.511)-p;
  }
  #ifdef DINNER
-   toKey=vec3(-6.331,1.67,-9.511)-p;
+   toKey=(mealState>1.5?vec3(-6.948,2.09,-5.128):vec3(-6.331,1.67,-9.511))-p;
    light=mix(light,vec3(dot(light,vec3(.35,.52,.13))),.68)*(.57+.43*ao);
    if(m==55.){
      // Diffuse transmission in folded cabbage and berry skins.
@@ -928,10 +930,16 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  if(p.z>1. && p.y<.018)light*=1.-.81*exp(-max(0.,length(p.xz-vec2(-5.,2.68))-.31)*12.);
  // Thin tissue transmits diffuse light through the free end of the roll.
  if(m==59. && p.z< -10.972 && p.y<.584)light+=vec3(.61,.49,.38);
+ if(mealState>1.5 && m==4. && abs(p.y-.792)<.001){
+   vec2 q=p.xz+vec2(6.948,5.128);
+   q.x=abs(q.x)-.299;
+   q.y-=.941*clamp(round(q.y/.941),-1.,1.);
+   light*=.36+.64*smoothstep(.073,.141,length(q));
+ }
  if(m==18. && abs(p.y-.9655)<.001){
    float gap=max(0.,length(p.xz+vec2(4.951,9.59))-.064);
    float foot=length(p.xz+vec2(6.331,9.363));
-   light*=.28+.5*smoothstep(.074,.106,foot)+.22*smoothstep(.089,.153,foot);
+   if(mealState<.5)light*=.28+.5*smoothstep(.074,.106,foot)+.22*smoothstep(.089,.153,foot);
    light*=1.-.71*exp(-gap*42.);
  }
  if(m==18. && abs(p.y-.9655)<.001 && abs(p.x+5.071)<.11 && abs(p.z+9.249)<.16){

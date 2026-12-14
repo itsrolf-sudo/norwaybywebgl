@@ -176,3 +176,5 @@ export function updatePantry(dt,sound,camera){
     action=''
   }
 }
+
+export function handsBusy(){ return carry || !!action }

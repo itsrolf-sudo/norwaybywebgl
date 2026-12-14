@@ -316,9 +316,10 @@ export function workshop(a, b) {
     Y(x, y + 0.101, z, 0.053, 0.002, 0x2e160c, ceramic, null, 0.053, 24)
     ring(x + 0.069, y + 0.068, z, 0.031, 0.008, c, ceramic, [0, 0, 0])
   }
-  function setting(x, y, z, s) {
+  function setting(x, y, z, s, dishes) {
     group(x, y, z, (s * PI) / 2, () => {
       B(0, 0.003, 0, 0.593, 0.006, 0.392, 0x65584c, cloth)
+      const start = a.i.length
       for (let [r, h, c] of [
         [0.151, 0.006, 0xeae1d4],
         [0.114, 0.022, 0xa9a593],
@@ -346,6 +347,7 @@ export function workshop(a, b) {
       }
       B(0.002, 0.055, 0, 0.081, 0.017, 0.185, 0xd1b999, cloth, [0, 0.111, 0], 0.008)
       ring(0, 0.056, 0, 0.041, 0.004, brass, metal, [0, 0, 0])
+      if (dishes) dishes.push(...a.i.splice(start))
       for (let u of [-0.198, 0.19, 0.231]) {
         B(u, 0.015, 0.051, 0.018, 0.012, 0.146, brass, metal, null, 0.006)
         if (u < 0) {

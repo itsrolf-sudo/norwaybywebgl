@@ -1,3 +1,4 @@
+import { mountSettings } from './dinner.js'
 import { matrixDock, chassis } from './matrix.js'
 import { designLibrary } from './library.js'
 import { loftSofa } from './loft-sofa.js'
@@ -889,7 +890,7 @@ export function lodge(samples, sculpture, circuits) {
   for (let i = 0; i < 206; i++) rand()
   salad(a)
 
-  const dining = []
+  const dining = [], dishes = []
   table(-6.943, 0, -5.178, 1.095, 2.968, 0.786)
   for (let s of [-1, 1])
     for (let j = -1; j <= 1; j++) {
@@ -905,7 +906,7 @@ export function lodge(samples, sculpture, circuits) {
       dining.push({ x, z, s, first, end: a.p.length / 3 })
       if (samples) a.i.length = start
       block(x, z, 0.574, 0.531)
-      setting(-6.948 + s * 0.299, 0.786, z, s)
+      setting(-6.948 + s * 0.299, 0.786, z, s, samples ? dishes : null)
     }
   julemiddag(a, -6.948, .786, -5.078)
   for(let i=0;i<308;i++)rand() // Keep subsequent seeded decor identical.
@@ -1153,6 +1154,7 @@ export function lodge(samples, sculpture, circuits) {
     mesh.geometry.setAttribute('circuit', new T.BufferAttribute(circuits, 1))
     designLibrary()
     near.add(loftSofa(mesh.material))
+    mountSettings(mesh, dishes, scene)
     installDining(mesh, dining)
     mountBin(mesh.material)
     const g = mesh.geometry,

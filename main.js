@@ -69,6 +69,7 @@ export function add(params) {
 add({
   tm: 0,
   saunaPlume: new T.Vector4(),
+  mealState: 0,
   robotPose: V(.59,-10.55,1),
   roomLights: new T.Vector2(1, 1), // Living room, kitchen
   tapAngles: V(0,0,0),
@@ -598,7 +599,7 @@ async function init() {
   const vinylStart = samples.length - 3 * new DataView(vinylData.buffer).getUint16(0, true)
   const split = circuits.length - (samples.length - vinylStart) / 3
   lodge.lodge(samples.subarray(0, vinylStart), undefined, circuits.subarray(0, split))
-  counterDinner(dinnerData, geo, near)
+  counterDinner(dinnerData, geo, scene, U.mealState)
   const { displayVinyl } = await import('./vinyl.js')
   displayVinyl(vinylData, samples.slice(vinylStart), circuits.subarray(split))
   seed = 3894572356 // Keep the terrain and forest distribution independent of furniture edits.

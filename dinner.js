@@ -5,21 +5,25 @@ import * as T from 'three'
 export async function dinnerAtlas(url) {
   const bytes = await (await fetch(url)).arrayBuffer()
   const view = new DataView(bytes)
-  const word = i => view.getUint32(i, true)
-  if (word(12) !== 37 || word(44) !== 3) throw Error('Invalid dinner atlas format')
-  const start = word(80), length = word(88)
-  const data = new Blob([bytes.slice(start, start + length)]).stream()
+  const word = (i) => view.getUint32(i, true)
+  if (word(12) !== 37 || word(44) !== 3)
+    throw Error('Invalid dinner atlas format')
+  const start = word(80),
+    length = word(88)
+  const data = new Blob([bytes.slice(start, start + length)])
+    .stream()
     .pipeThrough(new DecompressionStream('deflate'))
   const pixels = new Uint8Array(await new Response(data).arrayBuffer())
-  if (pixels.length !== word(20)*word(24)*4) throw Error('Invalid dinner atlas dimensions')
-  const map = new T.DataTexture(pixels,word(20),word(24))
+  if (pixels.length !== word(20) * word(24) * 4)
+    throw Error('Invalid dinner atlas dimensions')
+  const map = new T.DataTexture(pixels, word(20), word(24))
   map.generateMipmaps = map.needsUpdate = true
   map.minFilter = T.LinearMipmapLinearFilter
   map.magFilter = T.LinearFilter
   return map
 }
 
-export function counterDinner(bytes, {cabinFrame, surface}, near) {
+export function counterDinner(bytes, { cabinFrame, surface }, scene, state) {
   const buffer = bytes.buffer
   let offset = bytes.byteOffset
   function take(Type, size) {
@@ -27,30 +31,157 @@ export function counterDinner(bytes, {cabinFrame, surface}, near) {
     offset += values.byteLength
     return values
   }
-  const [n,count] = take(Uint32Array, 2)
+  const [n, count] = take(Uint32Array, 2)
   const g = new T.BufferGeometry()
-  const xyz = Float32Array.from(take(Int16Array, 3*n), x => x/128000)
-  g.setAttribute('position', new T.BufferAttribute(xyz,3))
-  g.setAttribute('uv', new T.BufferAttribute(take(Uint16Array,2*n),2,true))
-  g.setAttribute('normal', new T.BufferAttribute(take(Int8Array,3*n),3,true))
-  const data = take(Uint8Array,6*n)
-  const finish = new Float32Array(n*4), light = new Uint8Array(n*3)
+  const xyz = Float32Array.from(take(Int16Array, 3 * n), (x) => x / 128000)
+  g.setAttribute('position', new T.BufferAttribute(xyz, 3))
+  g.setAttribute('uv', new T.BufferAttribute(take(Uint16Array, 2 * n), 2, true))
+  g.setAttribute(
+    'normal',
+    new T.BufferAttribute(take(Int8Array, 3 * n), 3, true),
+  )
+  const data = take(Uint8Array, 6 * n)
+  const finish = new Float32Array(n * 4),
+    light = new Uint8Array(n * 3)
   const color = new T.Color()
-  for(let i=0;i<n;i++){
-    const j=i*6
-    color.setRGB(data[j]/255,data[j+1]/255,data[j+2]/255,T.SRGBColorSpace).toArray(finish,4*i)
-    finish[4*i+3]=data[j+3]
-    light[3*i]=data[j+5]
-    light[3*i+1]=5
-    light[3*i+2]=data[j+4]
+  for (let i = 0; i < n; i++) {
+    const j = i * 6
+    color
+      .setRGB(
+        data[j] / 255,
+        data[j + 1] / 255,
+        data[j + 2] / 255,
+        T.SRGBColorSpace,
+      )
+      .toArray(finish, 4 * i)
+    finish[4 * i + 3] = data[j + 3]
+    light[3 * i] = data[j + 5]
+    light[3 * i + 1] = 5
+    light[3 * i + 2] = data[j + 4]
   }
-  g.setAttribute('surface',new T.BufferAttribute(finish,4))
-  g.setAttribute('baked',new T.BufferAttribute(light,3,true))
-  g.setAttribute('circuit',new T.BufferAttribute(new Uint8Array(n).fill(15),1))
-  offset += offset%2
-  g.setIndex(new T.BufferAttribute(take(Uint16Array,count),1))
-  const plate = new T.Mesh(g,surface({LODGE:1, DINNER:1},{side:T.DoubleSide}))
-  plate.name='Juletallerken'
-  plate.applyMatrix4(cabinFrame.clone().multiply(new T.Matrix4().makeTranslation(-6.331,.9655,-9.363)))
-  near.add(plate)
+  g.setAttribute('surface', new T.BufferAttribute(finish, 4))
+  g.setAttribute('baked', new T.BufferAttribute(light, 3, true))
+  offset += offset % 2
+  g.setIndex(new T.BufferAttribute(take(Uint16Array, count), 1))
+  plate = new T.InstancedMesh(
+    g,
+    surface({ LODGE: 1, DINNER: 1 }, { side: T.DoubleSide }),
+    6,
+  )
+  plate.name = 'Juletallerken'
+  plate.count = 1
+  meal = state
+  origin
+    .copy(cabinFrame)
+    .multiply(matrix.makeTranslation(-6.331, 0.9655, -9.363))
+  counter.setFromMatrixPosition(origin)
+  for (const side of [-1, 1])
+    for (let j = -1; j <= 1; j++) {
+      const place = cabinFrame
+        .clone()
+        .multiply(
+          matrix
+            .makeRotationY((side * Math.PI) / 2)
+            .setPosition(-6.948 + side * 0.299, 0.792, -5.128 + j * 0.941),
+        )
+      seats.push(place)
+    }
+  plate.setMatrixAt(0, origin)
+  scene.add(plate)
+}
+
+// Keep the original chart and vertex addresses, separating only the crockery
+// and napkin indices so the rest of the table never needs rebuilding.
+let settings,
+  plate,
+  meal,
+  action = '',
+  lift = 0
+const seats = [],
+  origin = new T.Matrix4(),
+  matrix = new T.Matrix4()
+const counter = new T.Vector3(),
+  point = new T.Vector3(),
+  dir = new T.Vector3()
+const tilt = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), 0.49)
+const held = new T.Quaternion(),
+  rotation = new T.Quaternion(),
+  size = new T.Vector3()
+export function mountSettings(mesh, indices, scene) {
+  const geometry = new T.BufferGeometry()
+  for (const [name, attr] of Object.entries(mesh.geometry.attributes))
+    geometry.setAttribute(name, attr)
+  geometry.setIndex(indices)
+  const box = new T.Box3()
+  for (const i of indices)
+    box.expandByPoint(
+      point.fromBufferAttribute(geometry.attributes.position, i),
+    )
+  geometry.boundingSphere = box.getBoundingSphere(new T.Sphere())
+  settings = new T.Mesh(geometry, mesh.material)
+  settings.name = 'Original table settings'
+  scene.add(settings)
+}
+export const holdingMeal = () => meal.value === 1
+const take = 'Pick up dinner plate',
+  serve = 'Serve all six plates',
+  back = 'Put plate back'
+export function useMeal() {
+  if (!action) return
+  if (action === serve) {
+    seats.forEach((pose, i) => plate.setMatrixAt(i, pose))
+    plate.count = 6
+    settings.visible = false
+    meal.value = 2
+  } else if (action === take) {
+    meal.value = 1
+    lift = 0
+  } else {
+    meal.value = 0
+    plate.setMatrixAt(0, origin)
+  }
+  plate.instanceMatrix.needsUpdate = true
+  plate.boundingSphere = null
+  action = ''
+}
+export function updateMeal(camera, dt, available) {
+  action = ''
+  if (meal.value === 2) return
+  if (holdingMeal()) {
+    // Keep a constant screen footprint in portrait and landscape.
+    lift = Math.min(1, lift + dt * 2.9)
+    const t = lift * lift * (3 - 2 * lift)
+    const half = Math.tan((camera.fov * Math.PI) / 360) * 0.21
+    point
+      .set(0, -0.65 * half, -0.21)
+      .applyQuaternion(camera.quaternion)
+      .add(camera.position)
+    point.lerp(counter, 1 - t)
+    point.y += 0.12 * Math.sin(t * Math.PI)
+    rotation
+      .setFromRotationMatrix(origin)
+      .slerp(held.copy(camera.quaternion).multiply(tilt), t)
+    size.setScalar(
+      1 + t * ((half * Math.min(0.41, camera.aspect * 0.72)) / 0.14 - 1),
+    )
+    plate.setMatrixAt(0, matrix.compose(point, rotation, size))
+    plate.instanceMatrix.needsUpdate = true
+    plate.boundingSphere = null
+    if (lift < 1) return
+  }
+  if (!available) return
+  camera.getWorldDirection(dir)
+  point.subVectors(counter, camera.position)
+  if (point.lengthSq() < 3.1 && point.normalize().dot(dir) > 0.946)
+    action = holdingMeal() ? back : take
+  else if (holdingMeal()) {
+    for (const pose of seats) {
+      point.setFromMatrixPosition(pose).sub(camera.position)
+      if (point.lengthSq() < 4.3 && point.normalize().dot(dir) > 0.78) {
+        action = serve
+        break
+      }
+    }
+  }
+  return action
 }

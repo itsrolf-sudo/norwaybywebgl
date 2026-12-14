@@ -191,6 +191,9 @@ const vs =
   definitions +
   `
 attribute vec4 surface;
+#ifdef DINNER
+varying vec3 dishPosition;
+#endif
 uniform vec3 tapAngles;
 #ifdef DINING
 attribute vec4 seatLight0,seatLight1,seatLight2,seatLight3,seatLight4,seatLight5;
@@ -236,7 +239,10 @@ void main(){
    N=N*cos(ang)+cross(axis,N)*sin(ang)+axis*dot(axis,N)*(1.-cos(ang));
    a.w=3.;
  }
- #ifdef USE_INSTANCING
+ #ifdef DINNER
+ dishPosition=position;
+ irradiance.r*=sqrt(roomLights.y);
+ #elif defined(USE_INSTANCING)
  #ifdef DINING
  vec4 light=gl_InstanceID==0?seatLight0:gl_InstanceID==1?seatLight1:gl_InstanceID==2?seatLight2:
             gl_InstanceID==3?seatLight3:gl_InstanceID==4?seatLight4:seatLight5;
