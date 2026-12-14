@@ -1,3 +1,4 @@
+import { vacuumPrompt, toggleVacuum, runVacuum, vacuum } from './vacuum.js'
 import {flyby,preloadBirds} from "./flyby.js"
 import { installSwitches, flipSwitch, updateSwitches, switchPrompt } from './switches.js'
 let birdsPending=true
@@ -153,6 +154,7 @@ const speakerId = 4 + taps.length, bowlId = speakerId + 1
 const speaker = new T.Vector3(), dirA9 = new T.Vector3()
 const switchId = bowlId + 2, saunaId = switchId + 2
 function interactNearby() {
+  if (interact === 1000) return toggleVacuum()
   if (interact >= saunaId) return useSauna(interact - saunaId)
   if (interact >= switchId) return flipSwitch(interact - switchId)
   if(interact===bowlId+1)return startPantry(kitchenLabel,pantrySound)
@@ -311,7 +313,7 @@ export function controls() {
       world,
       local,
       move,
-      obstacles,
+      obstacles, vacuum, toggleVacuum, runVacuum,
       rounds,
       ground,
       level,
@@ -412,6 +414,11 @@ export function advance(dt, t, cat) {
   if (sauna >= 0) {
     interact = saunaId + sauna
     msg = saunaPrompt(sauna)
+  }
+  runVacuum(dt,feet<.3?p:null,cat,pantryBlocks)
+  if(feet<.3 && vacuumPrompt(camera)){
+    interact=1000
+    msg=vacuum.running?'Stop MATRIX':'Start MATRIX'
   }
   if ($('label').textContent !== msg) $('label').textContent = msg
   $('action').hidden = interact < 0 || !active

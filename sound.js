@@ -372,3 +372,67 @@ export function stoveSound(position, heat, nearby) {
     stove.next=ctx.currentTime+1.4+Math.random()*5
   }
 }
+
+// Reuse the wind noise buffer and listener. Only create sources during a cycle.
+let motor
+export function vacuumSound(pos,event,speed){
+ const stop=event==='stop'||event==='charging'
+ if(!ctx)return
+ const t=ctx.currentTime
+ if(!motor&&enabled){
+   const pan=ctx.createPanner()
+   pan.refDistance=1.3
+   pan.rolloffFactor=1.65
+   pan.connect(master)
+   const sources=[]
+   function layer(freq,level,noise){
+     const src=noise?ctx.createBufferSource():ctx.createOscillator()
+     const gain=ctx.createGain()
+     if(noise){
+       src.buffer=white;src.loop=true
+       const filter=ctx.createBiquadFilter()
+       filter.type='bandpass';filter.frequency.value=freq
+       src.connect(filter).connect(gain)
+     }else{
+       src.frequency.value=freq
+       src.connect(gain)
+     }
+     gain.gain.value=level
+     gain.connect(pan)
+     src.start()
+     sources.push({src,gain})
+     return {src,gain}
+   }
+   motor={pan,sources,fan:layer(1240,0,true),tone:layer(286,0,false),wheel:layer(158,0,true)}
+ }
+ if(!motor)return
+ const {pan,sources,fan,tone,wheel}=motor
+ pan.setPosition(pos.x,pos.y+.075,pos.z)
+ if(stop||event==='start'){
+   const notes=event==='charging'?[660,880,1320]:stop?[784,523]:[523,784]
+   notes.forEach((freq,i)=>{
+     const osc=ctx.createOscillator(),env=ctx.createGain(),at=t+i*.103
+     osc.frequency.value=freq
+     env.gain.setValueAtTime(.0001,at)
+     env.gain.exponentialRampToValueAtTime(.064,at+.008)
+     env.gain.exponentialRampToValueAtTime(.0001,at+.144)
+     osc.connect(env).connect(pan)
+     osc.start(at);osc.stop(at+.15)
+   })
+ }
+ if(stop){
+   for(const {src,gain} of sources){
+     gain.gain.setTargetAtTime(0,t,.003)
+     src.stop(t+.018)
+   }
+   setTimeout(()=>pan.disconnect(),650)
+   motor=null
+   return
+ }
+ const power=event==='clean'?1:.34
+ fan.gain.gain.setTargetAtTime(.16*power,t,.17)
+ tone.gain.gain.setTargetAtTime(.017*power,t,.15)
+ tone.src.frequency.setTargetAtTime(182+power*119+speed*24,t,.2)
+ wheel.gain.gain.setTargetAtTime(.41*speed,t,.06)
+ wheel.src.playbackRate.setTargetAtTime(.56+speed,t,.08)
+}

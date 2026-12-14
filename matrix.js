@@ -1,6 +1,8 @@
 import * as T from "three";
-import { block } from "./geo.js";
+import { block, world } from "./geo.js";
 
+export let chassis
+export const rotors=[]
 // Millimetres from the rear of the dock. The bedroom batch also supplies baked AO.
 export function matrixDock(batch, bedroom) {
   const a = Object.create(batch);
@@ -12,7 +14,7 @@ export function matrixDock(batch, bedroom) {
       new T.Matrix4().makeRotationY(Math.PI).setPosition(0.59, -0.0015, -10.25),
     )
     .scale(new T.Vector3(0.001, 0.001, 0.001));
-  block(0.59, -10.486, 0.36, 0.46, 0, 0.35);
+  block(0.59, -10.38, 0.36, 0.26, 0, 0.35);
   const charcoal = 0x26282e,
     ink = 0x101014,
     alloy = 0x87878d;
@@ -66,6 +68,7 @@ export function matrixDock(batch, bedroom) {
   for (const x of [-32, 0, 32]) face(x, 170, 236, 1.25, 1, 0xebfbff, 125);
 
   // Split bumper, thin turned-metal trim and a recessed top plate.
+  const start=batch.i.length, brushRanges=[]
   for (const [y, r, h, c, m] of [
     [11, 157, 18, ink, 121],
     [22, 174, 9, ink],
@@ -107,6 +110,7 @@ export function matrixDock(batch, bedroom) {
     box(38 * s, 53, 478, 19, 1, 1, 0, alloy);
     a.box(s * 135, 53, 413, 32, 24, 4, ink, 123, [0, s * 0.874, 0], 2);
     disc(83.8, 13, 2, 0x38383c, 123, 409, 15 * s, 20);
+    const first=batch.i.length
     for (let j = 0; j < 3; j++)
       for (let k = -1; k <= 1; k++) {
         const t = 0.32 + j * 0.43 + k * 0.039;
@@ -124,6 +128,7 @@ export function matrixDock(batch, bedroom) {
           5,
         );
       }
+    brushRanges.push([first,batch.i.length,s])
   }
   const print = (y, z, w, h, row, flat = false) =>
     a.put(
@@ -138,9 +143,12 @@ export function matrixDock(batch, bedroom) {
       row,
       flat ? [-Math.PI / 2, 0, 0] : null,
     );
+  const end=batch.i.length
   print(290, 234.5, 80, 14, 124);
-  print(84, 365, 58, 10, 124, true);
+
   print(183, 235.6, 80, 13, 126);
+  const labels=batch.i.length
+  print(84, 365, 58, 10, 124, true);
   print(85, 409, 44, 10, 127, true);
   const mesh = batch.emit(bedroom.material, bedroom);
   mesh.renderOrder = -1;
@@ -162,6 +170,36 @@ export function matrixDock(batch, bedroom) {
   }
   g.setAttribute("baked", light);
   g.setAttribute("circuit", new T.BufferAttribute(circuit, 1));
+  // Share all vertex attributes. Only indices and local pivots differ.
+  const idx=g.index.array
+  const origin=world(.59,0,-10.55)
+  chassis=new T.Group()
+  chassis.position.copy(origin)
+  function part(indices,parent,pivot){
+    const geom=new T.BufferGeometry()
+    for(const [name,attr] of Object.entries(g.attributes))geom.setAttribute(name,attr)
+    geom.setIndex(indices)
+    const model=new T.Mesh(geom,mesh.material)
+    model.position.copy(pivot).negate()
+    model.renderOrder=-1
+    parent.add(model)
+  }
+  const body=[]
+  let from=start
+  for(const [first,last,s] of brushRanges){
+    body.push(...idx.subarray(from,first))
+    const hub=world(.59-s*.112,0,-10.645)
+    const axis=new T.Group()
+    axis.position.subVectors(hub,origin)
+    chassis.add(axis)
+    rotors.push(axis)
+    part(Array.from(idx.subarray(first,last)),axis,hub)
+    from=last
+  }
+  body.push(...idx.subarray(from,end),...idx.subarray(labels))
+  part(body,chassis,origin)
+  g.setIndex([...idx.subarray(0,start),...idx.subarray(end,labels)])
+  g.computeBoundingSphere()
 }
 
 // Use vacant space in the existing print atlas.

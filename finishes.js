@@ -17,6 +17,7 @@ export const materials = `
 varying vec3 irradiance;
 // World-space contact on the visible receiver, including split levels.
 uniform vec3 tvGlow;
+uniform vec3 robotPose;
 uniform vec3 catJoints[6];
 float catContact(vec3 pos, float up){
  const float scaleCat=1.0/${catSize};
@@ -120,7 +121,7 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    vec3 d=vec3(1.19-p.x,p.y+.0015,-10.40-p.z)/1.2;
    if(m>=124.){
      float row=m==126.?18.:m==127.?39.:0.;
-     if(m==125.)return vec3(1.42,1.72,2.4);
+     if(m==125.)return mix(vec3(.13,.18,.27),vec3(1.42,1.72,2.4),robotPose.z);
      base=pow(texture(skiPainting,(vec2(1470.,1350.+5.*row)+uv*vec2(400.,m==127.?75.:70.))/vec2(2000.,2240.)).rgb,vec3(2.2));
      rough=.32;shine=.05;
    }else if(m==122.){
@@ -1013,9 +1014,9 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    light*=1.-.8*exp(-max(0.,edge-1.)*4.);
  }
  if(m==1.&&abs(p.y+.0015)<.0015&&abs(p.z+10.40)<.4){
-   float robot=length(p.xz-vec2(.59,-10.55))-.165;
+
    float dock=length(max(abs(p.xz-vec2(.59,-10.38))-vec2(.136,.098),0.))-.032;
-   light*=1.-.83*exp(-max(0.,min(robot,dock))*41.);
+   light*=1.-.83*exp(-max(0.,dock)*41.);
    vec2 d=abs(p.xz-vec2(1.19,-10.40))/1.2;
    light*=1.-.74*exp(-length(d-vec2(.174,.097))*29.);
    light*=1.-.39*exp(-length(max(d-vec2(.19,.104),0.))*15.);
@@ -1284,6 +1285,10 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    float facing=max(0.,dot(nl,-normalize(delta+vec3(0.,0.,.001))));
    float spill=(.41+.94*facing)/(1.+5.*dot(delta,delta));
    color+=base*tvGlow*spill*ao*smoothstep(0.,.12,p.y-3.12+.1);
+ }
+ if(p.y<.045 && nl.y>.5 && m<120.){
+   vec2 gap=p.xz-robotPose.xy;
+   if(dot(gap,gap)<.12)color*=1.-.86*exp(-max(0.,length(gap)-.163)*39.);
  }
  return color*catContact(w,on.y);
 }
