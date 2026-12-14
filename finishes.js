@@ -727,6 +727,12 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
      rough=.48+.26*(pit.b-.5);shine=.24;
    }
  }else if(m==4.||m==12.||m==16.){
+   if(m==12. && abs(p.y-.02)<.002 && abs(p.x+6.948)<1.55 && abs(p.z+5.128)<1.65){
+     vec2 q=vec2(abs(p.x+6.948)-.915,p.z+5.128);
+     q.y=abs(q.y-.941*round(q.y/.941));
+     vec2 foot=vec2(min(abs(q.x-.256),abs(q.x+.211)),abs(q.y-.216));
+     base*=1.-.65*exp(-max(0.,length(foot)-.018)*75.)-.15*exp(-dot(q,q)*10.);
+   }
    uv*=m==12.?1.29:2.05;
    dat=m==12.?texture(checks,uv).rgb:texture(twill,uv).rgb;
    base*=max(.135,1.+(m==12.?3.08:1.33)*(dat.b-.5));
@@ -985,6 +991,12 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    light*=1.-.74*exp(-length(d-vec2(.174,.097))*29.);
    light*=1.-.39*exp(-length(max(d-vec2(.19,.104),0.))*15.);
  }
+ #ifdef DINING
+ // Soft bounce from the oak apron and the broad kitchen windows.
+ float seat=m==11.?1.:.4;
+ light+=seat*(.5+.5*ao)*(.44+.56*max(n.y,0.))*
+        (vec3(.114,.136,.172)+vec3(.17,.11,.067)*roomLights.y);
+ #endif
  vec3 color=base*light*(1.+fr*fuzz);
  float gloss=highlight(vl,nl,toKey,rough);
  float glow=highlight(vl,nl,toFire,rough);

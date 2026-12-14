@@ -1,3 +1,4 @@
+import { installDining } from './dining.js'
 import { riskrem } from './riskrem.js'
 import { wineRack } from './wine.js'
 import {suitcase} from './suitcase.js'
@@ -876,15 +877,21 @@ export function lodge(samples, sculpture, circuits) {
   for (let i = 0; i < 206; i++) rand()
   salad(a)
 
+  const dining = []
   table(-6.943, 0, -5.178, 1.095, 2.968, 0.786)
   for (let s of [-1, 1])
     for (let j = -1; j <= 1; j++) {
       let z = -5.128 + j * 0.941,
         x = -6.948 + s * 0.915
+      // Retain the original light probes and seeded offsets, but omit
+      // the proxy triangles from the rendered cabin.
+      const first = a.p.length / 3, start = a.i.length
       B(x, 0.427, z, 0.49, 0.105, 0.508, linen, cloth, null, 0.049)
       for (let u of [-1, 1])
         for (let f of [-1, 1]) B(x + u * 0.173, 0.198, z + f * 0.184, 0.056, 0.415, 0.049, cedar, wood)
       B(x + s * 0.242, 0.684, z, 0.098, 0.568, 0.516, oak, wood, [0, 0, -s * 0.106], 0.049)
+      dining.push({ x, z, s, first, end: a.p.length / 3 })
+      if (samples) a.i.length = start
       block(x, z, 0.574, 0.531)
       setting(-6.948 + s * 0.299, 0.786, z, s)
     }
@@ -1126,6 +1133,7 @@ export function lodge(samples, sculpture, circuits) {
   if (samples) {
     if (circuits.length !== mesh.geometry.attributes.position.count) throw Error('Stale cabin light bake')
     mesh.geometry.setAttribute('circuit', new T.BufferAttribute(circuits, 1))
+    installDining(mesh, dining)
     mountBin(mesh.material)
     const g = mesh.geometry,
       bed = new T.BufferGeometry(),

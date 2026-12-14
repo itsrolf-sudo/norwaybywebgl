@@ -192,7 +192,9 @@ const vs =
   `
 attribute vec4 surface;
 uniform vec3 tapAngles;
-#if defined(LODGE) && defined(USE_INSTANCING)
+#ifdef DINING
+attribute vec4 seatLight0,seatLight1,seatLight2,seatLight3,seatLight4,seatLight5;
+#elif defined(LODGE) && defined(USE_INSTANCING)
 attribute vec3 baked1, baked2;
 #endif
 varying vec4 a;
@@ -235,8 +237,17 @@ void main(){
    a.w=3.;
  }
  #ifdef USE_INSTANCING
+ #ifdef DINING
+ vec4 light=gl_InstanceID==0?seatLight0:gl_InstanceID==1?seatLight1:gl_InstanceID==2?seatLight2:
+            gl_InstanceID==3?seatLight3:gl_InstanceID==4?seatLight4:seatLight5;
+ float code=floor(light.a*255.+.5);
+ vec2 shares=vec2(floor(code/16.),mod(code,16.))/15.;
+ irradiance=light.rgb;
+ irradiance.r*=sqrt(max(0.,1.-dot(shares,1.-roomLights)));
+ #else
  if(gl_InstanceID==1)irradiance=baked1;
  if(gl_InstanceID==2)irradiance=baked2;
+ #endif
  grain+=float(gl_InstanceID)*vec2(.491,.267);
  #endif
  #endif
