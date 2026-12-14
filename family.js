@@ -542,7 +542,8 @@ function update(g, dt, player, h, slide, cat, robot) {
     if (g.voice.y < 0.001) g.voice.y = 0
   }
   if (!body.visible && (!g.meal || g.meal.done)) return
-  const interval = !body.visible ? .095 : d > 14 ? .05 : d > 9 || g.settle === 1 ? .032 : 0
+  const handling = d < 4 && g.meal && !g.meal.done && g.meal.t >= 0
+  const interval = !body.visible ? .095 : d > 14 ? .05 : d > 9 || (g.settle === 1 && !handling) ? .032 : 0
   if (g.elapsed < interval) return
   const step = Math.min(.14,g.elapsed)
   g.elapsed = 0
