@@ -378,7 +378,9 @@ export function bedroom(a, b, seat, panel) {
     photo(0.316, 0, -0.133, 0.311, 0.367, 47)
     stack(-0.484, 0, 0.043, 3, 0.958, 1)
     vase(0.576, 0, 0.043, 0.225, 5)
+    const oldCup = a.i.length
     cup(-0.073, 0, 0.176)
+    a.i.length = oldCup // Preserve the baked vertex addresses.
     stack(0.283, 1.105, -0.145, 4)
     vase(-0.42, 1.105, -0.11, 0.303, 0, 0xb68463)
   })

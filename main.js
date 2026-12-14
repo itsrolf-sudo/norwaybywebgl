@@ -208,9 +208,10 @@ export function updateShadow() {
   gl.render(shadowScene, light)
   scene.add(near)
 }
-let updateChristmas, updateFlock
+let updateChristmas, updateFlock, updateDrinks
 function draw(t) {
   updateChristmas?.(camera)
+  updateDrinks?.(camera)
   updateFlock?.(t,camera)
   U.tm.value = t
   camera.updateMatrixWorld()
@@ -548,6 +549,8 @@ async function init() {
   terraceSnow()
   const { christmasTree } = await import('./christmas.js')
   updateChristmas = christmasTree(spruceTips)
+  const { juleglogg } = await import('./glogg.js')
+  updateDrinks = juleglogg()
   weatherEffects.spindrift(land.ground, geo.local)
   updateShadow()
   lodge.loftScreen(gl, new T.WebGLRenderTarget(512, 256, {

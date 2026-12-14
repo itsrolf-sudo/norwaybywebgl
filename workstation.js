@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { U, near, scene } from './main.js'
-import { desk, coffee, chair, swivel, sling, display, macScale, keys } from './office.js'
+import { desk, chair, swivel, sling, display, macScale, keys } from './office.js'
 import { world, cabinFrame } from './geo.js'
 
 // Capture the room once from the glass, then project into that view as
@@ -128,31 +128,4 @@ export function workstation(renderer, target, wallpaper) {
   ink.rotateX(-Math.PI / 2)
   detail(ink, 2.5)
 
-  const vapor = new T.ShaderMaterial({
-    uniforms: { tm: U.tm },
-    transparent: true,
-    depthWrite: false,
-    vertexShader: `
-      varying vec2 st;
-      void main(){
-        st=uv;
-        vec4 view=modelViewMatrix*vec4(0.,0.,0.,1.);
-        view.xy+=position.xy;
-        gl_Position=projectionMatrix*view;
-      }`,
-    fragmentShader: `
-      varying vec2 st;
-      uniform float tm;
-      void main(){
-        float v=st.y,t=v*9.-tm*2.3;
-        float x=st.x-.5-.12*v*sin(t)-.07*sin(4.*v+tm);
-        float d=x+.06*sin(t*1.65);
-        float fog=exp(-x*x*62.)+.77*exp(-d*d*294.);
-        gl_FragColor=vec4(1.,.87,.75,.124*fog*(1.-v)*smoothstep(.0,.085,v)*(.68+.32*cos(t)));
-      }`,
-  })
-  const steam = new T.Mesh(new T.PlaneGeometry(0.172, 0.236), vapor)
-  steam.position.copy(pos(coffee))
-  steam.position.y += 0.24
-  detail(steam, 4.2)
 }

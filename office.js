@@ -387,6 +387,7 @@ export function office(a, b) {
     }
     group(...coffee, 0, () => {
       Y(0, 0.004, 0, 0.079, 0.008, 0x56301a, 11, null, 0.079, 28)
+      const oldCup = a.i.length
       pot(
         0,
         0.008,
@@ -411,6 +412,7 @@ export function office(a, b) {
       ring(0.068, 0.068, 0, 0.035, 0.008, 0xdec6aa, porcelain, [0, 0, 0])
       Y(0, 0.121, 0, 0.054, 0.002, 0x291306, porcelain, null, 0.054, 32)
       ring(0, 0.122, 0, 0.052, 0.0016, 0x985527, porcelain)
+      a.i.length = oldCup // Keep the coaster and the existing light atlas.
     })
     book(0.876, 0.76, -0.116, 0.307, 0.23, 0.034, -0.08, 0xcab79e)
     book(0.881, 0.794, -0.116, 0.288, 0.216, 0.027, 0.024, 0x493830)
