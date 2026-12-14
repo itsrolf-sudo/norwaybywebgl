@@ -22,12 +22,14 @@ canvas{display:block;width:100vw;height:100dvh}
 #meter::-webkit-progress-bar{background:transparent}
 #meter::-webkit-progress-value{background:white;border-radius:4px;transition:width .16s ease-out}
 #meter::-moz-progress-bar{background:white;border-radius:4px}
-#loading:focus-visible img{outline:1px solid;outline-offset:10px}
+#loading:focus-visible img{filter:brightness(1.2)}
 #loading.entered{opacity:0;pointer-events:none}
 @media(prefers-reduced-motion:reduce){#loading,#meter::-webkit-progress-value{transition:none}}
 </style><body><button id="loading" disabled><img src="PRELOADER_LOGO" alt="Norway by WebGL"><small id="loadtext" aria-live="polite"><progress id="meter" aria-label="Loading Norway by WebGL" max="100" value="2"></progress></small></button><div id="game" inert><canvas id="view"></canvas>
 <style>
 *{box-sizing:border-box}button{color:inherit;cursor:pointer;border:1px solid #ffffff36;background:rgba(17,16,25,.46);font:inherit;backdrop-filter:blur(18px);transition:background .24s}button:hover,button:focus-visible{background:#463d46da;border-color:#fff9}
+button,button:focus{outline:none;-webkit-tap-highlight-color:transparent}
+@media(forced-colors:active){button:focus-visible{outline:2px solid ButtonText}}
 nav{position:fixed;top:max(23px,env(safe-area-inset-top));right:24px;display:flex;gap:9px;transition:opacity .45s}
 nav button,#close{display:grid;place-items:center;border-radius:50%;width:39px;height:39px;padding:0}
 svg{width:18px;height:18px;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round;fill:none}
@@ -63,7 +65,7 @@ section .list button:hover{color:#ffcf96}
 @keyframes shade-in{from{opacity:0}}
 .sheet{position:relative;aspect-ratio:475/598;transform-origin:top left;filter:drop-shadow(0 11px 23px #10070255)}
 #tasks button{position:absolute;right:1%;top:1%;width:44px;height:44px;background:none;border:0;color:#302333;font:26px Georgia;backdrop-filter:none;line-height:1;border-radius:50%;padding:0}
-#tasks button:hover{background:#59453212}
+#tasks button:hover,#tasks button:focus-visible{background:#59453224}
 #tasks ol{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0;padding:0}
 #readyNote{position:fixed;top:12%;left:50%;transform:translateX(-50%);width:min(90vw,65dvh,560px);height:auto;pointer-events:none;filter:none;box-shadow:none}
 @media(prefers-reduced-motion:reduce){#tasks::backdrop{animation:none}}
