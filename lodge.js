@@ -957,7 +957,7 @@ export function lodge(samples, sculpture, circuits) {
   // Preserve the seeded finishes after removing the 13 counter pendant parts.
   for (let i = 0; i < 13; i++) rand()
   // Framed ski painting beside the lounge
-  const printW = 2.057, printH = printW * 1126 / 2000
+  const printW = 2.057, printH = printW * 941 / 1672
 
   const lightY = 1.986 + printH / 2 + 0.14
   // Back panel ends at x=4.795. Recess the level print 12 mm behind the rails.
@@ -1123,6 +1123,12 @@ export function lodge(samples, sculpture, circuits) {
   vinylBounds()
   if (sculpture) appendVinyl(a, sculpture)
   let bake = unwrap(a, samples)
+  // Fit the full ski print below the picture light after assigning the original light charts.
+  const [first, last, width, height] = a.bedroomPrint
+  const extra = width * 941 / 1672 - height
+  for (let j = first + 1; j < last; j += 3) {
+    if (a.p[j] < 1.963) a.p[j] -= extra
+  }
   for (const [i,batch] of [a,b].entries()) {
     for(let j=railStarts[i];j<railEnds[i];j+=3){
       const p=local(batch.p[j],batch.p[j+1],batch.p[j+2])

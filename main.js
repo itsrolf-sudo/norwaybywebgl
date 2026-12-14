@@ -351,9 +351,9 @@ async function init() {
     tex('vinyl-detail.jpg'),
     tex('ski-print.jpg'),
     tex('cat-print.jpg'), tex('village.jpg'), tex('norway.jpg'),
-    tex('new-painting.jpg'),
+    tex('living-ski.png'),
     tex('painting-1.png'),
-    tex('musical-cat-painting.jpg'),
+    tex('bedroom-skier.jpg'),
     tex('book-cover.jpg'),
     tex('hiro-book-cover.jpg'),
     tex('brunost.jpg'),
@@ -398,8 +398,8 @@ async function init() {
     atlas.width=2000
     atlas.height=2240
     const ctx=atlas.getContext('2d')
-    ctx.drawImage(skiPainting.image,0,0)
-    ctx.drawImage(skiPainting.image,0,1125,2000,1,0,1126,2000,14)
+    ctx.drawImage(skiPainting.image,0,0,2000,1126)
+    ctx.drawImage(atlas,0,1125,2000,1,0,1126,2000,14)
     ctx.drawImage(away.image,0,1140)
     skiPainting.image=atlas
     skiPainting.needsUpdate=true
