@@ -4,10 +4,12 @@ const art = document.getElementById('checklistArt')
 const decoded = art.decode().then(()=>true,()=>false)
 const tasks = ['cat','vacuum','groceries','food','wine','lights','music']
 const labels = ['Feed the cat','Start the vacuum cleaner','Get the groceries in the refrigerator','Serve the food','Serve the wine','Dim the living room lights','Start the music']
-const storageKey='norway.christmas.checklist.v1'
-let done=1, render
+const storageKey='norway.christmas.checklist.v2'
+let done=0, render
 try {
-  done |= Number(localStorage.getItem(storageKey)) & 127
+  // v1 always marked the cat fed. Carry over only the six earned flags.
+  const saved = localStorage.getItem(storageKey)
+  done = saved === null ? Number(localStorage.getItem('norway.christmas.checklist.v1')) & 126 : Number(saved) & 127
 } catch {}
 export function complete(task, silent=false) {
   const index=tasks.indexOf(task)
