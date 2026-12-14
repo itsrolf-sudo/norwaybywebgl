@@ -112,6 +112,8 @@ export function effects() {
    if(r.x>-9.7&&r.x<5.53&&r.y<.97&&r.y>-10.62&&p.y<7.55)size=0.;
    if(r.x> -3.47&&r.x<5.3&&r.y< -10.&&r.y> -16.63&&p.y<3.46)size=0.;
    if(r.x>4.9&&r.x<9.6&&r.y< -10.&&r.y> -15.4&&p.y<3.35)size=0.;
+   // Cabin-local sauna envelope including the sliding threshold and sprite radius.
+   if(r.x>4.97 && r.x<7.91 && r.y> -10.56 && r.y< -7.18 && p.y<3.15 && p.y>-.3)size=0.;
    c=vec4(.88,.82,.83,(.12+j*.62)*edge);
   }else if(k<2.){
    // Rise by convection, then bend into the same downwind direction as the clouds.

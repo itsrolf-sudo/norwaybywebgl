@@ -345,7 +345,10 @@ void main(){
    if(t>0. && t<d){
      vec3 q=rd*t-delta;
      float haze=1.-smoothstep(.025,.255,length(q*vec3(1.,.49,1.)));
-     if(haze>0.) sampleUV+=vec2(.003,.0013)*saunaPlume.w*haze*(noise(q*8.-vec3(0.,tm*2.,0.))-.5);
+     if(haze>0.){
+       vec3 flow=q*9.-vec3(0.,tm*2.5,0.);
+       sampleUV+=vec2(.004,.0026)*saunaPlume.w*haze*(vec2(noise(flow),noise(flow*1.63+3.))-.5);
+     }
    }
  }
  vec3 c=texture(hdr,sampleUV).rgb;

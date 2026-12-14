@@ -100,6 +100,7 @@ void main(){
  float rough=.52;
  if(m<2){
    if(m==1)uv=vec2(abs(N.x)>.6?p.y:p.x,p.z);
+   vec2 grain=uv;
    float board=floor(uv.x*7.5);
    uv.y+=sin(board*71.3)*9.;
    float jitter=fract(sin(board*4.7+floor(uv.y*1.12))*351.);
@@ -109,10 +110,28 @@ void main(){
    dat=texture(joinery,uv*vec2(3.2,.48)).rgb;
    base*=max(.32,1.+1.67*(dat.b-.5)+.54*(texture(joinery,uv*vec2(9.,.83)).b-.5));
    base*=1.-.66*exp(-r*r)+.097*sin(19.*r)*exp(-r);
+   float pores=texture(joinery,uv*vec2(17.,2.4)).b-.5;
+   base*=1.+.42*pores;
+   rough=clamp(.51+.22*pores+.12*(dat.b-.5),.36,.69);
+   if(m==1 && N.y>.8 && p.y<1. && p.x>6.55){
+     float start=p.y>.7?7.047:6.61;
+     float seam=abs(fract((grain.x-start)/.114+.5)-.5);
+     base*=1.-.24*smoothstep(.36,.49,seam);
+   }
  }else if(m==2 || m==3 || m==4){
    dat=m==4?texture(twill,uv*4.).rgb:texture(schist,(uv+p.y*.31)*(m==3?6.:1.62)).rgb;
    base*=max(.34,1.+(dat.b-.5)*1.68);
    rough=m==2?.39:.75;
+   if(m==3){
+     vec3 grit=texture(schist,(uv+p.z*.37+p.x*.63)*18.).rgb;
+     base*=.55+.76*grit.b;
+     dat.rg+=.44*(grit.rg-.5);
+     rough=.58+.33*grit.b;
+   }
+   if(m==4)base*=1.+.33*pow(1.-abs(dot(N,V)),3.);
+ }else if(m==5){
+   rough=.31;
+   base*=.89+.22*texture(schist,uv*8.).b;
  }else rough=.28;
  N=normalize(N+vec3(dat.r-.5,dat.g-.5,dat.r-dat.g)*(m==3?.81:.23));
  vec3 R=reflect(-V,N);
@@ -164,7 +183,7 @@ export function installSauna() {
   handle = world(5.72, 1.26, -10.075)
   aperture = new T.Box3().setFromCenterAndSize(handle, V(1.13, 2.6, 0.75))
   windowBox = new T.Box3().setFromCenterAndSize(world(6, 1.55, -7.4), V(1.6, 1.3, 0.85))
-  stoveBounds = new T.Sphere(world(hx, 1.14, hz), 1.12)
+  stoveBounds = new T.Sphere(world(hx, 1.28, hz), 1.58)
   U.saunaPlume.value.set(stove.x, 1.21, stove.z, 0)
   const mat = new T.ShaderMaterial({ uniforms: U, vertexShader, fragmentShader, side: T.DoubleSide })
   const shell = batch(),
@@ -384,6 +403,13 @@ function furnishings(b, rand) {
     5,
   )
   b.cyl(x, 0.575, z, 0.108, 0.003, 0x151210, 5, null, 0.108, 32)
+  // Rolled bucket lip and riveted bail.
+  b.put(new T.TorusGeometry(.122,.003,6,36).rotateX(Math.PI/2),x,.683,z,1,1,1,black,5)
+  for(const side of [-1,1]) b.ball(x+side*.119,.651,z,.006,.006,.006,0x80766a,5,null,8)
+  for(let i=0;i<16;i++){
+    const end=t=>V(x+.119*Math.cos(t),.651-.045*Math.sin(t),z+.122*Math.sin(t))
+    b.rod(end(i*pi/16),end((i+1)*pi/16),.0023,black,5,.0023,6)
+  }
   b.ball(x + 0.035, 0.584, z, 0.051, 0.02, 0.042, pine, 1, null, 14)
   b.rod(V(x + 0.024, 0.58, z), V(x - 0.129, 0.86, z + 0.055), 0.009, 0xd49450, 0, 0.014, 12)
   // Continuous cloth profile follows both seats. Ripple depth increases at the hem.
@@ -444,10 +470,20 @@ function steam() {
     transparent: true,
     depthWrite: false,
     vertexShader: `varying vec2 st;
+    uniform float tm;
+    varying float fade;
     void main(){st=uv;vec4 p=modelViewMatrix*vec4(0.,0.,0.,1.);
-      p.xy+=position.xy;gl_Position=projectionMatrix*p;}`,
+      float seed=float(gl_InstanceID);
+      float age=fract(tm*(.238+.009*seed)+seed*.381966);
+      fade=smoothstep(0.,.16,age)*(1.-smoothstep(.38,1.,age));
+      float phase=seed*9.17+age*4.;
+      p.xyz+=mat3(modelViewMatrix)*vec3((.075+.22*age)*sin(phase)+.26*age*age,
+         1.49*age,-.32*age*age+.095*cos(phase));
+      p.xy+=position.xy*vec2(.32+.79*age,.48+.61*age);gl_Position=projectionMatrix*p;}`,
     fragmentShader: `uniform highp sampler3D noise3;uniform float tm;uniform vec4 saunaPlume;
     varying vec2 st;
+    varying float fade;
+    uniform vec3 solar;
     void main(){
       float y=st.y,x=st.x-.5;
       vec3 q=vec3(st.x*.23,y*.41-tm*.105,tm*.064);
@@ -456,9 +492,12 @@ function steam() {
       float density=smoothstep(.32,.74,texture(noise3,q+f*.057).r*.74+.26*texture(noise3,q*2.37).r);
       float plume=exp(-x*x/(.009+y*.047))*smoothstep(0.,.12,y)*(1.-smoothstep(.27,1.,y));
       float pulse=.63+.37*sin(tm*1.51-y*5.+sin(tm*.83));
-      gl_FragColor=vec4(.96,.864,.78,.52*plume*density*pulse*smoothstep(.29,.95,saunaPlume.w));}`,
+      vec3 lit=vec3(.85,.59,.39)+vec3(.35,.46,.64)*(.34+max(0.,solar.y));
+      float edge=1.-smoothstep(.29,.5,abs(st.x-.5));
+      gl_FragColor=vec4(lit,.41*fade*edge*plume*density*(.56+pulse)*smoothstep(.29,.95,saunaPlume.w));}`,
   })
-  const plane = new T.Mesh(new T.PlaneGeometry(0.98, 1.31), mat)
-  plane.position.set(hx, 1.506, hz)
+  const plane = new T.InstancedMesh(new T.PlaneGeometry(1, 1), mat, 9)
+  plane.frustumCulled = false // saunaView tests the whole plume
+  plane.position.set(hx, .894, hz)
   return plane
 }
