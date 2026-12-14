@@ -10,6 +10,7 @@ export function complete(task) {
   if(index<0 || done & (1<<index))return
   done |= 1<<index
   render?.(index)
+  import('./family.js').then(({familyProgress})=>familyProgress(done===127))
 }
 
 const strokes=[

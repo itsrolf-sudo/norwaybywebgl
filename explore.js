@@ -1,3 +1,4 @@
+import { advanceFamily, familyBlocks } from './family.js'
 import { installChecklist } from './checklist.js'
 import { checklistSound } from './sound.js'
 import { updateWine, useWine, carryingWine } from './wine-service.js'
@@ -87,6 +88,7 @@ export function allowed(x, z, contact = null) {
   if ((h<1 && pantryBlocks(p)) || !onProperty(p) || blockedByDoor(p) || saunaBlocks(p)) return false
   if (h > 2.185 && (p.x < -4.302 || p.x > 4.299)) return false
   if (abs(h - feet) > 0.34) return false
+  if (familyBlocks(p,h)) return false
   if (!deck(p) && !stairs(p)) {
     for (let o of rounds)
       if (abs(o.x - x) < o.r + 0.31 && (x - o.x) ** 2 + (z - o.z) ** 2 < (o.r + 0.237) ** 2) return false
@@ -345,7 +347,7 @@ export function advance(dt, t, cat) {
   indoor ||= inBath(p) || inSauna(p)
   slideBath(p, dt, cat)
   if(birdsPending)birdsPending=flyby(p,feet,performance.now()*.001)
-  let open = abs(p.x) < 1.52 && abs(p.z) < 2.1
+  let open = advanceFamily(dt,p,feet,slide,cat,vacuum.cycle) || abs(p.x) < 1.52 && abs(p.z) < 2.1
   slide = clamp(slide + dt * (open ? 2.9 : -1.85))
   slider.position.set(-C * slide * 1.702, 0, -S * slide * 1.702)
   yaw += ((keys.arrowleft || 0) - (keys.arrowright || 0)) * dt * 1.65

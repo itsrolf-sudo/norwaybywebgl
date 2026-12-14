@@ -81,7 +81,7 @@ export function navigation() {
   }
   const parent = new Int32Array(cells.length),
     queue = new Int32Array(cells.length)
-  function path(p, target) {
+  function path(p, target, avoid) {
     const start = nearest(p),
       goal = nearest(target)
     parent.fill(-1)
@@ -92,7 +92,7 @@ export function navigation() {
       const c = cells[queue[k]]
       if (c === goal) break
       for (const n of c.links)
-        if (parent[n.id] < 0) {
+        if (parent[n.id] < 0 && !avoid?.(n)) {
           parent[n.id] = c.id
           queue[end++] = n.id
         }
@@ -162,25 +162,7 @@ export async function companion(bytes) {
     if (!m.isSkinnedMesh) return
     m.frustumCulled = false
     m.material.side = T.FrontSide
-    m.material.onBeforeCompile = (s) => {
-      for (const name of ['weather', 'solar', 'smat', 'shadowTex']) s.uniforms[name] = U[name]
-      s.vertexShader =
-        'varying vec3 catWorld;\n' +
-        s.vertexShader.replace(
-          '#include <project_vertex>',
-          '#include <project_vertex>\ncatWorld=(modelMatrix*vec4(transformed,1.)).xyz;',
-        )
-      s.fragmentShader =
-        `varying vec3 catWorld;uniform vec3 solar;uniform mat4 smat;uniform highp sampler2DShadow shadowTex;uniform sampler2D weather;\n` +
-        s.fragmentShader.replace(
-          '#include <opaque_fragment>',
-          `
-       vec3 sc=(smat*vec4(catWorld,1.)).xyz*.5+.5;
-       float sun=texture(shadowTex,sc-vec3(0,0,.00009))*texture2D(weather,(catWorld.xz-catWorld.y*solar.xz/solar.y)/5600.+.5).r;
-       outgoingLight+=diffuseColor.rgb*vec3(2.5,1.16,.5)*sun*max(0.,dot(normal,mat3(viewMatrix)*solar));
-       #include <opaque_fragment>`,
-        )
-    }
+    cabinSkin(m.material)
   })
   const toes = ['LeftFront', 'RightFront', 'LeftHind', 'RightHind'].map((name) =>
     model.getObjectByName(name + 'ToeBase'),
@@ -314,4 +296,26 @@ export async function companion(bytes) {
   }
   update(0)
   return { update, p, nav, model, rig }
+}
+
+export function cabinSkin(material){
+  material.onBeforeCompile = (s) => {
+    for (const name of ['weather', 'solar', 'smat', 'shadowTex']) s.uniforms[name] = U[name]
+    s.vertexShader =
+    'varying vec3 catWorld;\n' +
+    s.vertexShader.replace(
+      '#include <project_vertex>',
+      '#include <project_vertex>\ncatWorld=(modelMatrix*vec4(transformed,1.)).xyz;',
+    )
+    s.fragmentShader =
+    `varying vec3 catWorld;uniform vec3 solar;uniform mat4 smat;uniform highp sampler2DShadow shadowTex;uniform sampler2D weather;\n` +
+    s.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      `
+     vec3 sc=(smat*vec4(catWorld,1.)).xyz*.5+.5;
+     float sun=texture(shadowTex,sc-vec3(0,0,.00009))*texture2D(weather,(catWorld.xz-catWorld.y*solar.xz/solar.y)/5600.+.5).r;
+     outgoingLight+=diffuseColor.rgb*vec3(2.5,1.16,.5)*sun*max(0.,dot(normal,mat3(viewMatrix)*solar));
+     #include <opaque_fragment>`,
+    )
+  }
 }

@@ -21,7 +21,7 @@ if (
     'Enable WebGL 2 and hardware acceleration to enter'
   throw new Error('WebGL 2 unavailable')
 }
-const gl = new T.WebGLRenderer({
+export const gl = new T.WebGLRenderer({
   canvas,
   antialias: false,
   alpha: false,
