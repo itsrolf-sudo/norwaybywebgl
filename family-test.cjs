@@ -77,26 +77,76 @@ const { chromium } = require('playwright-core')
       if (portion.lengthSq() !== 0 || wineState.levels.join() !== '125,125,0,125,125,0')
         throw Error('Incorrect portions or glass levels')
     })
-    await p.waitForFunction(()=>family[1].talking===5)
-    await p.waitForFunction(()=>family[1].talking===null)
-    await p.evaluate(()=>advanceFamily(.04,{x:0,z:0},0,0))
-    await p.waitForFunction(()=>family[0].talking===6)
-    await p.waitForFunction(()=>family[0].talking===null)
-    await p.evaluate(()=>{
-      for(let j=0;j<525;j++)advanceFamily(.04,{x:0,z:0},0,0)
-      for(const on of [true,false,true,false]){
-        television.on=on
-        advanceFamily(.04,{x:0,z:0},0,0)
+    await p.waitForFunction(() => family[1].talking === 5)
+    await p.waitForFunction(() => family[1].talking === null)
+    await p.evaluate(() => advanceFamily(0.04, { x: 0, z: 0 }, 0, 0))
+    await p.waitForFunction(() => family[0].talking === 6)
+    await p.waitForFunction(() => family[0].talking === null)
+    await p.evaluate(() => {
+      for (let j = 0; j < 525; j++) advanceFamily(0.04, { x: 0, z: 0 }, 0, 0)
+      for (const on of [true, false, true, false]) {
+        television.on = on
+        advanceFamily(0.04, { x: 0, z: 0 }, 0, 0)
       }
     })
-    await p.waitForFunction(()=>family[2].talking===7)
-    await p.waitForFunction(()=>!family[2].pendingTV)
-    await p.evaluate(()=>{
-      for(const on of [true,false]){
-        television.on=on
-        advanceFamily(.04,{x:0,z:0},0,0)
+    await p.waitForFunction(() => family[2].talking === 7)
+    await p.waitForFunction(() => !family[2].pendingTV)
+    await p.evaluate(() => {
+      for (const on of [true, false]) {
+        television.on = on
+        advanceFamily(0.04, { x: 0, z: 0 }, 0, 0)
       }
-      if(family[2].pendingTV)throw Error('TV cooldown failed')
+      if (family[2].pendingTV) throw Error('TV cooldown failed')
+    })
+    await p.evaluate(() => {
+      window.ticks = (n) => {
+        for (let i = 0; i < n; i++) advance(0.04, 1 + i * 0.04)
+      }
+      window.aimAt = (x, z, X, Y, Z) => {
+        go(5)
+        camera.position.copy(world(x, 1.66, z))
+        look(
+          (0.016 - Math.atan2(x - X, z - Z) + 0.39) / 0.00221,
+          (-0.124 - Math.atan2(Y - 1.66, Math.hypot(x - X, z - Z))) / 0.00217,
+        )
+        ticks(2)
+        console.log(document.getElementById('label').textContent)
+      }
+      window.rack = (i) => aimAt(-5.48, -5.32, -4.589, 1.74 - i * 0.11, -5.32)
+      window.glass = (i) => {
+        let s = i < 3 ? -1 : 1,
+          z = -5.128 + ((i % 3) - 1) * 0.941 - s * 0.211
+        aimAt(-6.948 + s * 1.57, z - 0.3, -6.948 + s * 0.166, 1.006, z)
+      }
+    })
+    const press = async (n) => {
+      await p.keyboard.press('e')
+      await p.evaluate((n) => ticks(n), n)
+    }
+    for (const side of [-1, 1]) {
+      await p.evaluate((s) => {
+        aimAt(-6.94, -3.03, -6.948 + s * 0.299, 0.792, -4.187)
+        if (document.getElementById('label').textContent !== 'Refill plate') throw Error('No plate refill')
+      }, side)
+      await press(3)
+    }
+    await p.evaluate(() => rack(1))
+    await press(24)
+    for (const id of [2, 5]) {
+      await p.evaluate((i) => glass(i), id)
+      await press(110)
+    }
+    await p.evaluate(() => {
+      console.log("Refill check",wineState.remaining[1],portion.x,portion.y)
+      if (Math.abs(wineState.remaining[1] - 500) > .00001 || portion.x <= 0 || portion.y <= 0) throw Error('Refill failed')
+      for (let j = 0; j < 4000; j++) advanceFamily(0.04, { x: 0, z: 0 }, 0, 0)
+      if (
+        !family.slice(0, 2).every((g) => g.meal.done) ||
+        portion.lengthSq() ||
+        wineState.levels.join() !== '125,125,0,125,125,0'
+      )
+        throw Error('Second meal failed')
+      console.log('Second meal complete')
     })
   } finally {
     await browser.close()

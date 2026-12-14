@@ -578,7 +578,7 @@ export function advanceFamily(dt, player, h, slide, cat, robot) {
   }
   if (dialogueStage === 4 && man.meal?.done) {
     dialogueStage = 5
-    exchange([man],6)
+    Promise.resolve(exchange([man],6)).then(()=>{ man.meal.seconds = woman.meal.seconds = true })
   }
   // Undefined on first sitting, then react only to a falling power edge.
   if (boy.settle === 1) {

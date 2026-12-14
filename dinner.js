@@ -119,6 +119,7 @@ let settings,
   meal,
   action = '',
   lift = 0
+export const diners = []
 export const portions = new T.Vector2(1,1)
 const seats = [],
   origin = new T.Matrix4(),
@@ -146,11 +147,22 @@ export function mountSettings(mesh, indices, scene) {
   scene.add(settings)
 }
 export const holdingMeal = () => meal.value === 1
+let refillSeat = -1
+const refill = 'Refill plate'
 const take = 'Pick up dinner plate',
   serve = 'Serve all six plates',
   back = 'Put plate back'
 export function useMeal() {
   if (!action) return
+  if (action === refill) {
+    const diner = diners[refillSeat]
+    if (diner && diner.food === 8 && !diner.newFood) {
+      diner.newFood = true
+      portions.setComponent(refillSeat,1)
+    }
+    action = ''
+    return
+  }
   if (action === serve) {
     seats.forEach((pose, i) => plate.setMatrixAt(i, pose))
     plate.count = 6
@@ -170,7 +182,23 @@ export function useMeal() {
 }
 export function updateMeal(camera, dt, available) {
   action = ''
-  if (meal.value === 2) return
+  if (meal.value === 2) {
+    if (!available || !diners.length) return
+    camera.getWorldDirection(dir)
+    let best = .979
+    for (let i=0;i<diners.length;i++) {
+      if (diners[i].food !== 8 || diners[i].newFood) continue
+      point.setFromMatrixPosition(seats[i*3+2]).sub(camera.position)
+      if (point.lengthSq()>4.3) continue
+      const score = point.normalize().dot(dir)
+      if (score>best) {
+        best=score
+        refillSeat=i
+        action=refill
+      }
+    }
+    return action
+  }
   if (holdingMeal()) {
     // Keep a constant screen footprint in portrait and landscape.
     lift = Math.min(1, lift + dt * 2.9)

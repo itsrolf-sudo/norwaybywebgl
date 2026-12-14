@@ -1,3 +1,4 @@
+import { diners } from './dinner.js'
 import { complete } from './checklist.js'
 import * as T from 'three'
 import { camera, scene, U, V } from './main.js'
@@ -270,6 +271,9 @@ function move(b, p, q, scale, t, arc = 0) {
   b.quaternion.slerpQuaternions(motion.rotation, q, t)
   b.scale.setScalar(T.MathUtils.lerp(motion.scale, scale, t))
 }
+function refillGuest(id) {
+  return id === 2 ? diners[0] : id === 5 ? diners[1] : undefined
+}
 function begin(kind, id) {
   const b = bottles[held]
   motion = {
@@ -340,7 +344,7 @@ function animate(dt) {
         levels[m.id] += amount
         if (capacity - levels[m.id] < 0.00001) {
           levels[m.id] = capacity
-          if (allGlassesFull()) { served = true; complete('wine') }
+          if (!served && allGlassesFull()) { served = true; complete('wine') }
         }
         if (remaining[held] < 0.00001) remaining[held] = 0
         if (rippling >= 0 && rippling !== m.id) shape(rippling, 0)
@@ -360,6 +364,12 @@ function animate(dt) {
     move(b, hand, grip, scale, u, rack ? 0 : 0.19)
     if (rack) b.position.addScaledVector(side, -0.18 * smooth(t / 0.19) * (1 - u))
     if (u === 1) {
+      if (m.kind === 'recover') {
+        const diner = refillGuest(m.id)
+        if (diner?.wine === 4 && levels[m.id] > 0) {
+          diner.newWine = levels[m.id] / capacity
+        }
+      }
       motion = null
       placed[held] = false
     }
@@ -431,9 +441,9 @@ export function updateWine(dt, p, available) {
       selected = i
     }
   })
-  if (!served && selected >= 0 && remaining[held] > 0 && levels[selected] < capacity) {
+  if ((!served || refillGuest(selected)?.wine === 4) && selected >= 0 && remaining[held] > 0 && levels[selected] < capacity) {
     action = { kind: 'pour', id: selected }
-    return 'Pour glass ' + (selected + 1) + ' · ' + Math.ceil(remaining[held]) + ' ml left'
+    return (served ? 'Refill glass ' : 'Pour glass ') + (selected + 1) + ' · ' + Math.ceil(remaining[held]) + ' ml left'
   }
   if (!allGlassesFull()) return
   for (const { base } of glasses) {

@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { V, scene, U } from './main.js'
 import { placeParts, sm } from './geo.js'
-import { portions } from './dinner.js'
+import { portions, diners } from './dinner.js'
 import { drink } from './wine-service.js'
 import { tableSound } from './sound.js'
 
@@ -39,7 +39,8 @@ function move(parts, matrix) {
 function schedule(m) {
   m.sip = m.food === bites || (m.food >= m.nextSip && m.wine < sips)
   m.t = -0.6 - Math.random() * 2.6
-  m.speed = 0.88 + Math.random() * 0.23
+  m.speed = (m.seat ? 0.86 : 0.96) + Math.random() * 0.16
+  if (m.seat && !m.sip) m.t -= 0.32
   m.offset = 0.045 * Math.random() - 0.0225
 }
 
@@ -55,7 +56,7 @@ export function startDining(g) {
     for (const digit of ['Index', 'Middle', 'Ring', 'Pinky', 'Thumb'])
       for (let j = 1; j <= 3; j++) {
         const joint = bone(side + 'Hand' + digit + j)
-        if (joint) fingers.push([joint, digit === 'Thumb' ? 0.19 : j === 1 ? 0.65 : 0.87])
+        if (joint) fingers.push([joint, digit === 'Thumb' ? 0.19 : j === 1 ? 0.65 : 0.87, digit, j - 1])
       }
     for (const b of [...joints, ...fingers.map(([b]) => b)])
       if (!g.pose.some((p) => p.bone === b)) g.pose.push({ bone: b, rotation: b.quaternion.clone() })
@@ -71,6 +72,7 @@ export function startDining(g) {
     .applyMatrix4(g.mesh.bindMatrix)
     .applyMatrix4(skeleton.boneInverses[skeleton.bones.indexOf(g.head)])
   const m = (g.meal = {
+    seat: g.i,
     spine,
     arms,
     lips,
@@ -80,32 +82,64 @@ export function startDining(g) {
     nextSip: 1 + Math.round(Math.random()),
     blink: 1 + Math.random() * 4,
   })
+  diners[g.i] = m
   schedule(m)
   m.t -= g.i * 0.84
 }
 
 // Coordinates are in the seated guest's frame, +X towards their left.
-function solve(g, side, grip, weight, curl, roll, plant) {
+// Angular targets for the three phalanges, from knuckle to tip.
+const bowlGrip = {
+  Index: [0.43, 0.46, 0.38],
+  Middle: [0.53, 0.51, 0.4],
+  Ring: [0.65, 0.58, 0.45],
+  Pinky: [0.64, 0.75, 0.61],
+  Thumb: [0.75, 0.32, 0.22],
+}
+function solve(g, side, grip, weight, curl, roll, plant, glass) {
   const { joints, fingers } = g.meal.arms[side]
   const [shoulder, elbow, hand] = joints
   const sign = side ? -1 : 1
   const a = shoulder.getWorldPosition(V()),
     b = elbow.getWorldPosition(V()),
     c = hand.getWorldPosition(V())
-  const dir = V(-sign * (0.34 + roll * 0.38), -0.16 + roll * 0.42, 1).normalize()
-  const wrist = grip.clone().addScaledVector(dir, g.i ? -0.127 : -0.148)
-  wrist.y += 0.016 - 0.012 * roll
   const frame = g.body.matrixWorld
+  let wrist, orientation
+  if (glass) {
+    // Hand +X runs from pinky to index, +Y along fingers, +Z into the palm.
+    // Keep the wrist and finger bases in the same rotating frame as the bowl.
+    const basis = glass.clone().multiply(new T.Quaternion().setFromAxisAngle(up, 0.16 + 0.24 * roll))
+    const length = fingers.find(([, , digit, k]) => digit === 'Middle' && !k)[0].position.y * g.scale
+    wrist = V(-0.059 - 0.028 * (1 - curl), 0.116, 0.019 - length)
+      .applyQuaternion(basis)
+      .add(grip)
+    orientation = g.body
+      .getWorldQuaternion(new T.Quaternion())
+      .multiply(basis)
+      .multiply(new T.Quaternion(0.5, 0.5, 0.5, 0.5))
+  } else {
+    const dir = V(-sign * (0.34 + roll * 0.38), -0.16 + roll * 0.42, 1).normalize()
+    wrist = grip.clone().addScaledVector(dir, g.i ? -0.127 : -0.148)
+    wrist.y += 0.016 - 0.012 * roll
+    const y = dir.transformDirection(frame)
+    const x = V().crossVectors(up, y).normalize()
+    const z = V().crossVectors(x, y)
+    orientation = new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x, y, z))
+  }
   wrist.y += 0.14 * Math.sin(weight * Math.PI)
   const target = c.clone().lerp(wrist.applyMatrix4(frame), weight)
   const pole = V(sign * 0.83, -0.87, -0.24).transformDirection(frame)
-  const y = dir.transformDirection(frame)
-  const x = V().crossVectors(up, y).normalize()
-  const z = V().crossVectors(x, y)
-  const orientation = new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x, y, z))
   const q = hand.getWorldQuaternion(new T.Quaternion()).slerp(orientation, weight)
   plant(joints, target, pole, a, b, c, a.distanceTo(b), b.distanceTo(c), q)
-  for (const [joint, angle] of fingers) joint.rotateX(angle * curl)
+  for (const [joint, angle, digit, k] of fingers) {
+    if (!glass) joint.rotateX(angle * curl)
+    else {
+      const pose = new T.Quaternion().setFromEuler(
+        new T.Euler(bowlGrip[digit][k], 0, digit === 'Thumb' && !k ? -0.24 : 0),
+      )
+      joint.quaternion.slerp(pose, curl)
+    }
+  }
 }
 
 function relative(frame, inv, from, to, q) {
@@ -121,6 +155,19 @@ export function dine(g, dt, plant) {
   m.blink -= dt
   g.blink.value = sm(0, 0.074, m.blink) * (1 - sm(0.074, 0.15, m.blink))
   if (m.blink < 0) m.blink = 2.4 + Math.random() * 4
+  // Only change servings between gestures, after the one-time dinner dialogue.
+  if (m.seconds && (m.done || m.t < 0) && (m.newFood || m.newWine)) {
+    if (m.newFood) {
+      m.food = 0
+      m.nextSip = 1 + g.i
+    }
+    if (m.newWine) {
+      m.wine = (1 - m.newWine) * sips
+      m.nextSip = Math.min(m.nextSip, m.food + 1)
+    }
+    m.newFood = m.newWine = m.done = false
+    schedule(m)
+  }
   if (m.done) return
   const prev = m.t,
     t = (m.t += dt * m.speed)
@@ -139,7 +186,7 @@ export function dine(g, dt, plant) {
   const consume = ramp(3.08, 3.53)
   const chew = windowed(3.54, 3.8, 5.05, 5.54)
   const reach = hold * (1 - 0.81 * raise)
-  // Follow the far stem with the torso before extending the shorter arm.
+  // Follow the lower bowl with the torso before extending the shorter arm.
   if (sip && i) g.model.position.z += 0.031 * reach
   m.spine.rotateX((sip ? (i ? 0.68 : 0.47) : 0.21) * reach)
   g.chest.rotateX((sip ? 0.08 : 0.1) * reach + 0.09 * raise)
@@ -171,9 +218,9 @@ export function dine(g, dt, plant) {
     if (lift || (prev < 4.95 && t >= 4.95)) {
       move(parts.stem, matrix)
       move(parts.bowl, matrix)
-      drink(i ? 5 : 2, 1 - (m.wine + ramp(2.91, 3.47)) / sips, matrix)
+      drink(i ? 5 : 2, Math.max(0, 1 - (m.wine + ramp(2.91, 3.47)) / sips), matrix)
     }
-    solve(g, 1, pos.clone().add(V(-0.026, 0.091, -0.015).applyQuaternion(q)), hold, curl, raise, plant)
+    solve(g, 1, pos, hold, curl, raise, plant, q)
     event(3, 'sip')
     event(4.94, 'glass')
   } else {
@@ -217,7 +264,7 @@ export function dine(g, dt, plant) {
   }
   if (t >= 6.1) {
     if (sip) {
-      m.wine++
+      m.wine = Math.min(sips, m.wine + 1)
       m.nextSip += 2 + Math.floor(Math.random() * 2)
     } else m.food++
     if (m.food === bites && m.wine === sips) m.done = true
