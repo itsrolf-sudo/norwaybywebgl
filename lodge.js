@@ -1,3 +1,4 @@
+import { designLibrary } from './library.js'
 import { loftSofa } from './loft-sofa.js'
 import { installDining } from './dining.js'
 import { riskrem } from './riskrem.js'
@@ -550,7 +551,7 @@ export function lodge(samples, sculpture, circuits) {
   }
   // Keep the seeded book arrangements and furnishings beyond the removed left shelf.
   for (let i = 0; i < 1179; i++) rand()
-  shelves(2.17, -6.423, 1.817, 2.78)
+  omitLoftItem(() => shelves(2.17, -6.423, 1.817, 2.78))
   // Preserve the seeded layout and vertex addresses used by the light atlas.
   // Retire both the opaque and transparent indices of the former furniture.
   function omitLoftItem(build) {
@@ -1143,6 +1144,7 @@ export function lodge(samples, sculpture, circuits) {
   if (samples) {
     if (circuits.length !== mesh.geometry.attributes.position.count) throw Error('Stale cabin light bake')
     mesh.geometry.setAttribute('circuit', new T.BufferAttribute(circuits, 1))
+    designLibrary()
     near.add(loftSofa(mesh.material))
     installDining(mesh, dining)
     mountBin(mesh.material)
