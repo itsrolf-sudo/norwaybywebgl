@@ -23,7 +23,7 @@ export function gallery(a, b) {
       const print = new T.PlaneGeometry(w, h, 40, 36)
       if (slot === 22 || slot === 23) {
         const uv = print.attributes.uv
-        const width = slot === 22 ? 1058 : 1056
+        const width = slot === 22 ? 478 : 616
         const extra = slot === 22 ? 1112 : 1006
         for (let i = 0; i < uv.count; i++)
           uv.setX(i, ((paired ? width + 8 : 0) + .5 + uv.getX(i) * ((paired ? extra : width) - 1)) / (width + 8 + extra))
@@ -36,8 +36,8 @@ export function gallery(a, b) {
     })
   }
   // Paired posters between the lounge print and the doorway.
-  frame(4.894, -8.41, -Math.PI / 2, 22, (1.12 * 1058) / 1486, 1.12, 0.066, 0x211e1d)
-  frame(4.894, -7.13, -Math.PI / 2, 23, (1.12 * 1056) / 1490, 1.12, 0.066, 0x211e1d)
+  frame(4.894, -8.41, -Math.PI / 2, 22, (1.12 * 478) / 640, 1.12, 0.066, 0x211e1d)
+  frame(4.894, -7.13, -Math.PI / 2, 23, (1.12 * 616) / 874, 1.12, 0.066, 0x211e1d)
   // Bedroom wall opposite the corner window, west of the sliding door.
   frame(-0.369, -10.155, Math.PI, 24, 2.028, (2.028 * 962) / 1635, 0.044, 0x603d29)
   // Equal print heights, with the left print offset toward the kitchen.

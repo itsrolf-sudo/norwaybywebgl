@@ -935,12 +935,20 @@ export function lodge(samples, sculpture, circuits) {
   // Preserve the seeded finishes after removing the 13 counter pendant parts.
   for (let i = 0; i < 13; i++) rand()
   // Framed ski painting beside the lounge
-  const printW = 2.057, printH = printW * 887 / 1774
+  const printW = 2.057, printH = printW * 1126 / 2000
 
   const lightY = 1.986 + printH / 2 + 0.14
-  B(4.827, 1.986, -3.636, 0.091, printH + 0.155, printW + 0.155, frame, wood, null, 0.028)
-  B(4.773, 1.986, -3.636, 0.034, printH, printW, frame, wood)
-  a.put(new T.PlaneGeometry(printW, printH), 4.754, 1.986, -3.636, 1, 1, 1, 0xffffff, 25, [0, -PI / 2, 0])
+  // Back panel ends at x=4.795. Recess the level print 12 mm behind the rails.
+  B(4.834, 1.986, -3.636, .078, printH+.146, printW+.146, frame, wood, null, .008)
+  const oldShift = a.uvShift
+  a.uvShift = 0
+  for (const side of [-1,1]) {
+    B(4.789, 1.986 + side*(printH+.0735)/2, -3.636, .022, .0815, printW+.155, frame, wood, null, .003)
+    B(4.789, 1.986, -3.636 + side*(printW+.0735)/2, .022, printH-.008, .0815, frame, wood, null, .003)
+  }
+  a.uvShift = oldShift
+  rand() // retain the second original panel's texture offset sequence
+  a.put(new T.PlaneGeometry(printW, printH, 48, 27), 4.79, 1.986, -3.636, 1, 1, 1, 0xffffff, 25, [0, -PI / 2, 0])
   for (let i of [-1, 1]) B(4.634, lightY, -3.636 + i * 0.33, 0.332, 0.023, 0.026, bronze, metal)
   B(4.484, lightY - 0.021, -3.636, 0.081, 0.065, 0.946, bronze, metal, null, 0.024)
   B(4.484, lightY - 0.056, -3.636, 0.069, 0.012, 0.936, glow(2), emissive)
