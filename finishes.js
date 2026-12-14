@@ -844,6 +844,10 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    float gap=max(0.,length(max(q,0.))-.056);
    light*=1.-.72*exp(-gap*48.);
  }
+ if(m==1. && abs(p.y-.502)<.001 && p.z< -14.8){
+   float foot=length(p.xz-vec2(1.097,-14.922));
+   light*=.26+.5*smoothstep(.041,.064,foot)+.24*smoothstep(.045,.106,foot);
+ }
  // Limit the flush button contact shadow to its actual footprint.
  if(m==57. && p.y>.756){
    float rim=smoothstep(.028,.042,length(p.xz-vec2(6.34,-10.473)));

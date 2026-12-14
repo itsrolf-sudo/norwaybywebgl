@@ -386,5 +386,8 @@ export function bedroom(a, b, seat, panel) {
   Y(1.003, 0.468, -15.058, 0.337, 0.068, oak, wood, null, 0.337, 32)
   block(1.003, -15.058, 0.64, 0.64)
   candle(0.929, 0.503, -15.106, 0.121, 0.047)
+  // Preserve the cached vertex lighting offsets and random sequence only.
+  const beforeCup = a.i.length
   cup(1.097, 0.503, -14.922)
+  a.i.length = beforeCup
 }

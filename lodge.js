@@ -1,3 +1,4 @@
+import { riskrem } from './riskrem.js'
 import { wineRack } from './wine.js'
 import {suitcase} from './suitcase.js'
 import { julemiddag } from './julemiddag.js'
@@ -1129,6 +1130,7 @@ export function lodge(samples, sculpture, circuits) {
       v = V()
     for (let i of bed.index.array) bounds.expandByPoint(v.fromBufferAttribute(pos, i))
     bed.boundingSphere = bounds.getBoundingSphere(new T.Sphere())
+    bedding.add(riskrem())
     near.add(bedding)
     partition(mesh, 6, 6, -19.6)
     fitBath(g, mesh.material, idx.slice(bathStart), idx.slice(lining,bathStart))
