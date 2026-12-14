@@ -121,13 +121,16 @@ function screen(m, t, id = 0) {
 let scale = 1,
   ratio = 1,
   cacheTime = -1,
-  cacheAspect = 0,
+  pendingSize = true,
+  viewportWidth = 0, viewportHeight = 0,
   cacheRotation = new T.Quaternion(),
   cachePos = V()
-const resize = () => {
+const prepareSize = () => {
   cacheTime = -1
   const w = innerWidth,
     h = innerHeight
+  viewportWidth = w
+  viewportHeight = h
   ratio =
     Math.min(devicePixelRatio, Math.sqrt((software && !DEBUG ? 940000 : 2560000) / (w * h))) * scale
   camera.aspect = w / h
@@ -135,7 +138,6 @@ const resize = () => {
   camera.updateProjectionMatrix()
   let x = Math.max(16, Math.round(w * ratio)),
     y = Math.max(16, Math.round(h * ratio))
-  gl.setSize(x, y, false)
   img.setSize(x, y)
   comp.setSize(x, y)
   U.res.value.set(x, y)
@@ -146,8 +148,24 @@ const resize = () => {
   U.fogSteps.value = scale < 0.76 ? 22 : 42
   for (let m of [glow, glow2]) m.setSize(Math.ceil(x * 0.25), Math.ceil(y * 0.25))
 }
+// Changing canvas.width (even to itself) destroys the browser's front image.
+const resize = () => { pendingSize = true }
 addEventListener('resize', resize)
-resize()
+let recovering = false, rebuildCaptures
+canvas.addEventListener('webglcontextlost', event => {
+  event.preventDefault()
+  recovering = true
+  // Detach Three's old framebuffer disposal handlers while the context is
+  // lost. A later setSize must never delete handles from the previous context.
+  for (const rt of [img, comp, mist, atmo, glow, glow2, weather, shadows]) rt.dispose()
+})
+canvas.addEventListener('webglcontextrestored', () => {
+  recovering = true
+  resize()
+})
+function paused() {
+  return document.hidden || innerWidth <= 0 || innerHeight <= 0 || ctx.isContextLost()
+}
 const read = async (n) =>
   new Uint8Array(
     await new Response(
@@ -184,11 +202,14 @@ function terrain() {
     minFilter: T.LinearMipmapLinearFilter,
   })
   const cc = new T.CubeCamera(4, 18000, reflecting)
-  distant.background = new T.Color(0.88, 0.53, 0.48)
   cc.position.set(-810, -299, -1700)
-  cc.update(gl, distant)
+  function captureEnvironment() {
+    distant.background = new T.Color(0.88, 0.53, 0.48)
+    cc.update(gl, distant)
+    distant.background = null
+  }
+  captureEnvironment()
   add({ envMapLocal: reflecting.texture })
-  distant.background = null
   scene.add(distant)
   let water = new T.Mesh(
     new T.PlaneGeometry(15000, 15000).rotateX(-Math.PI / 2),
@@ -197,6 +218,7 @@ function terrain() {
   water.renderOrder = 3
   water.position.y = -300
   scene.add(water)
+  return captureEnvironment
 }
 const cast = new T.MeshDepthMaterial({ side: T.DoubleSide })
 const shadowScene = new T.Scene()
@@ -205,11 +227,24 @@ export function updateShadow() {
   shadowScene.add(near)
   shadowScene.overrideMaterial = cast
   gl.setRenderTarget(shadows)
-  gl.render(shadowScene, light)
-  scene.add(near)
+  try {
+    gl.render(shadowScene, light)
+  } finally {
+    scene.add(near)
+  }
 }
 let updateChristmas, updateFlock, updateDrinks
 function draw(t) {
+  if (paused()) return
+  if (pendingSize || innerWidth !== viewportWidth || innerHeight !== viewportHeight) {
+    prepareSize()
+    pendingSize = false
+  }
+  if (recovering) {
+    rebuildCaptures()
+    cacheTime = -1
+    recovering = false
+  }
   updateChristmas?.(camera)
   updateDrinks?.(camera)
   updateFlock?.(t,camera)
@@ -237,7 +272,18 @@ function draw(t) {
   screen(out, comp, 0)
   screen(bl, glow, 1)
   screen(bl, glow2, 2)
-  screen(out, null, 3)
+  // Commit only after every offscreen pass. The opaque finish quad overwrites
+  // every pixel, so no default-framebuffer clear or history copy is needed.
+  if (ctx.isContextLost()) return
+  if (canvas.width !== img.width || canvas.height !== img.height)
+    gl.setSize(img.width, img.height, false)
+  const clear = gl.autoClear
+  gl.autoClear = false
+  try {
+    screen(out, null, 3)
+  } finally {
+    gl.autoClear = clear
+  }
 }
 let treeLOD,
   lodge,
@@ -250,6 +296,16 @@ let treeLOD,
   counter = 0
 let pet
 function tick(ms) {
+  requestAnimationFrame(tick)
+  if (paused()) {
+    last = fpsTimer = ms
+    counter = 0
+    return
+  }
+  if (ms - last > 500) {
+    fpsTimer = ms
+    counter = 0
+  }
   let dt = Math.min((ms - last) / 1000, 0.08)
   last = ms
   time += dt
@@ -273,7 +329,6 @@ function tick(ms) {
       }
     }
   }
-  requestAnimationFrame(tick)
 }
 const shadowCenter = V(3, 0, -15)
 function refreshLighting() {
@@ -511,7 +566,7 @@ async function init() {
     printing,
   })
   screen(cm, weather)
-  terrain()
+  const captureEnvironment = terrain()
   const distantWorld = await import('./distant.js')
   distantWorld.woodland(elevations)
   // Reflect the distant shore once from the mirrored cabin viewpoint.
@@ -524,11 +579,14 @@ async function init() {
     shoreMap: shore.texture,
     shoreVP: new T.Matrix4().multiplyMatrices(mirror.projectionMatrix, mirror.matrixWorldInverse),
   })
-  distant.background = new T.Color(0.35, 0.25, 0.23)
-  gl.setRenderTarget(shore)
-  gl.render(distant, mirror)
-  gl.setRenderTarget(null)
-  distant.background = null
+  function captureShore() {
+    distant.background = new T.Color(0.35, 0.25, 0.23)
+    gl.setRenderTarget(shore)
+    gl.render(distant, mirror)
+    gl.setRenderTarget(null)
+    distant.background = null
+  }
+  captureShore()
   await stage(68)
   lodge = await import('./lodge.js')
   land = await import('./land.js')
@@ -555,13 +613,21 @@ async function init() {
   updateDrinks = juleglogg()
   weatherEffects.spindrift(land.ground, geo.local)
   updateShadow()
-  lodge.loftScreen(gl, new T.WebGLRenderTarget(512, 256, {
+  const captureTV = lodge.loftScreen(gl, new T.WebGLRenderTarget(512, 256, {
     type: format, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter,
   }))
   const { workstation } = await import('./workstation.js')
-  workstation(gl, new T.WebGLRenderTarget(384, 192, {
+  const captureDesk = workstation(gl, new T.WebGLRenderTarget(384, 192, {
     type: format, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter,
   }), desktop)
+  rebuildCaptures = () => {
+    screen(cm, weather)
+    captureEnvironment()
+    captureShore()
+    refreshLighting()
+    captureTV()
+    captureDesk()
+  }
   treeLOD.updateTrees(true)
   updateFlock = valleyFlock(scene,U)
   explorer = await import('./explore.js')
@@ -577,7 +643,7 @@ async function init() {
   let previewFrame
   function preview(ms) {
     previewFrame=requestAnimationFrame(preview)
-    if(ms-last<40)return
+    if(paused() || ms-last<40)return
     time+=Math.min((ms-last)*.001,.08)
     last=ms
     draw(time)
@@ -613,6 +679,7 @@ async function init() {
   if (DEBUG)
     Object.assign(window, {
       draw,
+      setTestScale: value => { scale = value; resize() },
       countFrame: () => ++frameIndex,
       camera,
       gl,

@@ -13,13 +13,18 @@ export function workstation(renderer, target, wallpaper) {
   probe.rotateX(-0.093)
   probe.translateZ(0.01385 * macScale)
   probe.rotateY(Math.PI)
-  const prev = renderer.getRenderTarget(),
-    eye = U.eye.value
-  U.eye.value = probe.position
-  renderer.setRenderTarget(target)
-  renderer.render(near, probe)
-  renderer.setRenderTarget(prev)
-  U.eye.value = eye
+  function capture() {
+    const prev = renderer.getRenderTarget(), eye = U.eye.value
+    try {
+      U.eye.value = probe.position
+      renderer.setRenderTarget(target)
+      renderer.render(near, probe)
+    } finally {
+      renderer.setRenderTarget(prev)
+      U.eye.value = eye
+    }
+  }
+  capture()
 
   const vertexShader = `
     varying vec2 st;
@@ -127,5 +132,5 @@ export function workstation(renderer, target, wallpaper) {
   ink.quaternion.setFromRotationMatrix(cabinFrame)
   ink.rotateX(-Math.PI / 2)
   detail(ink, 2.5)
-
+  return capture
 }

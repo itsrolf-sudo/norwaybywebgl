@@ -1195,13 +1195,18 @@ export function loftScreen(renderer, target) {
   const probe = new T.PerspectiveCamera(124, target.width / target.height, 0.04, 8)
   probe.position.copy(world(tvX, tvY, tvZ - 0.012))
   probe.quaternion.setFromRotationMatrix(cabinFrame)
-  const previousEye = U.eye.value
-  const previousTarget = renderer.getRenderTarget()
-  U.eye.value = probe.position
-  renderer.setRenderTarget(target)
-  renderer.render(near, probe)
-  renderer.setRenderTarget(previousTarget)
-  U.eye.value = previousEye
+  function capture() {
+    const prev = renderer.getRenderTarget(), eye = U.eye.value
+    try {
+      U.eye.value = probe.position
+      renderer.setRenderTarget(target)
+      renderer.render(near, probe)
+    } finally {
+      renderer.setRenderTarget(prev)
+      U.eye.value = eye
+    }
+  }
+  capture()
 
   television.position = probe.position.clone()
   const glassPanel = new T.ShaderMaterial({
@@ -1252,4 +1257,9 @@ export function loftScreen(renderer, target) {
   screen.quaternion.copy(probe.quaternion)
   screen.rotateY(PI)
   near.add(screen)
+  return () => {
+    const visible = screen.visible
+    screen.visible = false
+    try { capture() } finally { screen.visible = visible }
+  }
 }
