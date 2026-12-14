@@ -1,3 +1,4 @@
+import { bed, grooves, kicksled, sledX, sledZ } from './kicksled.js'
 import { partition } from './geo.js'
 import * as T from 'three'
 import { V, rand, near, add, scene, mat, camera } from './main.js'
@@ -40,7 +41,7 @@ export function outsideRoom(x, z, r) {
   }
   return [x, z]
 }
-export function ground(x, z) {
+function driftHeight(x, z) {
   let p = local(x, 0, z),
     r = hypot(x - 4, z + 14)
   let trail = sm(3.93, 1.16, abs(p.x - 3.8 + 0.121 * (p.z - 6))) * sm(25, 9, p.z)
@@ -73,6 +74,10 @@ export function ground(x, z) {
     (-0.892 + min(0, a * 0.099) - high)
   return high
 }
+const restHeight = driftHeight(sledX, sledZ)
+export function ground(x,z) {
+  return bed(x,z,driftHeight(x,z),restHeight)
+}
 const center = ground(0, 0)
 export const eyeHeight = 2.45 - center
 let pathTex, trailData
@@ -91,6 +96,7 @@ function clear() {
     trailData[i + 1] = trailData[i + 2] = 128
     trailData[i + 3] = 255
   }
+  grooves(trailData,origin,size)
   pathTex.needsUpdate = true
 }
 let history = []
@@ -118,7 +124,7 @@ export function step(x, z, yaw, foot) {
   history.push([x, z, yaw, foot])
   if (history.length > 280) history.shift()
   if (max(abs(x - origin.x), abs(z - origin.y)) > 13) {
-    origin.set(x, z)
+    origin.set(Math.round(x*32)/32, Math.round(z*32)/32)
     clear()
     for (let f of history) mark(...f)
   } else mark(x, z, yaw, foot)
@@ -247,12 +253,12 @@ function shrubs() {
     }
   }
   for (let a of [
-    [2.86, -9.08, 0.81],
+    [1.47, -9.35, 0.81],
     [-1.36, -7, 0.55],
     [1.13, -6.98, 0.42],
     [-2.19, -4.84, 0.46],
     [-2.525, -4.26, 0.717],
-    [4.81, -6.87, 0.72],
+    [5.95, -6.63, 0.72],
     [0.49, -8.72, 0.54],
     [-3.73, -8.21, 0.79],
     [8.794, -11.617, 0.76],
@@ -271,6 +277,7 @@ function shrubs() {
 export function land() {
   footprints()
   groundMesh()
+  kicksled(restHeight)
   outcrops()
   shrubs()
 }

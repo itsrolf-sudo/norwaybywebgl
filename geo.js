@@ -261,6 +261,9 @@ uniform vec2 origin;
 uniform float fire1,fire2;
 uniform vec4 lamps[15];
 uniform sampler2D powder;
+#ifdef SLED
+uniform sampler2D joinery;
+#endif
 vec3 point(vec3 n,vec3 light,vec3 p,float k,float radius){
  vec3 delta=light-p;
  float d=dot(delta,delta)+.001;
@@ -358,12 +361,31 @@ void main(){
    #ifdef GROUND
    vec2 t=(w.xz-origin)/32.+.5;
    if(all(lessThan(abs(t-.5),vec2(.49)))){
-    vec3 tr=texture(tracks,t).rgb;
+    vec4 tr=texture(tracks,t);
     n=normalize(n+vec3((tr.g-.5)*1.6,0.,(tr.b-.5)*1.6));
-    albedo*=1.-.42*tr.r;
+    albedo*=(1.-.42*tr.r)*tr.a;
    }
    #endif
  }else if(m==6.){sss=.17;}
+ #ifdef SLED
+ if(m==1.){
+   vec3 grainMap=texture(joinery,grain*vec2(4.8,1.08)).rgb;
+   vec3 fleck=texture(powder,uv*3.9).rgb;
+   float bevel=1.-max(abs(n.y),max(abs(n.x),abs(n.z)));
+   float wear=smoothstep(.64,.86,grainMap.b+.44*bevel+.33*(fleck.r-.5));
+   albedo=mix(albedo*(.74+.57*grainMap.b),vec3(.51,.205,.077),wear*.62);
+   float dust=smoothstep(.54,.68,.56*fleck.b+.44*noiseA.b)*smoothstep(.6,.98,n.y);
+   albedo=mix(albedo,vec3(.86,.89,1.),dust);
+   rough=.32+.22*grainMap.b+.22*dust;
+   sheen=.16;
+   n=normalize(n+.062*(grainMap.rbg-.5));
+   albedo+=textureLod(envMapLocal,r,2.7).rgb*(.021+.24*fresnel);
+ }
+ if(m==3.){
+   albedo+=textureLod(envMapLocal,r,1.8).rgb*(.37+.33*fresnel);
+   sheen=.56;
+ }
+ #endif
  float occ=lightAt(w+n*.027);
  if(dist<25.){
   vec3 shift=w+n*.035;float rad=.047;
