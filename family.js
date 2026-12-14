@@ -61,12 +61,12 @@ async function prepare() {
       const mesh = model.getObjectByProperty('isSkinnedMesh', true)
       mesh.frustumCulled = false
       mesh.material.normalScale.multiplyScalar(0.56)
-      mesh.material.metalness = 0.06
+      mesh.material.metalness = i === 0 ? 0 : 0.06
       cabinSkin(mesh.material)
       const high = mesh.geometry,
         low = new T.BufferGeometry()
       for (const [name, attr] of Object.entries(high.attributes)) low.setAttribute(name, attr)
-      low.setIndex(new T.BufferAttribute(new Uint16Array(data), 1))
+      low.setIndex(new T.BufferAttribute(new high.index.array.constructor(data), 1))
       for (const t of [mesh.material.map, mesh.material.normalMap, mesh.material.roughnessMap])
         if (t) gl.initTexture(t)
       const body = new T.Group(),
