@@ -88,7 +88,7 @@ export function allowed(x, z, contact = null) {
   if ((h<1 && pantryBlocks(p)) || !onProperty(p) || blockedByDoor(p) || saunaBlocks(p)) return false
   if (h > 2.185 && (p.x < -4.302 || p.x > 4.299)) return false
   if (abs(h - feet) > 0.34) return false
-  if (familyBlocks(p,h)) return false
+  if (familyBlocks(p,h,contact === contactNormal)) return false
   if (!deck(p) && !stairs(p)) {
     for (let o of rounds)
       if (abs(o.x - x) < o.r + 0.31 && (x - o.x) ** 2 + (z - o.z) ** 2 < (o.r + 0.237) ** 2) return false

@@ -39,7 +39,7 @@ function speechMaterial(mesh, i) {
   const voice = new T.Vector2()
   const material = mesh.material
   const shade = material.onBeforeCompile
-  const origin = new T.Vector3(0, i === 0 ? 1.701 : 1.681, i === 0 ? 0.14 : 0.136).sub(mesh.position)
+  const origin = new T.Vector3(0, [1.701, 1.681, 1.655][i], [0.14, 0.136, 0.116][i]).sub(mesh.position)
   material.onBeforeCompile = (shader) => {
     shade(shader)
     shader.uniforms.speech = { value: voice }
@@ -182,7 +182,7 @@ async function prepare() {
         i,
         legs,
         arm,
-        voice: i < 2 ? speechMaterial(mesh, i) : null,
+        voice: speechMaterial(mesh, i),
         boots: legs.map(([, , foot]) =>
           body
             .getWorldQuaternion(new T.Quaternion())
@@ -246,7 +246,19 @@ export function familyProgress(final) {
       if (requested && retries++ < 2) setTimeout(() => familyProgress(true), 1800)
     })
 }
-export function familyBlocks(p, h) {
+let boyContact = false
+export function familyBlocks(p, h, playerStep = false) {
+  const boy = guests?.[2]
+  if (
+    playerStep &&
+    !boyContact &&
+    boy?.settle === 1 &&
+    abs(h - boy.p.y) < 0.35 &&
+    distance(p, boy.p) < 0.46
+  ) {
+    boyContact = true
+    exchange([boy], 4)
+  }
   return guests?.some((g) => g.active && abs(g.p.y - h) < 1.4 && distance(g.p, p) < 0.46)
 }
 function routeInside(g, avoid) {
@@ -499,6 +511,7 @@ function playerWithHeight(p, y) {
 }
 export function advanceFamily(dt, player, h, slide, cat, robot) {
   if (!requested || !guests) return false
+  if (boyContact && (h < 3 || distance(player, guests[2].p) > 0.67)) boyContact = false
   clock += dt
   camera.updateMatrixWorld()
   frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))

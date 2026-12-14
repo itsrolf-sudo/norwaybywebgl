@@ -507,7 +507,7 @@ let voices,
   queue = Promise.resolve()
 export function preloadVoices() {
   if (!ctx || voices) return
-  voices = [0, 1, 2, 3].map(async (i) => {
+  voices = [0, 1, 2, 3, 4].map(async (i) => {
     try {
       const response = await fetch(resources['guest-' + i + '.mp3'])
       if (!response.ok) throw Error('Missing guest voice ' + i)
@@ -583,17 +583,22 @@ async function line(guest, index, delay) {
   }
 }
 
+let responsePending = false
 export function exchange(guests, first) {
   preloadVoices()
   if (!voices) return
+  const response = guests.length === 1
+  if (response && responsePending) return
+  if (response) responsePending = true
   queue = queue
     .then(async () => {
       await voices[first]
       musicBus.gain.setTargetAtTime(0.55, ctx.currentTime, 0.1)
       try {
-        await line(guests[0], first, first === 0 ? 0.025 : 0.22)
-        await line(guests[1], first + 1, first === 0 ? 0.38 : 0.26)
+        await line(guests[0], first, first === 2 ? 0.22 : 0.025)
+        if (!response) await line(guests[1], first + 1, first === 0 ? 0.38 : 0.26)
       } finally {
+        if (response) responsePending = false
         musicBus.gain.setTargetAtTime(1, ctx.currentTime, 0.38)
       }
     })

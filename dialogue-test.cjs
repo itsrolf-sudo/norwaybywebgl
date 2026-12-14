@@ -32,11 +32,11 @@ const { chromium } = require('playwright-core')
     await p.evaluate(() => {
       window.dispatchEvent(new KeyboardEvent('keyup', { key: 'w' }))
       go(5)
-      window.walkTick = j => {
-        const yaw = family.map(g => g.yaw)
+      window.walkTick = (j) => {
+        const yaw = family.map((g) => g.yaw)
         advance(1 / 60, j / 60, pet.p)
-        family.forEach((g,i) => {
-          if (!Number.isFinite(g.yaw) || Math.abs(g.yaw-yaw[i]) > .05) throw Error('Abrupt guest turn')
+        family.forEach((g, i) => {
+          if (!Number.isFinite(g.yaw) || Math.abs(g.yaw - yaw[i]) > 0.05) throw Error('Abrupt guest turn')
         })
       }
       let j = 0
@@ -72,7 +72,29 @@ const { chromium } = require('playwright-core')
     )
       throw Error(JSON.stringify(lines))
     if (await p.evaluate(() => guestMusicBus.gain.value < 0.96)) throw Error('Music did not recover')
-    console.log('Arrival and dining dialogue passed')
+    const bump = async () => {
+      await p.evaluate(() => {
+        go(3)
+        camera.position.copy(world(-0.98, 4.79, -8.34))
+        look((-2.933 + 0.39) / 0.00221, 0)
+        walkTick(0)
+      })
+      await p.keyboard.down('w')
+      await p.evaluate(() => {
+        for (let j = 0; j < 70; j++) walkTick(j)
+        console.log('contact', local(camera.position.x, 0, camera.position.z).toArray().join(','))
+      })
+      await p.keyboard.up('w')
+      await p.waitForTimeout(2200)
+    }
+    await bump()
+    await p.evaluate(() => {
+      for (let j = 0; j < 30; j++) walkTick(j)
+    })
+    await bump()
+    if (lines.length !== 6 || lines.slice(4).some(([id, , , , settle]) => id !== 4 || settle !== 1))
+      throw Error('Bump response count')
+    console.log('Arrival, dining and sofa dialogue passed')
   } finally {
     await browser.close()
   }
