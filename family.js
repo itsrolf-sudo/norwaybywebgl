@@ -123,6 +123,60 @@ function closeStride(clip) {
   }
 }
 
+// Retarget the woman's 32 walk keys once, before the live mixer binds them.
+// Keep the original heel lift, boot pitch and loop seam on both feet.
+const strideRatio = 0.92
+function tailorWalk(model, clip) {
+  const mixer = new T.AnimationMixer(model)
+  const bone = name => model.getObjectByName(name)
+  const hips = bone('Hips'), spine = bone('Spine')
+  const legs = ['Left','Right'].map(side =>
+    ['UpLeg','Leg','Foot'].map(part => bone(side+part)))
+  const arms = [bone('LeftArm'),bone('RightArm')]
+  const tracks = new Map(clip.tracks.map(track => [track.name,track]))
+  const times = tracks.get('Hips.position').times
+  const output = [hips,spine,...legs.flat(),...arms].map(joint => {
+    const track = tracks.get(joint.name+'.quaternion')
+    return {joint,track,keys:new Float32Array(track.values.length)}
+  })
+  mixer.clipAction(clip).play()
+  mixer.setTime(0)
+  const relaxed = arms.map(arm=>arm.quaternion.clone())
+  for (const [key,time] of times.entries()) {
+    mixer.setTime(time)
+    model.updateMatrixWorld(true)
+    const phase = time / clip.duration * 2 * PI
+    const support = -cos(phase)
+    const targets = legs.map(([, ,foot],side)=>{
+      const target = foot.getWorldPosition(new T.Vector3())
+      target.x += side ? .039 : -.039
+      target.z *= strideRatio
+      return [target,foot.getWorldQuaternion(new T.Quaternion())]
+    })
+    // Small weight transfer over the supporting leg, balanced at the waist.
+    const roll = .022 * support
+    hips.position.x += .005 * support
+    hips.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),roll))
+    spine.rotateZ(-roll * .85)
+    arms.forEach((arm,i)=>arm.quaternion.slerp(relaxed[i],.14))
+    hips.updateMatrixWorld(true)
+    legs.forEach((leg,i)=>{
+      const [a,b,c] = leg.map(joint=>joint.getWorldPosition(new T.Vector3()))
+      const [target,orientation] = targets[i]
+      const pole = b.clone().sub(a)
+      plant(leg,target,pole,a,b,c,a.distanceTo(b),b.distanceTo(c),orientation)
+    })
+    for (const {joint,keys} of output) joint.quaternion.toArray(keys,key*4)
+    // Position is exported separately so sampling never feeds back into itself.
+    hips.position.x -= .005 * support
+  }
+  mixer.stopAllAction()
+  mixer.uncacheRoot(model)
+  for (const {track,keys} of output) track.values.set(keys)
+  const position = tracks.get('Hips.position').values
+  times.forEach((time,k)=>{position[k*3] -= .005*cos(time/clip.duration*2*PI)})
+}
+
 // Sample along the route in metres so the turn is independent of grid spacing.
 function bearing(g, reach) {
   let a = g.p
@@ -163,6 +217,7 @@ async function prepare() {
       for (let k = 2; k < hips.values.length; k += 3)
         hips.values[k] -= (stride * hips.times[(k - 2) / 3]) / walkClip.duration
       closeStride(walkClip)
+      if (i === 1) tailorWalk(model, walkClip)
       const walk = mixer.clipAction(walkClip).play()
       const sit = mixer.clipAction(T.AnimationClip.findByName(animations, 'human_000056')).play()
       sit.weight = 0
@@ -235,7 +290,7 @@ async function prepare() {
         lead: 0,
         speed: 0,
         travel: 0,
-        cycle: stride * scale,
+        cycle: stride * scale * (i === 1 ? strideRatio : 1),
         elapsed: 0,
         settle: 0,
         wait: 0,
