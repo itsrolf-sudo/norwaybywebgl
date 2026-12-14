@@ -402,6 +402,8 @@ async function init() {
     ctx.drawImage(skiPainting.image,0,0,2000,1126)
     ctx.drawImage(atlas,0,1125,2000,1,0,1126,2000,14)
     ctx.drawImage(away.image,0,1140)
+    const { matrixPrint } = await import('./matrix.js')
+    matrixPrint(ctx)
     skiPainting.image=atlas
     skiPainting.needsUpdate=true
     away.dispose()

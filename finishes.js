@@ -118,7 +118,12 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  #else
  if(m>=120.){
    vec3 d=vec3(1.19-p.x,p.y+.0015,-10.40-p.z)/1.2;
-   if(m==122.){
+   if(m>=124.){
+     float row=m==126.?18.:m==127.?39.:0.;
+     if(m==125.)return vec3(1.42,1.72,2.4);
+     base=pow(texture(skiPainting,(vec2(1470.,1350.+5.*row)+uv*vec2(400.,m==127.?75.:70.))/vec2(2000.,2240.)).rgb,vec3(2.2));
+     rough=.32;shine=.05;
+   }else if(m==122.){
      base=pow(texture(skiPainting,(vec2(1160.,1246.)+uv*vec2(177.,66.))/vec2(2000.,2240.)).rgb,vec3(2.2));
      rough=.21;shine=.12;
    }else{
@@ -134,6 +139,7 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
      strength=mix(.046,.018,vinyl);
      rough=mix(m==121.?.48:.36,.235,vinyl)+.08*(dat.b-.5);
      shine=mix(.036,.045,vinyl);
+     if(m==123.){rough=.17;shine=.105;strength=.012;}
    }
  }else if(m>=112.){
    // Reuse packed normal / grain textures at food scale, without new samplers.
@@ -1007,6 +1013,9 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    light*=1.-.8*exp(-max(0.,edge-1.)*4.);
  }
  if(m==1.&&abs(p.y+.0015)<.0015&&abs(p.z+10.40)<.4){
+   float robot=length(p.xz-vec2(.59,-10.55))-.165;
+   float dock=length(max(abs(p.xz-vec2(.59,-10.38))-vec2(.136,.098),0.))-.032;
+   light*=1.-.83*exp(-max(0.,min(robot,dock))*41.);
    vec2 d=abs(p.xz-vec2(1.19,-10.40))/1.2;
    light*=1.-.74*exp(-length(d-vec2(.174,.097))*29.);
    light*=1.-.39*exp(-length(max(d-vec2(.19,.104),0.))*15.);
@@ -1029,6 +1038,7 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  vec3 environment=mix(sky*.67,vec3(.048,.038,.032)+sky*pane*.944+lampLight*.188,indoor);
  if(m>=120.){
    environment=environment*.16+vec3(.23,.27,.31)*smoothstep(.78,.99,-refl.z)*smoothstep(.06,.41,abs(refl.x))+vec3(.45,.34,.22)*pow(sat(refl.y),8.);
+   if(m==123.)environment+=vec3(.4,.46,.55)*smoothstep(.65,.71,abs(refl.x))*(1.-smoothstep(.82,.92,abs(refl.x)));
  }else if(m>=112.){
    vec3 key=normalize(vec3(-6.928,2.09,-5.087)-p);
    float glint=pow(sat(dot(refl,key)),42.);

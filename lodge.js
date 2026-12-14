@@ -1,3 +1,4 @@
+import { matrixDock } from './matrix.js'
 import { designLibrary } from './library.js'
 import { loftSofa } from './loft-sofa.js'
 import { installDining } from './dining.js'
@@ -1178,6 +1179,7 @@ export function lodge(samples, sculpture, circuits) {
     for (let i of bed.index.array) bounds.expandByPoint(v.fromBufferAttribute(pos, i))
     bed.boundingSphere = bounds.getBoundingSphere(new T.Sphere())
     bedding.add(riskrem())
+    matrixDock(new Batch(cabinFrame), bedding)
     near.add(bedding)
     partition(mesh, 6, 6, -19.6)
     fitBath(g, mesh.material, idx.slice(bathStart), idx.slice(lining,bathStart))
