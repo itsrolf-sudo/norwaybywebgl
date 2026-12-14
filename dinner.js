@@ -60,6 +60,25 @@ export function counterDinner(bytes, { cabinFrame, surface }, scene, state) {
     light[3 * i + 1] = 5
     light[3 * i + 2] = data[j + 4]
   }
+  // Contiguous sections emitted by bake-dinner.py. Keep casing, herbs and
+  // seeds with their food. Centres are in plate millimetres, times in bites.
+  const course = new Int8Array(n*4)
+  const sections = [
+    [1512,0,0,0,8], [3112,-76,24,0,1], [3442,-39,69,4,5],
+    [3772,85,35,6,7], [4058,58,49,3,4], [4344,31,44,1,2],
+    [4630,-55,-68,5,6], [5370,-87,-27,4,5], [6110,-38,-22,2,3],
+    [6850,14,-63,2,6], [10142,74,-24,3,8], [13722,14,93,0,8],
+  ]
+  sections.forEach(([first,x,z,start,end],j)=>{
+    const limit=sections[j+1]?.[0] ?? n
+    for(let v=first;v<limit;v++){
+      course[v*4]=x
+      course[v*4+1]=z
+      course[v*4+2]=start
+      course[v*4+3]=end
+    }
+  })
+  g.setAttribute('course',new T.BufferAttribute(course,4))
   g.setAttribute('surface', new T.BufferAttribute(finish, 4))
   g.setAttribute('baked', new T.BufferAttribute(light, 3, true))
   offset += offset % 2
@@ -69,6 +88,8 @@ export function counterDinner(bytes, { cabinFrame, surface }, scene, state) {
     surface({ LODGE: 1, DINNER: 1 }, { side: T.DoubleSide }),
     6,
   )
+  plate.material.uniforms.portions = {value: portions}
+  if(DEBUG)window.serveTest=()=>{action=serve;useMeal();return portions}
   plate.name = 'Juletallerken'
   plate.count = 1
   meal = state
@@ -98,6 +119,7 @@ let settings,
   meal,
   action = '',
   lift = 0
+export const portions = new T.Vector2(1,1)
 const seats = [],
   origin = new T.Matrix4(),
   matrix = new T.Matrix4()

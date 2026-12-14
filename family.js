@@ -1,3 +1,4 @@
+import { startDining, dine } from './dining-motion.js'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js'
@@ -37,21 +38,29 @@ function contact() {
 // unscaled bind coordinates, before skinning carries the face with the head.
 function speechMaterial(mesh, i) {
   const voice = new T.Vector4(0, 0, 0, 0)
+  const blink = mesh.userData.blink = {value:0}
   const material = mesh.material
   const shade = material.onBeforeCompile
   const origin = new T.Vector3(0, [1.699, 1.683, 1.655][i], [0.14, 0.136, 0.116][i]).sub(mesh.position)
   material.onBeforeCompile = (shader) => {
     shade(shader)
     shader.uniforms.speech = { value: voice }
+    shader.uniforms.blink = blink
     shader.uniforms.lips = { value: origin }
     shader.uniforms.unitScale = { value: mesh.scale.x }
     shader.vertexShader =
-      'varying float lipShade; uniform vec4 speech; uniform vec3 lips; uniform float unitScale;\n' +
+      'varying float lipShade; uniform float blink; uniform vec4 speech; uniform vec3 lips; uniform float unitScale;\n' +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
         `
         #include <begin_vertex>
         lipShade=0.;
+        if(blink>0.){
+          vec3 eye=position*unitScale-lips;
+          float lid=1.-smoothstep(.009,.021,abs(abs(eye.x)-.032));
+          lid*=smoothstep(-.047,-.015,eye.z)*(1.-smoothstep(.006,.016,abs(eye.y-.065)));
+          transformed.y+=blink*lid*(.062-eye.y)*.86/unitScale;
+        }
         if(speech.x+speech.z+speech.w>0.){
           vec3 q=position*unitScale-lips;
           if(abs(q.x)<.063 && abs(q.y)<.074 && q.z>-.06){
@@ -194,6 +203,7 @@ async function prepare() {
         legs,
         arm,
         voice: speechMaterial(mesh, i),
+        blink: mesh.userData.blink,
         boots: legs.map(([, , foot]) =>
           body
             .getWorldQuaternion(new T.Quaternion())
@@ -465,14 +475,17 @@ function update(g, dt, player, h, slide, cat, robot) {
   body.visible = frustum.intersectsSphere(g.bounds)
   g.elapsed += dt
   const d = center.distanceTo(camera.position)
-  if (g.voice) {
+  if (g.voice && !g.meal) {
     g.voice.z = g.voice.w = 0
     const level = voicePose(g)
     g.voice.x = level
     g.voice.y = max(level, g.voice.y * Math.exp(-dt * 5))
     if (g.voice.y < 0.001) g.voice.y = 0
   }
-  if (!body.visible || g.elapsed < (d > 14 ? 0.05 : d > 9 || g.settle === 1 ? 0.032 : 0)) return
+  if (!body.visible && (!g.meal || g.meal.done)) return
+  const interval = !body.visible ? .095 : d > 14 ? .05 : d > 9 || g.settle === 1 ? .032 : 0
+  if (g.elapsed < interval) return
+  const step = Math.min(.14,g.elapsed)
   g.elapsed = 0
   g.mesh.geometry = d > 9 ? g.low : g.high
   const cycle = g.travel % 1
@@ -507,13 +520,14 @@ function update(g, dt, player, h, slide, cat, robot) {
   const u = clock + i * 2
   g.head.rotateY(0.13 * sin(u * 0.71) * t)
   g.chest.rotateX(0.018 * sin(u * 2) * t)
-  if (g.voice?.y) {
+  if (!g.meal && g.voice?.y) {
     const emphasis = g.voice.y
     g.head.rotateX(0.052 * emphasis * sin(u * 5.2))
     g.head.rotateY((i === 0 ? -1 : 1) * 0.075 * emphasis * (1 - t))
     g.chest.rotateX(0.037 * emphasis)
     g.arm.rotateX(-0.11 * emphasis * t)
   }
+  if (g.meal) dine(g,step,plant)
   const lamps = U.roomLights.value
   const light = p.y > 2 || p.z > 0 ? 1 : p.x < -4.6 ? lamps.y : lamps.x
   g.mesh.material.color.setScalar(0.63 + 0.54 * light)
@@ -534,7 +548,7 @@ export function advanceFamily(dt, player, h, slide, cat, robot) {
   }
   if (dialogueStage === 1 && guests[0].settle === 1 && guests[1].settle === 1) {
     dialogueStage = 2
-    exchange(guests, 2)
+    Promise.resolve(exchange(guests, 2)).then(() => guests.slice(0,2).forEach(startDining))
   }
   return guests.some((g) => g.active && abs(g.p.z) < 1.9 && abs(g.p.x) < 1.5)
 }

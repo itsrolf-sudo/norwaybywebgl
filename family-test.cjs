@@ -37,6 +37,9 @@ const { chromium } = require('playwright-core')
       if (family.some((g) => g.settle !== 1 || !Number.isFinite(g.legs[0][0].quaternion.w)))
         throw Error(JSON.stringify(family.map((g) => [g.p, g.settle])))
       console.log('All seated')
+      if (family.some((g) => g.meal)) throw Error('Meal started before dialogue')
+      window.portion = serveTest()
+      wineState.fillTest()
     })
     for (const [n, x, y, z] of [
       [0, -6.94, 1.46, -1.06],
@@ -53,6 +56,26 @@ const { chromium } = require('playwright-core')
       )
       await p.screenshot({ path: '../guests' + n + '.png' })
     }
+    await p.waitForFunction(() => window.family[1].meal !== undefined, null, { timeout: 60000 })
+    await p.evaluate(() => {
+      const adults = family.slice(0, 2)
+      for (let j = 0; j < 3500; j++) {
+        advanceFamily(0.04, { x: 0, z: 0 }, 0, 0)
+        if (adults.every((g) => g.meal.done)) break
+      }
+      if (
+        family[2].meal ||
+        !adults.every(
+          (g) =>
+            g.meal.done &&
+            !g.meal.morsel.visible &&
+            g.meal.arms.every((a) => a.joints.every((b) => Number.isFinite(b.quaternion.w))),
+        )
+      )
+        throw Error('Invalid dinner completion or pose')
+      if (portion.lengthSq() !== 0 || wineState.levels.join() !== '125,125,0,125,125,0')
+        throw Error('Incorrect portions or glass levels')
+    })
   } finally {
     await browser.close()
   }

@@ -12,7 +12,8 @@ const glasses = [],
   spots = [],
   levels = Array(6).fill(0),
   remaining = Array(5).fill(750)
-const allGlassesFull = () => levels.every(ml => ml === capacity)
+let served = false
+const allGlassesFull = () => served || levels.every(ml => ml === capacity)
 const placed = Array(5).fill(false)
 const up = V(0, 1, 0),
   side = V(1, 0, 0).transformDirection(cabinFrame)
@@ -130,7 +131,7 @@ function init() {
     fillBottle(i)
   })
   for (let i = 0; i < 6; i++) shape(i, 0)
-  if (DEBUG) window.wineState = { levels, remaining, placed, bottles }
+  if (DEBUG) window.wineState = { fillTest(){served=true;levels.fill(125);levels.forEach((_,i)=>shape(i,0))}, levels, remaining, placed, bottles }
 }
 function fillBottle(i) {
   const b = bottles[i],
@@ -169,7 +170,13 @@ function height(ml) {
   }
   return h
 }
-function shape(i, amp) {
+export function drink(i, fraction, transform) {
+  if (!liquid || !served) return
+  levels[i] = capacity * fraction
+  shape(i, .3, transform)
+}
+const drop = new T.Vector3()
+function shape(i, amp, transform) {
   const g = liquid.geometry,
     a = g.attributes.position,
     p = glasses[i].base
@@ -193,6 +200,19 @@ function shape(i, amp) {
           p.y + y + wave + (k === 3 ? 0.0008 : 0),
           p.z + dist * Math.cos(theta),
         )
+      if (transform && levels[i]) {
+        drop.fromBufferAttribute(a,at)
+        // Counter-tilt the free surface, bounded by the tapered bowl.
+        const e = transform.elements
+        const dy = -((drop.x-p.x)*e[1]+(drop.z-p.z)*e[9])/Math.max(.32,e[5])
+        const depth = Math.max(0,y-.093)
+        const shift = Math.min(.216-y,Math.max(-depth*.86,dy*depth/(h-.093)))
+        const scale = Math.min(1,radius(y+shift)/radius(y))
+        drop.x=p.x+(drop.x-p.x)*scale
+        drop.z=p.z+(drop.z-p.z)*scale
+        drop.y+=shift
+        drop.applyMatrix4(transform).toArray(a.array,at*3)
+      }
     }
   }
   a.needsUpdate = true
@@ -320,7 +340,7 @@ function animate(dt) {
         levels[m.id] += amount
         if (capacity - levels[m.id] < 0.00001) {
           levels[m.id] = capacity
-          if (allGlassesFull()) complete('wine')
+          if (allGlassesFull()) { served = true; complete('wine') }
         }
         if (remaining[held] < 0.00001) remaining[held] = 0
         if (rippling >= 0 && rippling !== m.id) shape(rippling, 0)
@@ -411,7 +431,7 @@ export function updateWine(dt, p, available) {
       selected = i
     }
   })
-  if (selected >= 0 && remaining[held] > 0 && levels[selected] < capacity) {
+  if (!served && selected >= 0 && remaining[held] > 0 && levels[selected] < capacity) {
     action = { kind: 'pour', id: selected }
     return 'Pour glass ' + (selected + 1) + ' · ' + Math.ceil(remaining[held]) + ' ml left'
   }

@@ -349,14 +349,20 @@ export function workshop(a, b) {
       ring(0, 0.056, 0, 0.041, 0.004, brass, metal, [0, 0, 0])
       if (dishes) dishes.push(...a.i.splice(start))
       for (let u of [-0.198, 0.19, 0.231]) {
+        const first = a.p.length
         B(u, 0.015, 0.051, 0.018, 0.012, 0.146, brass, metal, null, 0.006)
         if (u < 0) {
           B(u, 0.015, -0.029, 0.023, 0.007, 0.044, brass, metal)
           for (let i = -1; i <= 1; i++) B(u + i * 0.01, 0.015, -0.067, 0.004, 0.006, 0.051, brass, metal)
         } else if (u < 0.2) B(u - 0.004, 0.015, -0.052, 0.023, 0.008, 0.108, brass, metal)
         else L(u, 0.016, -0.045, 0.021, 0.006, 0.032, brass, metal)
+        if (dishes && z > -4.3 && u < .2) track(a, first, s, u < 0 ? 'fork' : 'knife')
       }
     })
+    function track(batch, first, side, key) {
+      ;(batch.placeRanges ??= []).push({first, end: batch.p.length, side, key})
+    }
+    const solid = a.p.length, clear = b.p.length
     let u = x - s * 0.133,
       v = z - s * 0.211
     Y(u, y + 0.012, v, 0.038, 0.005, 0xb3afb0, metal, null, 0.038, 16)
@@ -373,6 +379,10 @@ export function workshop(a, b) {
     )
     b.put(body, u, y, v, 1, 1, 1, ivory, glass)
     ring(u, y + 0.22, v, 0.038, 0.0017, 0xd7cfbe, metal)
+    if (dishes && z > -4.3) {
+      track(a, solid, s, 'stem')
+      track(b, clear, s, 'bowl')
+    }
   }
   return {
     vase,

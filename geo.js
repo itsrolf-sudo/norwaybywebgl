@@ -63,6 +63,7 @@ const cube = new T.BoxGeometry(),
   one = V(1, 1, 1)
 export const quat = (x, y, z) => new T.Quaternion().setFromEuler(new T.Euler(x, y, z))
 export const tint = (c, k) => new T.Color(c).multiplyScalar(k)
+export const placeParts = [{}, {}]
 export class Batch {
   constructor(base = new T.Matrix4()) {
     this.base = base
@@ -187,6 +188,13 @@ export class Batch {
     ])
       g.setAttribute(k, new T.Float32BufferAttribute(a, h))
     g.setIndex(this.i)
+    for (const range of this.placeRanges ?? []) {
+      const { first, end, side, key } = range
+      placeParts[side === -1 ? 0 : 1][key] = ['position','normal'].map(name => {
+        const attr = g.attributes[name]
+        return { attr, first, rest: attr.array.slice(first,end) }
+      })
+    }
     this.p = this.a = this.n = this.i = this.u = null
     return g
   }
@@ -202,6 +210,8 @@ const vs =
 attribute vec4 surface;
 #ifdef DINNER
 varying vec3 dishPosition;
+uniform vec2 portions;
+attribute vec4 course;
 #endif
 uniform vec3 tapAngles;
 #ifdef DINING
@@ -221,6 +231,16 @@ void main(){
  vec4 pos=vec4(position,1.);
  vec3 nn=normal;
  #ifdef USE_INSTANCING
+ #ifdef DINNER
+ if(surface.w!=51.){
+   float portion=gl_InstanceID==2?portions.x:gl_InstanceID==5?portions.y:1.;
+   if(portion<1.){
+     float scale=1.-smoothstep(course.z,course.w,8.*(1.-portion));
+     vec3 pivot=vec3(course.x,10.,course.y)*.001;
+     pos.xyz=mix(pivot,pos.xyz,scale);
+   }
+ }
+ #endif
  pos=instanceMatrix*pos;
  nn=mat3(instanceMatrix)*nn;
  #endif

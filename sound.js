@@ -601,4 +601,33 @@ export function exchange(guests, first) {
       }
     })
     .catch(console.warn)
+  return queue
+}
+
+// Short, spatial table sounds through the existing mute and distance controls.
+export function tableSound(position, event) {
+  if (!enabled || !ctx || ctx.state !== 'running') return
+  const pan = ctx.createPanner()
+  pan.refDistance = .65
+  pan.setPosition(position.x, position.y, position.z)
+  pan.connect(master)
+  const pitch = .94 + .12 * Math.random()
+  if (event === 'chew' || event === 'sip') {
+    const sip = event === 'sip'
+    burst(brown,pan,sip?.36:.105,.052,540*pitch,0,'bandpass')
+    burst(white,pan,.082,.012,(sip?730:1630)*pitch,.064,'bandpass')
+  } else {
+    const glass = event === 'glass'
+    burst(brown,pan,.055,.09,460)
+    for (const f of glass ? [1280, 2650] : [2450, 3790]) {
+      const osc=ctx.createOscillator(), gain=ctx.createGain(), t=ctx.currentTime
+      osc.frequency.value=f*pitch
+      gain.gain.setValueAtTime(.009,t)
+      gain.gain.exponentialRampToValueAtTime(.00001,t+(glass?.24:.12))
+      osc.connect(gain).connect(pan)
+      osc.start(t)
+      osc.stop(t+.25)
+    }
+  }
+  setTimeout(()=>pan.disconnect(),600)
 }
