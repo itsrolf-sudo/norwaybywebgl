@@ -41,6 +41,7 @@ for (const n of [
   'powder.jpg',
   'spruce-tips.webp',
   'grocery.webp',
+  'wine.webp',
   'stock.webp',
   'away.webp',
   'n3.raw.gz',

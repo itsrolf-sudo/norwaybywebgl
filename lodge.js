@@ -1,3 +1,4 @@
+import { wineRack } from './wine.js'
 import {suitcase} from './suitcase.js'
 import { julemiddag } from './julemiddag.js'
 import { matpakke } from './matpakke.js'
@@ -1074,6 +1075,8 @@ export function lodge(samples, sculpture, circuits) {
   B(tvX, chin - 0.009, tvZ + 0.006, 0.069, 0.01, 0.016, black, ceramic, null, 0.003)
   B(tvX, chin - 0.009, tvZ - 0.003, 0.004, 0.002, 0.002, 0x902617, emissive)
   add({ tvGlow: V(), lamps, fire1: 1, fire2: 1 })
+  wineRack()
+  block(-4.588, -5.32, .108, .32, 1.21, 1.83, .105)
   for (const mount of downlights) mount()
   skis(a, b)
   const officeStart = a.i.length
