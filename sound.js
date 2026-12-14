@@ -1,3 +1,4 @@
+import { complete } from './checklist.js'
 import { fires } from './effects.js'
 import { V, U, camera } from './main.js'
 let music, soundtrack,
@@ -255,6 +256,7 @@ export function toggleSpeaker(position) {
   if (!player) {
     player = new Audio(resources['music-for-speaker.mp3'])
     player.loop = true
+    player.addEventListener('playing', () => { if (speakerOn) complete('music') })
     const pan = ctx.createPanner()
     pan.refDistance = 1.4
     pan.rolloffFactor = 0.75
@@ -459,4 +461,29 @@ export function wineSplash(position,level){
     voice.start(t);voice.stop(t+.055)
   }
   setTimeout(()=>pan.disconnect(),380)
+}
+
+export function checklistSound(final) {
+  if (!ctx || !enabled) return
+  // Stagger short, filtered bursts to give the nib a little changing pressure.
+  for(let i=0;i<12;i++)burst(white,master,.068,.021+.014*Math.sin(.87*i)**2,
+    2700+850*Math.sin(i*1.4),i*.035,'bandpass')
+  const bell=(hz,delay,volume)=>{
+    const start=ctx.currentTime+delay
+    for(const ratio of [1,2.01,3.96]){
+      const tone=ctx.createOscillator(), envelope=ctx.createGain()
+      tone.frequency.value=hz*ratio
+      envelope.gain.setValueAtTime(.00001,start)
+      envelope.gain.exponentialRampToValueAtTime(volume/(ratio*ratio),start+.009)
+      envelope.gain.exponentialRampToValueAtTime(.00001,start+1.12/ratio)
+      tone.connect(envelope).connect(master)
+      tone.start(start);tone.stop(start+1.14)
+    }
+  }
+  bell(880,.39,.043)
+  bell(1318.51,.49,.028)
+  if(final){
+    for(const [i,hz] of [987.77,987.77,987.77,1174.66,1479.98,1975.53].entries())
+      bell(hz,.91+[0,.16,.32,.64,.8,.98][i],.039)
+  }
 }

@@ -1,3 +1,5 @@
+import { installChecklist } from './checklist.js'
+import { checklistSound } from './sound.js'
 import { updateWine, useWine, carryingWine } from './wine-service.js'
 import { updateMeal, useMeal, holdingMeal } from './dinner.js'
 import { handsBusy } from './pantry.js'
@@ -226,6 +228,12 @@ export function activate(e) {
   enableTVSound()
 }
 export function controls() {
+  installChecklist(checklistSound, () => {
+    keys = {}
+    dx = dz = 0
+    stick = drag = null
+    pad.style.display = 'none'
+  })
   installSwitches()
   preloadBirds()
   $('sound').onclick = () => audio(true)
@@ -283,7 +291,7 @@ export function controls() {
     }
   }
   addEventListener('keydown', (e) => {
-    if (e.ctrlKey || e.metaKey || e.altKey) return
+    if ($('tasks').open || e.ctrlKey || e.metaKey || e.altKey) return
     let k = e.key.toLowerCase()
     if (e.repeat) return
     keys[k] = 1

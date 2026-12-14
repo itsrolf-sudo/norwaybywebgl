@@ -1,3 +1,4 @@
+import { complete } from './checklist.js'
 import * as T from 'three'
 
 // The atlas is linear RGBA8 with one zlib-compressed KTX2 level. Use the
@@ -133,6 +134,7 @@ export function useMeal() {
     plate.count = 6
     settings.visible = false
     meal.value = 2
+    complete('food')
   } else if (action === take) {
     meal.value = 1
     lift = 0

@@ -1,3 +1,4 @@
+import { complete } from './checklist.js'
 import * as T from 'three'
 import { camera, scene, U, V } from './main.js'
 import { world, cabinFrame } from './geo.js'
@@ -157,6 +158,7 @@ function init() {
     fillBottle(i)
   })
   for (let i = 0; i < 6; i++) shape(i, 0)
+  if(levels.every(ml=>ml>=capacity))complete('wine',true)
   if (DEBUG) window.wineState = { levels, remaining, placed, bottles }
 }
 function fillBottle(i) {
@@ -345,7 +347,10 @@ function animate(dt) {
         const amount = Math.min(remaining[held], capacity - levels[m.id], dt * 59 * strength)
         remaining[held] -= amount
         levels[m.id] += amount
-        if (capacity - levels[m.id] < 0.00001) levels[m.id] = capacity
+        if (capacity - levels[m.id] < 0.00001) {
+          levels[m.id] = capacity
+          if(levels.every(ml=>ml>=capacity))complete('wine')
+        }
         if (remaining[held] < 0.00001) remaining[held] = 0
         if (rippling >= 0 && rippling !== m.id) shape(rippling, 0)
         rippling = m.id

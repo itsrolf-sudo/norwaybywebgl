@@ -1,3 +1,4 @@
+import { complete } from './checklist.js'
 import * as T from 'three'
 import { Batch, metal, surface, world } from './geo.js'
 import { camera, U, near } from './main.js'
@@ -49,6 +50,7 @@ export function installSwitches() {
 export function flipSwitch(index) {
   const s = switches[index]
   s.on = !s.on
+  if(index===0 && !s.on)complete('lights')
   switchClick(s.position, s.on)
 }
 

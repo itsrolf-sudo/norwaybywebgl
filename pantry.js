@@ -1,3 +1,4 @@
+import { complete } from './checklist.js'
 import {stockFridge} from './stock.js'
 let showStock
 import * as T from 'three'
@@ -48,6 +49,7 @@ export function mountPantry(mesh,ranges,rest,offset){
   shadow=new T.Mesh(new T.PlaneGeometry(.54,.31),new T.MeshBasicMaterial({map,transparent:true,depthWrite:false}))
   mesh.parent.add(shadow)
   try{const state=localStorage.getItem(key);stored=state==="1";carry=state==="held"}catch{}
+  if(stored)complete('groceries',true)
   atShelf=stored; place(0)
   doors(0)
 }
@@ -172,6 +174,7 @@ export function updatePantry(dt,sound,camera){
   if(progress===1){
     carry=taking
     stored=!carry&&atShelf
+    if(stored)complete("groceries")
     try{localStorage.setItem(key,carry?'held':stored?'1':'0')}catch{}
     action=''
   }
