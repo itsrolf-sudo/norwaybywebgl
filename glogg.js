@@ -11,21 +11,21 @@ function frost() {
   ctx.translate(128, 128)
   ctx.strokeStyle = ctx.fillStyle = 'white'
   ctx.lineCap = 'round'
-  ctx.lineWidth = 5
+  ctx.lineWidth = 4.5
   for (let i = 0; i < 6; i++) {
     ctx.rotate(Math.PI / 3)
     ctx.beginPath()
     ctx.moveTo(0, 0)
     ctx.lineTo(0, 105)
-    for (const y of [17, 52, 76])
+    for (const y of [30, 53, 75, 88])
       for (const s of [-1, 1]) {
         ctx.moveTo(0, y)
-        ctx.lineTo(19 * s, y + 17)
+        ctx.lineTo((y > 70 ? 12 : 21) * s, y + 14)
       }
     ctx.stroke()
     for (const [x, y, r] of [
       [0, 112, 6],
-      [36, 63, 4],
+      [46, 80, 5],
       [24, 29, 3],
     ]) {
       ctx.beginPath()
@@ -67,34 +67,66 @@ void main(){
  int m=int(a.w+.5);
  float alpha=1.;
  vec3 col=a.rgb*L;
+ // Narrow mullion reflections from the bedroom glazing, softened at grazing angles.
+ float pane=abs(R.x+.36*R.z);
+ float strip=(1.-smoothstep(.018,.081,abs(pane-.37)))*smoothstep(-.42,.15,R.y);
+ glint+=vec3(.88,.94,1.)*strip*(.24+.56*ambient.b);
  if(m==1){
-   float edge=smoothstep(.043,.052,length(p.xz));
-   float amber=exp(-abs(p.y-.028)*195.)+.53*edge+.32*fres;
-   col=(vec3(.162,.002,.006)+vec3(.33,.014,.001)*amber)*L+glint*(.012+.29*fres);
-   alpha=.92;
+   // Beer-Lambert attenuation over the approximate chord through the tapered bowl.
+   float side=1.-smoothstep(.25,.85,N.y);
+   float chord=2.*(.037+.098*p.y)*max(.06,facing);
+   float meniscus=exp(-abs(p.y-.129)*510.);
+   float foot=exp(-abs(p.y-.026)*245.);
+   vec3 transmission=exp(-vec3(39.,172.,119.)*max(.016,chord));
+   float backlight=.48+.46*L.r+.44*sun;
+   col=vec3(.019,.00028,.0019)*L+transmission*vec3(.30,.013,.023)*backlight;
+   col+=vec3(.188,.002,.001)*(.56*foot+.38*meniscus)*backlight;
+   col+=glint*mix(.043+.37*fres,.002+.024*fres,side);
+   alpha=.996-.08*transmission.r;
  }else if(m==2 || m==3){
-   vec3 through=textureCube(envMapLocal,refract(-V,N,.664)).rgb;
-   float lip=smoothstep(.146,.151,p.y)+1.-smoothstep(.017,.027,p.y);
-   col=glint*(1.35+.43*lip)+through*.24+warm*.12;
-   alpha=.038+.62*fres+.18*lip+.15*window;
+   // Air to soda-lime glass. Use the existing reflection probe for transmitted rays.
+   vec3 T=refract(-V,N,1./1.52);
+   vec3 through=textureCube(envMapLocal,T).rgb;
+   float lip=smoothstep(.146,.151,p.y);
+   float base=1.-smoothstep(.018,.026,p.y);
+   float thick=m==3?.64:max(base,lip);
+   float F=.043+.957*fres*(1.-facing);
+   float ring=exp(-abs(p.y-.012)*620.)+exp(-abs(p.y-.003)*720.);
+   col=glint*(.69+.86*thick)+through*(.09+.36*thick);
+   col+=warm*(.006+.09*thick)+vec3(.24,.012,.005)*base*ring;
+   alpha=F+.104*thick+.22*strip+.09*window+.32*ring;
    if(m==2){
-     float u=atan(p.x,p.z)*1.59155;
-     vec2 uv=vec2(fract(u+.5),.5+(p.y-.085)/.034);
-     float mask=texture(frost,uv).a*step(.0,uv.y)*step(uv.y,1.);
-     float dew=smoothstep(.127,.14,p.y)*(1.-smoothstep(.146,.15,p.y));
-     float drop=smoothstep(.58,.76,texture(schist,vec2(u,p.y*30.)*2.).b);
-     col=mix(col,vec3(.95,.9,.84)*L,mask)+dew*drop*.52;
-     alpha=mix(alpha,.91,mask)+dew*(.046+drop*.18);
+     float u=atan(p.x,p.z)*1.27323954;
+     float small=mod(floor(u+.5),2.);
+     vec2 uv=vec2(fract(u+.5),.5+(p.y-.084)/.043);
+     uv=(uv-.5)*(1.+small*.43)+.5;
+     float mask=texture(frost,uv).a*step(0.,min(uv.x,uv.y))*step(max(uv.x,uv.y),1.);
+     float dew=smoothstep(.126,.133,p.y)*(1.-smoothstep(.144,.15,p.y));
+     float grain=texture(schist,vec2(u*.61,p.y*31.)).b;
+     float drop=smoothstep(.62,.83,grain)*smoothstep(.24,.6,texture(schist,p.xy*48.).b);
+     col=mix(col,vec3(.89,.88,.84)*L*(.65+.56*grain),mask)+dew*drop*.59;
+     alpha=mix(alpha,.94,mask)+dew*(.014+drop*.21);
    }
  }else if(m==4){
-   float grain=texture(schist,p.xz*65.).b;
-   col*=.63+.78*grain;
-   col+=glint*.08;
+   // Radial juice vesicles, pale membranes and pebbled rind in wheel space.
+   vec2 q=vec2(p.x+.005,(p.z-.003)*.997+.08*(.129-p.y));
+   float radius=length(q);
+   float angle=atan(q.y,q.x);
+   float grain=texture(schist,q*93.).b;
+   float pulp=texture(schist,vec2(radius*23.,angle*1.76)).b;
+   float ribs=abs(sin(5.*angle+.16*(grain-.5)));
+   float white=max(1.-smoothstep(.018,.083,ribs),1.-smoothstep(.001,.003,radius));
+   white=max(white,smoothstep(.0279,.0288,radius+.0008*(grain-.5)));
+   vec3 flesh=mix(vec3(.44,.048,.001),vec3(1.,.35,.012),smoothstep(.16,.8,pulp));
+   vec3 rind=vec3(.88,.113,.001)*(.45+grain);
+   col=mix(mix(flesh,vec3(1.,.58,.19),white*.77),rind,smoothstep(.0297,.0303,radius))*L;
+   col*=.57+.58*grain;
+   col+=glint*(.012+.21*smoothstep(.57,.84,grain));
  }else if(m==5){
    col*=.43+texture(schist,vec2(p.x*132.,p.y*12.)).b;
  }else if(m==6){
    col=vec3(.032,.008,.002);
-   alpha=.51*(1.-smoothstep(.037,.068,length(p.xz)));
+   alpha=.66*(1.-smoothstep(.038,.068,length(p.xz)))+.18*exp(-abs(length(p.xz)-.042)*660.);
  }
  gl_FragColor=vec4(col,clamp(alpha,0.,1.));
 }`
@@ -127,10 +159,14 @@ export function juleglogg() {
       [0.041, 0],
       [0.044, 0.001],
       [0.045, 0.004],
-      [0.043, 0.015],
+      [0.0448, 0.007],
+      [0.0424, 0.011],
+      [0.0418, 0.014],
+      [0.042, 0.017],
       [0.043, 0.023],
       [0.055, 0.146],
-      [0.055, 0.15],
+      [0.0553, 0.149],
+      [0.055, 0.151],
       [0.054, 0.152],
       [0.052, 0.152],
       [0.051, 0.15],
@@ -152,7 +188,7 @@ export function juleglogg() {
       [0.043, 0.043],
     ].map(([x, y]) => V(x, y, 0)),
   )
-  crystal.put(new T.TubeGeometry(path, 22, 0.0065, 10), 0, 0, 0, 1, 1, 1, 0xffffff, 3)
+  crystal.put(new T.TubeGeometry(path, 24, 0.0069, 10), 0, 0, 0, 1, 1, 1, 0xffffff, 3)
   lathe(
     drink,
     [
@@ -168,35 +204,13 @@ export function juleglogg() {
     1,
   )
   crystal.put(new T.PlaneGeometry(0.136, 0.136), 0, 0.0006, 0, 1, 1, 1, 0xffffff, 6, [-pi / 2, 0, 0])
-  // Orange wheel with a pith border and individually separated segments.
-  const wheel = new T.Matrix4().makeRotationX(0.19).setPosition(-0.008, 0.13, 0.004)
-  drink.base = wheel
-  drink.cyl(0, 0, 0, 0.032, 0.005, 0xf4790b, 4, null, 0.032, 36)
-  drink.cyl(0, 0.0026, 0, 0.03, 0.0006, 0xffd487, 4, null, 0.03, 36)
-  for (let i = 0; i < 10; i++) {
-    const wedge = new T.RingGeometry(0.002, 0.0286, 5, 1, (i * pi) / 5, 0.589)
-    drink.put(wedge, 0, 0.003, 0, 1, 1, 1, i % 2 ? 0xff9b16 : 0xf77b04, 4, [-pi / 2, 0, 0])
-  }
-  for (const t of [0.4, 2.3, 4.4]) {
-    let x = 0.019 * Math.sin(t),
-      z = 0.019 * Math.cos(t)
-    drink.cyl(x, 0.004, z, 0.001, 0.005, 0x492012, 5)
-    drink.ball(x, 0.006, z, 0.002, 0.0016, 0.002, 0x351410, 5)
-  }
-  drink.base = new T.Matrix4()
-  for (const s of [-1, 1]) {
-    const start = V(0.026, 0.105, s * 0.009),
-      end = V(0.041, 0.184 + s * 0.008, s * 0.021)
-    const axis = end.clone().sub(start).normalize()
-    drink.rod(start, end, 0.0056, 0x99401a, 5, 0.0053, 14)
-    drink.rod(end, end.clone().addScaledVector(axis, 0.0003), 0.0038, 0x431504, 5, 0.0038, 12)
-    drink.ball(0.018, 0.129, s * 0.031, 0.004, 0.003, 0.008, 0xf5cb8b, 4, [0, s * 0.73, 0], 10)
-    for (let i = 0; i < 3; i++)
-      drink.ball(0.031 - i * 0.034, 0.129, s * (i === 1 ? 0.04 : 0.024), 0.004, 0.003, 0.005, 0x471628, 4, [
-        0,
-        i,
-        0,
-      ])
+  // Only the orange and whole cloves break the surface.
+  drink.base = new T.Matrix4().makeRotationX(0.08).setPosition(-0.005, 0.129, 0.003)
+  drink.cyl(0, 0, 0, 0.032, 0.005, 0xffffff, 4, null, 0.032, 48)
+  for (const t of [0.4, 2.37, 3.7, 5.1]) {
+    const x = 0.021 * Math.sin(t), z = 0.021 * Math.cos(t)
+    drink.cyl(x, 0.004, z, 0.00075, 0.004, 0x54230f, 5, null, 0.0015, 7)
+    drink.ball(x, 0.006, z, 0.0017, 0.0015, 0.0017, 0x391809, 5)
   }
   const positions = [
     world(desk[0] + coffee[0], coffee[1] + 0.008, desk[2] + coffee[2]),
@@ -233,12 +247,12 @@ export function juleglogg() {
    varying vec2 st;varying float seed;
    void main(){
      float y=st.y,t=tm*(.82+.13*sin(seed))+seed;
-     vec3 q=vec3(st.x*.34,y*.64-t*.18,t*.055);
+     vec3 q=vec3(st.x*.49,y*.64-t*.18,t*.055);
      float swirl=noise(q);
      float x=st.x-.5+(swirl-.5)*(.26+.52*y)+.09*sin(y*7.-t*1.9);
-     float fog=exp(-x*x*35.)+.57*exp(-190.*pow(abs(x+.105*sin(y*10.-t*2.)),2.));
+     float fog=exp(-x*x*54.)+.57*exp(-190.*pow(abs(x+.105*sin(y*10.-t*2.)),2.));
      float amount=smoothstep(.0,.12,y)*(1.-smoothstep(.18,1.,y))*smoothstep(.24,.75,noise(q*1.75));
-     gl_FragColor=vec4(mix(vec3(.57,.64,.8),vec3(1.,.88,.72),roomLights.x),.19*fog*amount);
+     gl_FragColor=vec4(mix(vec3(.57,.64,.8),vec3(1.,.88,.72),roomLights.x),.145*fog*amount);
    }`,
     }),
     2,
