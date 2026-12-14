@@ -1,3 +1,4 @@
+import { flue } from './flue.js'
 import {mountPantry} from "./pantry.js"
 import { dish } from './feeding.js'
 import { power } from './power.js'
@@ -106,23 +107,37 @@ export function lodge(samples, sculpture, circuits) {
     B(x, y, z + 0.092, 0.087, 0.196, 0.012, glow(2.6), emissive)
     lamp(x, y, z + 0.254, 2.63)
   }
-  function masonry(x, y, z, w, h, d) {
-    B(x, y + h / 2, z, w - 0.078, h, d - 0.018, 0x524b47, stone)
+  function masonry(x, y, z, w, h, d, split = 0) {
+    const core = (x, y, z, w, h, d) => B(x, y + h / 2, z, w - .078, h, d - .018, 0x524b47, stone)
+    const shift = a.uvShift
+    if (!split) core(x, y, z, w, h, d)
+    else {
+      core(x, y, z, w, 5.47, d)
+      a.uvShift = 0
+      core(flue.x, flue.base, flue.z, 1.62, flue.shoulder - flue.base, .91)
+      a.uvShift = shift
+    }
     let rows = Math.round(h / 0.209),
       levels = Array.from({ length: rows }, () => 0.66 + rand() * 0.667)
+    // Reuse the upper courses of the facade pier on the ridge. Preserve
+    // the original stone count, UV random sequence and furniture layout.
+    const seam = levels.slice(0, split).reduce((a,b) => a+b, 0)
     let total = levels.reduce((x, y) => x + y, 0),
       base = y
     for (let j = 0; j < rows; j++) {
-      let height = (h * levels[j]) / total,
+      const upper = split && j >= split
+      if (split && j === split) base = flue.base
+      const factor = !split ? h / total : upper ? (flue.shoulder-flue.base)/(total-seam) : 5.47/seam
+      let height = factor * levels[j],
         top = base + height / 2,
         edge = -w / 2
       while (edge < w / 2 - 0.001) {
         let u = 0.166 + rand() * 0.448
         if (edge + u > w / 2 - 0.173) u = w / 2 - edge
         let g = new RoundedBoxGeometry(
-            u - 0.007,
+            u * (upper ? 1.62 / w : 1) - 0.007,
             height - 0.008,
-            d + 0.03 + rand() * 0.063,
+            (upper ? .91 : d) + 0.03 + rand() * 0.063,
             1,
             0.019 + rand() * 0.023,
           ),
@@ -141,9 +156,9 @@ export function lodge(samples, sculpture, circuits) {
         }
         a.put(
           g,
-          x + edge + u / 2,
+          upper ? flue.x + (edge + u / 2) * 1.62 / w : x + edge + u / 2,
           top,
-          z,
+          upper ? flue.z : z,
           1,
           1,
           1,
@@ -368,13 +383,25 @@ export function lodge(samples, sculpture, circuits) {
   for (let i = 0; i < 5; i++) B(3.405 + 0.151 * i, 1.365, 0.085, 0.141, 2.661, 0.035, cedar, wood)
   B(3.962, 1.236, 0.166, 0.038, 0.758, 0.055, bronze, metal)
   block(3.87, 0, 2.31, 0.25)
-  masonry(2.99, 0, -0.058, 1.157, 7.41, 1.06)
+  const pierStart = a.p.length
+  masonry(2.99, 0, -0.058, 1.157, 7.41, 1.06, 23)
+  // Follow the ceiling pitch only at the head of the front pier.
+  for (let i = pierStart; i < a.p.length; i += 3) {
+    const q = local(a.p[i], a.p[i+1], a.p[i+2])
+    if (q.x > 2 && q.y > 4.55) a.p[i+1] += (.49*(2.99-q.x) - .018)*(q.y-4.55)/.92
+  }
   block(2.99, 0, 1.3, 1.2, 0, 7)
-  B(2.99, 7.413, -0.06, 1.32, 0.113, 1.2, frame, stone)
-  for (let s of [-1, 1])
-    for (let z of [-0.48, 0.39]) B(2.99 + 0.47 * s, 7.595, z, 0.075, 0.43, 0.07, black, metal)
-  B(2.99, 7.776, -0.06, 1.45, 0.102, 1.298, black, metal)
-  B(2.99, 7.845, -0.06, 1.39, 0.082, 1.27, ivory, snow, null, 0.037)
+  const { x: cx, z: cz, shoulder } = flue
+  B(cx, shoulder, cz, 1.73, .113, 1.10, frame, stone)
+  for (const side of [-1, 1])
+    for (const end of [-1, 1])
+      B(cx + .71 * side, shoulder + .182, cz + .41 * end, .075, .43, .07, black, metal)
+  B(cx, shoulder + .363, cz, 1.89, .102, 1.23, black, metal)
+  B(cx, shoulder + .432, cz, 1.85, .082, 1.20, ivory, snow, null, .037)
+  const shift = a.uvShift
+  a.uvShift = 0
+  B(cx, shoulder + .117, cz, 1.13, .139, .68, 0x181719, metal, null, .014)
+  a.uvShift = shift
   sconce(2.99, 2.114, 0.593)
   sconce(4.574, 2.052, 0.185)
   for (let x of [-9.08, -7.722, -6.41, -4.947]) B(x, 1.514, -0.992, 0.129, 3.177, 0.164, frame, wood)
@@ -469,7 +496,7 @@ export function lodge(samples, sculpture, circuits) {
   }
   R(V(-3.489, 1.01, -1.977), V(-3.489, 4.04, -6.5), 0.044, oak, wood)
   block(-3.49, -4.224, 0.09, 4.531, 0, 3.71)
-  masonry(0.05, 0, -6.943, 2.22, 6.32, 0.87)
+  masonry(flue.x, 0, flue.z, 2.22, flue.base, 0.87)
   block(0.05, -6.95, 2.35, 1.12, 0, 6.5)
   hearth(a)
   // Retain the seeded layout of the original furnishings.

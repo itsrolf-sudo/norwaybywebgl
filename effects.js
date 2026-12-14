@@ -1,9 +1,10 @@
+import { flue } from './flue.js'
 import * as T from 'three'
 import { V, rand, scene, mat, add, U, camera } from './main.js'
 import { world } from './geo.js'
 import { common } from './shaders.js'
 export const fires = [world(-5, 0.424, 2.68), world(0.05, 0.411, -5.957)]
-const chimney = world(2.99, 7.62, -0.063)
+const chimney = world(flue.x, flue.outlet, flue.z)
 export function effects() {
   add({ bowl: fires[0], hearth: fires[1], flue: chimney })
   // Each flame layer is depth tested against the logs, grate and brick returns.
@@ -78,8 +79,17 @@ export function effects() {
     pitSheets.setDrawRange(0,U.fire1.value<.005?0:d>225?12:d>64?18:30)
   }
   scene.add(pit)
+  // Retain a short history of combustion. Already emitted smoke keeps
+  // drifting after the fireplace goes out, including during rapid toggles.
+  const trail = new Float32Array(20).fill(U.fire2.value)
+  add({ smokeHistory: trail })
+  let sampled = 0
   const particle = `
  attribute vec4 prm;
+ uniform float smokeHistory[20];
+ uniform vec3 solar;
+ uniform sampler2D weather;
+ varying float puff;
  uniform float tm,fire1,fire2;
  uniform vec3 eye,bowl,hearth,flue;
  uniform vec2 res;
@@ -88,6 +98,7 @@ export function effects() {
  void main(){
   vec3 p=position;
   float size=0.;
+  puff=0.;
   float k=prm.w;
   float u=prm.x,v=prm.y,j=prm.z;
   t=fract(u+tm*.07);
@@ -103,10 +114,23 @@ export function effects() {
    if(r.x>4.9&&r.x<9.6&&r.y< -10.&&r.y> -15.4&&p.y<3.35)size=0.;
    c=vec4(.88,.82,.83,(.12+j*.62)*edge);
   }else if(k<2.){
-   t=fract(u+tm*(.087+.04*v));
-   p=flue+vec3(.61*t+6.5*t*t+(.17+t)*sin(t*6.3+j*6.28),t*7.56,(v-.5)*(.52+t*2.5)+.82*t);
-   c=vec4(.363,.319,.345,.066*(1.-t)*smoothstep(.023,.143,t)*fire2);
-   size=.94+4.5*t;
+   // Rise by convection, then bend into the same downwind direction as the clouds.
+   t=fract(u+tm*.132);
+   float age=t*18.94;
+   int slot=int(age);
+   float fuel=mix(smokeHistory[slot],smokeHistory[slot+1],fract(age));
+   if(fuel<.004){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;return;}
+   puff=1.+j;
+   float swell=sin(10.*t-tm*1.21)+.44*sin(t*19.-tm*2.47);
+   float spread=.14+1.42*t;
+   float drift=.71*smoothstep(0.,.085,t)+.92*t+6.3*t*t+.52*t*swell;
+   p=flue+vec3(drift+(j-.5)*spread,6.3*t+.41*t*swell,
+               .28*drift+(v-.5)*spread+.29*t*sin(t*13.-tm));
+   float sun=textureLod(weather,(p.xz-p.y*solar.xz/solar.y)/5600.+.5,0.).r;
+   vec3 tint=mix(vec3(.34,.374,.46),vec3(.71,.70,.74),smoothstep(.0,.38,t));
+   tint+=vec3(.92,.49,.22)*sun*(.54+.46*v);
+   size=(.76+3.98*t)*(.82+.4*v);
+   c=vec4(tint,.39*fuel*smoothstep(0.,.046,t)*pow(1.-t,1.48));
   }else{
    bool inside=k>2.5;
    float range=length(eye-bowl);
@@ -133,21 +157,44 @@ export function effects() {
     pos = [],
     params = []
   for (let i = 0; i < 3990; i++) {
-    pos.push(rand() * 32 - 16, rand() * 16 - 8, rand() * 32 - 16)
-    params.push(rand(), rand(), rand(), i < 3740 ? 0 : i < 3900 ? 1 : i < 3929 ? 2 : i < 3945 ? 4 : 3)
+    const xyz = [rand() * 32 - 16, rand() * 16 - 8, rand() * 32 - 16]
+    const u = rand(), v = rand(), j = rand()
+    // Stratified emission needs just 64 of the original 160 smoke sprites.
+    if (i >= 3804 && i < 3900) continue
+    pos.push(...xyz)
+    params.push(i >= 3740 && i < 3804 ? (i-3740+.6*u)/64 : u, v, j, i < 3740 ? 0 : i < 3900 ? 1 : i < 3929 ? 2 : i < 3945 ? 4 : 3)
   }
   geom.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
   geom.setAttribute('prm', new T.Float32BufferAttribute(params, 4))
   let mist = mat(
     particle,
-    `varying vec4 c; varying float t;
+    `precision highp sampler3D;
+ uniform sampler3D noise3;
+ varying float puff;
+ varying vec4 c; varying float t;
  void main(){
   float s=2.*length(gl_PointCoord-.5);
-  gl_FragColor=vec4(c.rgb,c.a*smoothstep(1.,.02,s));
+  if(puff>0.){
+    if(s>1.)discard;
+    vec3 uv=vec3((gl_PointCoord-.5)*(.088+.09*t),.25*t)+puff;
+    float billow=texture(noise3,uv).r*.72+texture(noise3,uv*2.83).r*.28;
+    float density=1.-smoothstep(.03,1.,s+(.5-billow)*1.17);
+    gl_FragColor=vec4(c.rgb*(.6+.81*billow),c.a*density);
+  }else gl_FragColor=vec4(c.rgb,c.a*smoothstep(1.,.02,s));
  }`,
     { transparent: true, depthWrite: false },
   )
   const flakes = new T.Points(geom, mist)
+  flakes.onBeforeRender = () => {
+    const now = U.tm.value
+    if (now - sampled >= .4) {
+      const steps = Math.min(trail.length, Math.floor((now - sampled) / .4))
+      trail.copyWithin(steps, 0)
+      trail.fill(U.fire2.value, 0, steps)
+      sampled = now - (now - sampled) % .4
+    }
+    trail[0] = U.fire2.value
+  }
   flakes.frustumCulled = false
   flakes.renderOrder = 3
   scene.add(flakes)
