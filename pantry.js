@@ -1,3 +1,5 @@
+import {stockFridge} from './stock.js'
+let showStock
 import * as T from 'three'
 import {world} from './geo.js'
 
@@ -34,6 +36,7 @@ export function mountPantry(mesh,ranges,rest,offset){
     return part
   })
   ;[left,right,bag]=parts
+  showStock=stockFridge(mesh.parent,right)
   const pixels=new Uint8Array(64*64*4)
   for(let i=0;i<4096;i++){
     const edge=Math.max(Math.abs(i%64-31.5),Math.abs((i>>6)-31.5))
@@ -55,6 +58,7 @@ function pivot(mesh,base,dest,yaw,roll=0){
   mesh.matrixWorldNeedsUpdate=true
 }
 function doors(t){
+  showStock(t>0)
   if(stored)bag.visible=shadow.visible=t>0
   pivot(left,hinges[0],hinges[0],-1.56*t)
   pivot(right,hinges[1],hinges[1],1.56*t)

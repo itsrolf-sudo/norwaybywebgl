@@ -332,7 +332,7 @@ async function init() {
     detail,
     field,
     heights,
-    powder, spruceTips, grocery,
+    powder, spruceTips, grocery, stock,
   ] = await Promise.all([
     tex('desktop.jpg'),
     tex('joinery.jpg', true),
@@ -363,6 +363,7 @@ async function init() {
     tex('powder.jpg', true),
     tex('spruce-tips.webp'),
     tex('grocery.webp'),
+    tex('stock.webp'),
     preloadMedia('loft-tv.mp4', 'video/mp4'),
     preloadMedia('music-for-speaker.mp3', 'audio/mpeg'),
   ].map(async (asset, _, assets) => {
@@ -472,6 +473,7 @@ async function init() {
     hide,
     checks,
     radiance,
+    stock,
     bauhaus,
     moma,
     skiPainting,
