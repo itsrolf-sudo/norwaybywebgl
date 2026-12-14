@@ -60,8 +60,11 @@ async function prepare() {
       sit.weight = 0
       const mesh = model.getObjectByProperty('isSkinnedMesh', true)
       mesh.frustumCulled = false
-      mesh.material.normalScale.multiplyScalar(0.56)
-      mesh.material.metalness = i === 0 ? 0 : 0.06
+      // Keep the original normal strength and packed PBR response on the restored guests.
+      if (i === 0) {
+        mesh.material.normalScale.multiplyScalar(0.56)
+        mesh.material.metalness = 0
+      }
       cabinSkin(mesh.material)
       const high = mesh.geometry,
         low = new T.BufferGeometry()
