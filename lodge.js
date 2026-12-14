@@ -1,3 +1,4 @@
+import { julemiddag } from './julemiddag.js'
 import { matpakke } from './matpakke.js'
 import { flue } from './flue.js'
 import {mountPantry} from "./pantry.js"
@@ -883,7 +884,8 @@ export function lodge(samples, sculpture, circuits) {
       block(x, z, 0.574, 0.531)
       setting(-6.948 + s * 0.299, 0.786, z, s)
     }
-  vase(-6.931, 0.786, -5.07, 0.313, 9, 0xa29c91)
+  julemiddag(a, -6.948, .786, -5.078)
+  for(let i=0;i<308;i++)rand() // Keep subsequent seeded decor identical.
   for (let j of [-1, 1]) candle(-6.938, 0.786, -5.07 + j * 0.431, 0.16, 0.036)
   function pendant(x, y, z, ceiling, k, r = 0.16) {
     R(V(x, y, z), V(x, ceiling, z), 0.014, black, metal)

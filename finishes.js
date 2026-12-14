@@ -86,7 +86,70 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    strength=1.62;
    shine=.057;
  #else
- if(m>=107.){
+ if(m>=112.){
+   // Reuse packed normal / grain textures at food scale, without new samplers.
+   vec3 d=vec3(-p.z-5.078,p.y-.786,p.x+6.948)*1000.;
+   uv=(d.xz+d.y*vec2(.51,.83))*.004;
+   vec3 fleck=texture(schist,uv).rgb;
+   vec3 micro=texture(twill,uv*2.1).rgb;
+   dat=fleck;
+   float graininess=fleck.b-.5;
+   strength=.27; rough=.28+.12*graininess; shine=.087;
+   if(m==112.||m==114.){
+     vec2 grid=d.xz*(m==112.?.35:.134)+graininess*.27;
+     vec2 cell=floor(grid);
+     float seed=hash(cell);
+     vec2 delta=fract(grid)-.32-.35*vec2(hash(cell+8.),hash(cell-2.));
+     float aa=clamp(fwidth(grid.x)+fwidth(grid.y),.04,.64)*.38;
+     if(m==112.){
+       float edge=smoothstep(236.,245.,length(d.xz/vec2(1.,.54))+graininess*9.);
+       float spot=step(.73,seed)*(1.-smoothstep(.13-aa,.13+aa,length(delta)));
+       spot+=smoothstep(.61,.78,micro.b+.42*graininess);
+       base*=mix(vec3(1.),vec3(.42,.205,.061),min(1.,spot+.87*edge));
+       base*=.95+.37*graininess;
+       strength=.097; rough=.24+.15*micro.b; shine=.14;
+     }else{
+       float blister=1.-smoothstep(.13,.48,length(delta));
+       float salt=step(.899,seed)*(1.-smoothstep(.234-aa,.234+aa,max(abs(delta.x),abs(delta.y))));
+       float top=smoothstep(80.,91.,d.y);
+       base*=mix(vec3(.34,.13,.055),vec3(1.47,1.58,1.1),clamp(top*.65+graininess*2.+blister*.44,0.,1.));
+       vec2 score=abs(fract((d.xz+vec2(63.,28.)+graininess*4.)/vec2(27.,25.))-.5);
+       float sear=smoothstep(.31,.53,max(score.x,score.y)+graininess*.37);
+       base*=vec3(.77,.54,.39)*(.56+.88*seed+.38*blister)*(1.-.69*sear);
+       base=mix(base,vec3(1.28,1.18,1.),salt*top);
+       dat.rg+=delta*blister*.7;
+       strength=1.34; rough=.174+.21*micro.b; shine=.135;
+     }
+   }else if(m==113.){
+     float h=d.y-4.*cos((d.x-45.)*.016)-1.4*sin(d.z*.071+d.x*.042)+graininess*4.+2.*sin(d.x*.057+d.z*.092);
+     uv=vec2(d.x+d.z,h)*vec2(.002,.021);
+     dat=texture(joinery,uv).rgb;
+     h+=2.1*sin(.082*d.x+.12*d.z+.055*h)+.95*sin(.16*d.x-.08*d.z+.24*h);
+     float fat=smoothstep(50.,54.,h)-smoothstep(72.,78.,h)+smoothstep(21.,24.,h)-smoothstep(29.,32.,h);
+     base=mix(vec3(.46,.185,.084),vec3(1.,.66,.415),fat);
+     base*=.64+.67*dat.b+graininess*.54;
+     base*=.4+.6*smoothstep(12.,23.,h);
+     float seam=abs(sin(h*.37+graininess*1.4+.8*sin(d.x*.073)+.037*d.z));
+     base*=.67+.37*smoothstep(.04,.52,seam)+.32*graininess;
+     base+=vec3(.37,.21,.098)*(1.-smoothstep(.2,2.3,abs(h-50.)));
+     dat.rg+=.36*(fleck.rg-.5);
+     strength=.84; shine=.151;
+   }else if(m==115.){
+     base*=.97+.29*graininess+.09*micro.b;
+     strength=.14; shine=.125;
+   }else if(m==116.){
+     rough=.54; shine=.026;
+   }else if(m==117.){
+     base*=1.+.93*graininess;
+     strength=.41; shine=.084;
+   }else if(m==118.){
+     strength=1.46; shine=.144; base*=.45;
+     base*=1.+1.52*graininess;
+   }else{
+     base*=.68+.65*fleck.b;
+     strength=.046; rough=.15; shine=.185;
+   }
+ }else if(m>=107.){
    // Project in cabin space to maintain a continuous grain across seams.
    vec3 d=p-vec3(.316,3.581,-7.838);
    uv=(d.xz+vec2(.47,.94)*d.y)*7.3;
@@ -841,6 +904,10 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    float gap=max(0.,length(p.xz-vec2(.316,-7.838))-.074);
    light*=1.-.81*exp(-gap*48.);
  }
+ if(m==1.&&abs(p.y-.786)<.001){
+   float edge=length((p.xz+vec2(6.948,5.078))/vec2(.086,.158));
+   light*=1.-.8*exp(-max(0.,edge-1.)*4.);
+ }
  vec3 color=base*light*(1.+fr*fuzz);
  float gloss=highlight(vl,nl,toKey,rough);
  float glow=highlight(vl,nl,toFire,rough);
@@ -851,6 +918,11 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  if(bath)pane=0.;
  else if(suite>.5)pane=smoothstep(.0,.46,-refl.z);
  vec3 environment=mix(sky*.67,vec3(.048,.038,.032)+sky*pane*.944+lampLight*.188,indoor);
+ if(m>=112.){
+   vec3 key=normalize(vec3(-6.928,2.09,-5.087)-p);
+   float glint=pow(sat(dot(refl,key)),42.);
+   environment+=vec3(.94,.74,.47)*roomLights.y*(3.6*glint+.15)+vec3(.42,.5,.63)*smoothstep(.5,.87,-refl.x);
+ }
  if(m>=96.&&m<=98.){
    float strip=smoothstep(.34,.82,-refl.x)*(1.-smoothstep(.32,.65,abs(refl.y)));
    environment+=vec3(.92,1.,1.14)*strip+vec3(2.,1.5,.9)*roomLights.y*pow(sat(dot(refl,normalize(toKey))),36.);
