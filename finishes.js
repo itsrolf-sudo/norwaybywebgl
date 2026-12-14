@@ -821,7 +821,7 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  if(m>=51. && m<=56.){
    light=mix(light,vec3(dot(light,vec3(.36,.52,.12))),.47);
    if(m==52.)light+=vec3(.14,.22,.06)*ao*(1.-abs(nl.y));
-   toKey=vec3(-6.331,1.67,-9.511)-p;
+   toKey=vec3(-4.951,1.67,-9.511)-p;
  }
  if(m==61. || m==62.){
    // Diffuse transmission through the blade under the warm dining pendants.
@@ -857,7 +857,7 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  // Thin tissue transmits diffuse light through the free end of the roll.
  if(m==59. && p.z< -10.972 && p.y<.584)light+=vec3(.61,.49,.38);
  if(m==18. && abs(p.y-.9655)<.001){
-   float gap=max(0.,length(p.xz+vec2(6.331,9.363))-.064);
+   float gap=max(0.,length(p.xz+vec2(4.951,9.59))-.064);
    light*=1.-.71*exp(-gap*42.);
  }
  if(m==18. && abs(p.y-.9655)<.001 && abs(p.x+5.071)<.11 && abs(p.z+9.249)<.16){

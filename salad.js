@@ -6,7 +6,7 @@ export function salad(batch) {
   a.uvShift = 0
   a.base = batch.base
     .clone()
-    .multiply(new T.Matrix4().makeTranslation(-6.331, 0.9655, -9.363))
+    .multiply(new T.Matrix4().makeTranslation(-4.951, 0.9655, -9.59))
     .scale(new T.Vector3(0.001, 0.001, 0.001))
   const { sin, cos, PI, abs, sqrt } = Math
   let seed = 451
