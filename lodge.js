@@ -1,3 +1,4 @@
+import {suitcase} from './suitcase.js'
 import { julemiddag } from './julemiddag.js'
 import { matpakke } from './matpakke.js'
 import { flue } from './flue.js'
@@ -1062,6 +1063,7 @@ export function lodge(samples, sculpture, circuits) {
   }
   bedroom(a, b, seat, panel)
   gallery(a, b)
+  suitcase(a)
   // Loft television, facing the two reading chairs. Stand the panel clear
   // of the irregular masonry on two recessed steel mounting rails.
   for (const side of [-1, 1]) {

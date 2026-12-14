@@ -86,7 +86,26 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    strength=1.62;
    shine=.057;
  #else
- if(m>=112.){
+ if(m>=120.){
+   vec3 d=vec3(.27-p.x,p.y+.0015,-10.371-p.z);
+   if(m==122.){
+     base=pow(texture(skiPainting,(vec2(1160.,1246.)+uv*vec2(177.,66.))/vec2(2000.,2240.)).rgb,vec3(2.2));
+     rough=.21;shine=.12;
+   }else{
+     uv=(d.xy+vec2(.72,.38)*d.z)*3.5;
+     dat=texture(schist,uv).rgb;
+     float vinyl=0.;
+     if(m==120. && d.z>.08){
+       vec2 q=vec2(d.x+.215,.638-d.y)/.0003;
+       vec4 art=texture(skiPainting,(q+vec2(0.,1140.))/vec2(2000.,2240.));
+       if(q.x>0.&&q.x<900.&&q.y>0.&&q.y<1100.)vinyl=art.a;
+       base=mix(base,pow(art.rgb,vec3(2.2)),vinyl);
+     }
+     strength=mix(.046,.018,vinyl);
+     rough=mix(m==121.?.48:.36,.235,vinyl)+.08*(dat.b-.5);
+     shine=mix(.036,.045,vinyl);
+   }
+ }else if(m>=112.){
    // Reuse packed normal / grain textures at food scale, without new samplers.
    vec3 d=vec3(-p.z-5.078,p.y-.786,p.x+6.948)*1000.;
    uv=(d.xz+d.y*vec2(.51,.83))*.004;
@@ -649,7 +668,7 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    base=any(greaterThan(abs(q-.5),vec2(.5)))?vec3(.94,.89,.79):pow(ink,vec3(2.17));
    rough=.57;shine=.018;
  }else if(m>=22.){
-   vec3 ink=m==25.?texture(skiPainting,uv).rgb:m==22.?texture(bauhaus,uv).rgb:m==23.?texture(moma,uv).rgb:texture(fjordArt,uv).rgb;
+   vec3 ink=m==25.?texture(skiPainting,uv*vec2(1.,1126./2240.)).rgb:m==22.?texture(bauhaus,uv).rgb:m==23.?texture(moma,uv).rgb:texture(fjordArt,uv).rgb;
    base*=pow(ink,vec3(2.17));
    rough=m>=24.?.76:.49;shine=.016;
  }else if(m==20.){
@@ -883,7 +902,9 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    light+=vec3(1.,.414,.084)*(roomLights.x*.29*fall*fall)*(.25+.75*sat(dot(nl,normalize(offset))));
    if(p.y<.04)light*=smoothstep(.185,.279,rad)*(.51+.49*smoothstep(.24,.83,rad));
  }
- if(m>=107.){
+ if(m>=120.){
+   light+=vec3(.38,.44,.43)*(.5+.5*ao)*(.58+.42*sat(-nl.z));
+ }else if(m>=107.){
    // Cool light from the panoramic windows balances the warm loft lamp.
    light+=vec3(.16,.174,.214)*ao*(.47+.53*max(0.,nl.y));
    if(m==110.)light+=vec3(.116,.058,.023)*ao;
@@ -908,6 +929,11 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    float edge=length((p.xz+vec2(6.948,5.078))/vec2(.086,.158));
    light*=1.-.8*exp(-max(0.,edge-1.)*4.);
  }
+ if(m==1.&&abs(p.y+.0015)<.0015&&abs(p.z+10.371)<.4){
+   vec2 d=abs(p.xz-vec2(.27,-10.371));
+   light*=1.-.74*exp(-length(d-vec2(.174,.097))*29.);
+   light*=1.-.39*exp(-length(max(d-vec2(.19,.104),0.))*15.);
+ }
  vec3 color=base*light*(1.+fr*fuzz);
  float gloss=highlight(vl,nl,toKey,rough);
  float glow=highlight(vl,nl,toFire,rough);
@@ -918,7 +944,9 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  if(bath)pane=0.;
  else if(suite>.5)pane=smoothstep(.0,.46,-refl.z);
  vec3 environment=mix(sky*.67,vec3(.048,.038,.032)+sky*pane*.944+lampLight*.188,indoor);
- if(m>=112.){
+ if(m>=120.){
+   environment=environment*.16+vec3(.23,.27,.31)*smoothstep(.78,.99,-refl.z)*smoothstep(.06,.41,abs(refl.x))+vec3(.45,.34,.22)*pow(sat(refl.y),8.);
+ }else if(m>=112.){
    vec3 key=normalize(vec3(-6.928,2.09,-5.087)-p);
    float glint=pow(sat(dot(refl,key)),42.);
    environment+=vec3(.94,.74,.47)*roomLights.y*(3.6*glint+.15)+vec3(.42,.5,.63)*smoothstep(.5,.87,-refl.x);

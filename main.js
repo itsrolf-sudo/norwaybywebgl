@@ -332,7 +332,7 @@ async function init() {
     detail,
     field,
     heights,
-    powder, spruceTips, grocery, stock,
+    powder, spruceTips, grocery, stock, away,
   ] = await Promise.all([
     tex('desktop.jpg'),
     tex('joinery.jpg', true),
@@ -364,6 +364,7 @@ async function init() {
     tex('spruce-tips.webp'),
     tex('grocery.webp'),
     tex('stock.webp'),
+    tex("away.webp"),
     preloadMedia('loft-tv.mp4', 'video/mp4'),
     preloadMedia('music-for-speaker.mp3', 'audio/mpeg'),
   ].map(async (asset, _, assets) => {
@@ -383,6 +384,19 @@ async function init() {
     printing.image = page
     printing.needsUpdate = true
     grocery.dispose()
+  }
+  // Pack the vinyl mask below the ski print without another texture unit.
+  {
+    const atlas=document.createElement('canvas')
+    atlas.width=2000
+    atlas.height=2240
+    const ctx=atlas.getContext('2d')
+    ctx.drawImage(skiPainting.image,0,0)
+    ctx.drawImage(skiPainting.image,0,1125,2000,1,0,1126,2000,14)
+    ctx.drawImage(away.image,0,1140)
+    skiPainting.image=atlas
+    skiPainting.needsUpdate=true
+    away.dispose()
   }
   // Pair each new print with an existing texture to stay at 16 samplers.
   for (const [original, extra] of [[bauhaus,village],[moma,norway]]) {

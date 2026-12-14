@@ -42,6 +42,7 @@ for (const n of [
   'spruce-tips.webp',
   'grocery.webp',
   'stock.webp',
+  'away.webp',
   'n3.raw.gz',
 ])
   files[n] =
