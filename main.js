@@ -1,3 +1,4 @@
+import { restoreCounterLight } from './counter-light.js'
 import { restoreLoftLight } from './loft-light.js'
 import { counterDinner, dinnerAtlas } from './dinner.js'
 import {valleyFlock} from "./valley-flock.js"
@@ -538,6 +539,7 @@ async function init() {
   roomMap.dispose()
   for (let i = 0; i < width * height; i++) pixels[4 * i + 3] = shares[i]
   restoreLoftLight(pixels)
+  restoreCounterLight(pixels)
   const circuits = shares.slice(width * height)
   const radiance = new T.DataTexture(new Uint8Array(pixels.buffer), width, height)
   radiance.magFilter = T.LinearFilter
