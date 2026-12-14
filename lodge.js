@@ -1,3 +1,4 @@
+import { loftSofa } from './loft-sofa.js'
 import { installDining } from './dining.js'
 import { riskrem } from './riskrem.js'
 import { wineRack } from './wine.js'
@@ -545,13 +546,21 @@ export function lodge(samples, sculpture, circuits) {
     }
     B(x, floor + h - 0.037, z + (0.214 + backFace) / 2, span, 0.072, 0.214 - backFace, oak, wood)
     B(x, floor + h - 0.074, z + 0.159, span, 0.015, 0.017, glow(1.54), emissive)
-    block(x, z, w, 0.43, floor, floor + h, floor > 3 ? .16 : undefined)
+    if (!floor) block(x, z, w, 0.43, floor, floor + h)
   }
   // Keep the seeded book arrangements and furnishings beyond the removed left shelf.
   for (let i = 0; i < 1179; i++) rand()
   shelves(2.17, -6.423, 1.817, 2.78)
-  shelves(0.27, -9.73, 2.59, 2.248, 3.135)
-  function seat(x, y, z, turn, w, c, blanket = false) {
+  // Preserve the seeded layout and vertex addresses used by the light atlas.
+  // Retire both the opaque and transparent indices of the former furniture.
+  function omitLoftItem(build) {
+    const opaqueStart = a.i.length, glassStart = b.i.length
+    build()
+    a.i.length = opaqueStart
+    b.i.length = glassStart
+  }
+  omitLoftItem(() => shelves(0.27, -9.73, 2.59, 2.248, 3.135))
+  function seat(x, y, z, turn, w, c, blanket = false, collide = true) {
     let saved = a.base
     a.base = cabinFrame.clone().multiply(new T.Matrix4().makeRotationY(turn).setPosition(x, y, z))
     for (let s of [-1, 1])
@@ -619,6 +628,7 @@ export function lodge(samples, sculpture, circuits) {
     if (blanket) throwRug(-w / 2 + 0.163, 0.015)
     a.base = saved
     // Follow the angled armrests so their empty bounding-box corners stay walkable.
+    if (!collide) return
     if (y > 3) block(x, z, w, .99, y, y + 1.02, .145, turn)
     else block(x, z, abs(cos(turn))*w + abs(sin(turn))*.91,
       abs(sin(turn))*w + abs(cos(turn))*.91, y, y + 1.02)
@@ -649,7 +659,7 @@ export function lodge(samples, sculpture, circuits) {
   candle(0.723, 0.444, -3.258, 0.108, 0.041)
   cup(-0.156, 0.444, -3.705)
   seat(2.24, 3.13, -9.18, -0.613, 1.009, linen, true)
-  seat(-1.82, 3.13, -9.14, 0.662, 1.122, 0x915631)
+  omitLoftItem(() => seat(-1.82, 3.13, -9.14, 0.662, 1.122, 0x915631, false, false))
   table(0.138, 3.14, -7.855, 0.824, 0.564, 0.441)
   // Preserve the seeded layout of the remaining decor after removing five stems.
   for (let i = 0; i < 5 * (4 + 7 * 3); i++) rand()
@@ -1074,7 +1084,7 @@ export function lodge(samples, sculpture, circuits) {
   bedroom(a, b, seat, panel)
   gallery(a, b)
   suitcase(a)
-  // Loft television, facing the two reading chairs. Stand the panel clear
+  // Loft television, facing the sofa and reading chair. Stand the panel clear
   // of the irregular masonry on two recessed steel mounting rails.
   for (const side of [-1, 1]) {
     B(tvX + side * 0.31, tvY, -7.436, 0.058, 0.564, 0.155, black, metal)
@@ -1133,6 +1143,7 @@ export function lodge(samples, sculpture, circuits) {
   if (samples) {
     if (circuits.length !== mesh.geometry.attributes.position.count) throw Error('Stale cabin light bake')
     mesh.geometry.setAttribute('circuit', new T.BufferAttribute(circuits, 1))
+    near.add(loftSofa(mesh.material))
     installDining(mesh, dining)
     mountBin(mesh.material)
     const g = mesh.geometry,

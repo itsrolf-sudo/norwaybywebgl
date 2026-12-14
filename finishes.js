@@ -574,8 +574,13 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    dat=vec3(.5+.72*(weave.rg-.5)+.19*(fleck.rg-.5),weave.b);
    rough=.785+.13*(fleck.b-.5);
    strength=1.38;shine=.014;fuzz=.71;
+   if(p.y>3.12 && m==46. && a.r>.98){
+     float band=1.-smoothstep(.018,.022+fwidth(fabric.y),abs(fabric.y-.05));
+     base*=mix(vec3(1.),vec3(.14,.16,.19),band);
+   }
    if(m!=46.){
      float edge=abs(fract(fabric.x/.39+.5)-.5)*.39;
+     if(p.y>3.12)edge=1.;
      if(m==45.)edge=min(abs(fabric.x),abs(abs(fabric.x)-.453));
      if(m==44. && abs(fabric.x)>1.09)edge=.19;
      float seam=m==43.?min(edge,abs(fabric.y)):edge;
@@ -806,6 +811,12 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  float suite=smoothstep(-10.,-10.24,p.z)*smoothstep(-16.62,-16.31,p.z)*smoothstep(-3.31,-3.1,p.x)*smoothstep(5.1,4.8,p.x)*smoothstep(3.14,2.75,p.y);
  bool bath=p.x>4.93&&p.x<9.19&&p.z< -10.34&&p.z> -15.04&&p.y<2.704;
  indoor=bath?1.:max(indoor,suite);
+ // Replace the former shelving shadow on the exposed loft panelling.
+ if(m==1. && p.z< -9.947 && p.z> -9.964 && p.y>3.21 && p.x> -1.29 && p.x<1.78 && nl.z>.95){
+    float fade=smoothstep(5.72,5.28,p.y)*smoothstep(1.78,1.49,p.x);
+    bake.r=mix(bake.r,.063+.049*roomLights.x,fade);
+    ao=mix(ao,.84-.48*exp(-max(0.,p.y-3.83)*6.)*smoothstep(.89,.55,p.x),fade);
+ }
  float occ=lightAt(w+on*.024)*(.156+.844*sunlit(w));
  float ndl=sat(dot(n,solar)+.022);
  float windowLight=exp(min(0.,p.z)*.235)+.81*smoothstep(-4.5,-9.12,p.x);
@@ -1237,6 +1248,11 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    vec2 q=mat2(-.572215,-.820104,.820104,-.572215)*(p.xz-vec2(4.06,-1.12))/${a9Scale};
    float d=min(length(vec2(abs(q.x)-.274,q.y+.066)),length(q+vec2(0.,.403)));
    color*=1.-.72*exp(-d*72.)-.16*exp(-d*19.);
+ }
+ if((m==1.||m==4.) && p.y>3.12 && p.y<3.162 && nl.y>.95 && p.z< -8.47){
+   vec2 footprint=abs(p.xz-vec2(-.65,-9.375))-vec2(1.13,.394);
+   float gap=max(0.,length(max(footprint,0.))-.075);
+   color*=1.-.82*exp(-gap*16.);
  }
  float metal=m==101.?1.:m==83.?1.:m==58.?1.:step(abs(m-3.),.01);
  color+=mix(vec3(1.),sqrt(base)*1.87,metal)*(specular*shine*.625+environment*(shine+fr*.277)*ao*(1.-.83*rough));
