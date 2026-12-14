@@ -4,7 +4,7 @@ let showStock
 import * as T from 'three'
 import {world} from './geo.js'
 
-const key='norway.ica.shelf', X=-4.245, Z=-9.09
+const X=-4.245, Z=-9.09
 const home=[-8.54,.9656,-9.312], shelf=[X,.96,-9.55]
 const ease=t=>t*t*(3-2*t)
 const phase=(t,a,b)=>ease(Math.max(0,Math.min(1,(t-a)/(b-a))))
@@ -48,8 +48,6 @@ export function mountPantry(mesh,ranges,rest,offset){
   map.needsUpdate=true
   shadow=new T.Mesh(new T.PlaneGeometry(.54,.31),new T.MeshBasicMaterial({map,transparent:true,depthWrite:false}))
   mesh.parent.add(shadow)
-  try{const state=localStorage.getItem(key);stored=state==="1";carry=state==="held"}catch{}
-  if(stored)complete('groceries',true)
   atShelf=stored; place(0)
   doors(0)
 }
@@ -175,7 +173,6 @@ export function updatePantry(dt,sound,camera){
     carry=taking
     stored=!carry&&atShelf
     if(stored)complete("groceries")
-    try{localStorage.setItem(key,carry?'held':stored?'1':'0')}catch{}
     action=''
   }
 }

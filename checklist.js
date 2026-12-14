@@ -4,19 +4,12 @@ const art = document.getElementById('checklistArt')
 const decoded = art.decode().then(()=>true,()=>false)
 const tasks = ['cat','vacuum','groceries','food','wine','lights','music']
 const labels = ['Feed the cat','Start the vacuum cleaner','Get the groceries in the refrigerator','Serve the food','Serve the wine','Dim the living room lights','Start the music']
-const storageKey='norway.christmas.checklist.v2'
 let done=0, render
-try {
-  // v1 always marked the cat fed. Carry over only the six earned flags.
-  const saved = localStorage.getItem(storageKey)
-  done = saved === null ? Number(localStorage.getItem('norway.christmas.checklist.v1')) & 126 : Number(saved) & 127
-} catch {}
-export function complete(task, silent=false) {
+export function complete(task) {
   const index=tasks.indexOf(task)
   if(index<0 || done & (1<<index))return
   done |= 1<<index
-  try{localStorage.setItem(storageKey,String(done))}catch{}
-  render?.(index,silent)
+  render?.(index)
 }
 
 const strokes=[
@@ -112,9 +105,8 @@ export function installChecklist(sound, releaseControls, showAtStart){
       e.preventDefault()
     }
   })
-  render=(i,silent)=>{
+  render=i=>{
     mark(i)
-    if(silent)return
     if(!reduced()){
       lines[i].querySelectorAll('.strike').forEach((path,j)=>{
         path.animate([{strokeDashoffset:1},{strokeDashoffset:0}],{duration:i===2?295:475,delay:310*j,fill:'backwards',easing:'ease-in-out'})

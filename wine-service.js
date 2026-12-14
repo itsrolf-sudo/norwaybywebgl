@@ -6,8 +6,7 @@ import { bottles } from './wine.js'
 import { wineSplash } from './sound.js'
 import { common } from './shaders.js'
 
-const key = 'norway.wine.v1',
-  capacity = 125
+const capacity = 125
 const glasses = [],
   homes = [],
   spots = [],
@@ -40,31 +39,7 @@ let held = -1,
   ripple = 0
 export const carryingWine = () => held >= 0 || !!motion
 
-function save() {
-  try {
-    localStorage.setItem(key, JSON.stringify({ levels, remaining, placed }))
-  } catch {}
-}
 function init() {
-  window.addEventListener('pagehide', save)
-  try {
-    const data = JSON.parse(localStorage.getItem(key))
-    if (
-      data &&
-      [data.levels, data.remaining, data.placed].every(
-        (a, i) =>
-          Array.isArray(a) &&
-          a.length === (i ? 5 : 6) &&
-          a.every((v) =>
-            i === 2 ? typeof v === 'boolean' : Number.isFinite(v) && v >= 0 && v <= (i ? 750 : capacity),
-          ),
-      )
-    ) {
-      levels.splice(0, 6, ...data.levels)
-      remaining.splice(0, 5, ...data.remaining)
-      placed.splice(0, 5, ...data.placed)
-    }
-  } catch {}
   for (const s of [-1, 1])
     for (let j = -1; j <= 1; j++) {
       const x = -6.948 + s * 0.166,
@@ -151,14 +126,9 @@ function init() {
       q: new T.Quaternion().setFromAxisAngle(up, -0.39 + (i < 3 ? Math.PI : 0)),
       shade,
     })
-    if (placed[i]) {
-      b.position.copy(spots[i].p)
-      b.quaternion.copy(spots[i].q)
-    }
     fillBottle(i)
   })
   for (let i = 0; i < 6; i++) shape(i, 0)
-  if(levels.every(ml=>ml>=capacity))complete('wine',true)
   if (DEBUG) window.wineState = { levels, remaining, placed, bottles }
 }
 function fillBottle(i) {
@@ -340,7 +310,6 @@ function animate(dt) {
           }
         }
         flow.visible = drops.visible = false
-        save()
         begin('recover', m.id)
       } else {
         const strength = 0.72 + 0.28 * smooth((t - 0.6 - flight) / 0.15)
@@ -371,7 +340,6 @@ function animate(dt) {
     if (u === 1) {
       motion = null
       placed[held] = false
-      save()
     }
   } else {
     const rack = m.kind === 'rack',
@@ -384,7 +352,6 @@ function animate(dt) {
       spots[held].shade.visible = !rack
       motion = null
       held = -1
-      save()
     }
   }
   fillBottle(bottles.indexOf(b))
