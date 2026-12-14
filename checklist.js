@@ -24,7 +24,7 @@ const strokes=[
 ]
 const bounds=[39,141,205,314,370,430,497,637]
 const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches
-export function installChecklist(sound, releaseControls, showAtStart){
+export function installChecklist(sound, releaseControls, showAtStart, resumeLook){
   const mini=document.querySelector('#checklist')
   const dialog=document.querySelector('#tasks')
   const sheet=dialog.querySelector('.sheet')
@@ -87,6 +87,8 @@ export function installChecklist(sound, releaseControls, showAtStart){
   function close(){
     if(closing||!dialog.open)return
     closing=true
+    // Request capture during the dismissing gesture, before its activation expires.
+    resumeLook()
     dialog.classList.add('closing')
     const motion=animate(false)
     motion.onfinish=()=>{

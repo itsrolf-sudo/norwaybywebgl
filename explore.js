@@ -210,6 +210,7 @@ function wake() {
   audio()
 }
 function help() {
+  pendingLook = false
   body.classList.toggle('guide')
   if (body.classList.contains('guide') && document.pointerLockElement) document.exitPointerLock()
 }
@@ -217,8 +218,9 @@ function full() {
   if (document.fullscreenElement) document.exitFullscreen()
   else document.documentElement.requestFullscreen?.().catch(() => {})
 }
-function lockMouse(e) {
-  if (e.pointerType === 'mouse' && !document.pointerLockElement) {
+let pendingLook = false
+function lockMouse() {
+  if (!document.pointerLockElement) {
     try {
       canvas.requestPointerLock()?.catch(() => {})
     } catch {}
@@ -230,11 +232,19 @@ export function activate() {
 }
 export function controls(showChecklist) {
   installChecklist(checklistSound, () => {
+    pendingLook = false
     keys = {}
     dx = dz = 0
     stick = drag = null
     pad.style.display = 'none'
-  }, showChecklist)
+  }, showChecklist, () => {
+    if (!matchMedia('(pointer:fine)').matches || body.classList.contains('guide')) return
+    body.classList.add('walking')
+    // Escape may lack browser activation. Use relative movement until the next
+    // movement key can acquire unrestricted pointer lock.
+    pendingLook = !document.pointerLockElement
+    lockMouse()
+  })
   installSwitches()
   preloadBirds()
   $('sound').onclick = () => audio(true)
@@ -258,18 +268,24 @@ export function controls(showChecklist) {
       pad.style.cssText = 'display:block;left:' + e.clientX + 'px;top:' + e.clientY + 'px'
     } else {
       drag = { x: e.clientX, y: e.clientY, id: e.pointerId }
-      lockMouse(e)
+      if (e.pointerType === 'mouse') lockMouse()
     }
   })
   document.addEventListener('pointerlockchange', () => {
-    if (!document.pointerLockElement) {
+    if (document.pointerLockElement) {
+      pendingLook = false
+      drag = null
+      if ($('tasks').open && !$('tasks').classList.contains('closing')) document.exitPointerLock()
+    } else if (!pendingLook) {
       body.classList.remove('walking')
       keys = {}
       drag = null
     }
   })
   document.addEventListener('mousemove', (e) => {
-    if (document.pointerLockElement) look(e.movementX, e.movementY)
+    if ($('tasks').open && !$('tasks').classList.contains('closing')) return
+    if (document.pointerLockElement || (pendingLook && !drag && e.target === canvas))
+      look(e.movementX, e.movementY)
   })
   canvas.onpointermove = (e) => {
     if (document.pointerLockElement) return
@@ -296,7 +312,10 @@ export function controls(showChecklist) {
     let k = e.key.toLowerCase()
     if (e.repeat) return
     keys[k] = 1
-    if ('wasd'.includes(k) || k.startsWith('arrow')) wake()
+    if ('wasd'.includes(k) || k.startsWith('arrow')) {
+      wake()
+      if (pendingLook) lockMouse()
+    }
     if (k === 'h' || k === '?') help()
     if (k === 'f') full()
     if (k === 'e') interactNearby()
@@ -311,12 +330,14 @@ export function controls(showChecklist) {
       go(+k - 1)
     }
     if (k === 'escape') {
+      pendingLook = false
       body.classList.remove('walking', 'guide')
       keys = {}
     }
   })
   addEventListener('keyup', (e) => delete keys[e.key.toLowerCase()])
   addEventListener('blur', () => {
+    pendingLook = false
     keys = {}
     dx = dz = 0
     drag = stick = null
