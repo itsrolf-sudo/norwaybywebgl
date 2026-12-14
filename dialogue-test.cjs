@@ -32,27 +32,34 @@ const { chromium } = require('playwright-core')
     await p.evaluate(() => {
       window.dispatchEvent(new KeyboardEvent('keyup', { key: 'w' }))
       go(5)
+      window.walkTick = j => {
+        const yaw = family.map(g => g.yaw)
+        advance(1 / 60, j / 60, pet.p)
+        family.forEach((g,i) => {
+          if (!Number.isFinite(g.yaw) || Math.abs(g.yaw-yaw[i]) > .05) throw Error('Abrupt guest turn')
+        })
+      }
       let j = 0
-      while (family[0].p.z > 0 && j < 1200) advance(0.033, ++j * 0.033, pet.p)
-      if (j === 1200) throw Error('No doorway crossing')
+      while (family[0].p.z > 0 && j < 2100) walkTick(++j)
+      if (j === 2100) throw Error('No doorway crossing')
     })
     await p.waitForTimeout(600)
     await p.evaluate(async () => {
       if (guestMusicBus.gain.value > 0.7) throw Error('Music did not duck')
       let peaks = [0, 0]
-      for (let j = 0; j < 170; j++) {
-        advance(0.033, j * 0.033, pet.p)
+      for (let j = 0; j < 340; j++) {
+        walkTick(j)
         for (let i = 0; i < 2; i++) peaks[i] = Math.max(peaks[i], family[i].voice.x)
-        await new Promise((r) => setTimeout(r, 32))
+        await new Promise((r) => setTimeout(r, 16))
       }
       if (peaks.some((x) => x < 0.1)) throw Error('Speech animation missing')
-      for (let j = 0; j < 1100; j++) advance(0.033, j * 0.033, pet.p)
+      for (let j = 0; j < 2100; j++) walkTick(j)
       if (!family.every((g) => g.settle === 1)) throw Error('Seating incomplete')
       camera.position.copy(world(-6.94, 1.1, -1.93))
       camera.lookAt(world(-6.94, 0.94, -4.18))
       draw(52)
     })
-    await p.waitForTimeout(11200)
+    await p.waitForTimeout(12100)
     if (
       lines.length !== 4 ||
       lines.some(

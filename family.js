@@ -64,6 +64,57 @@ function speechMaterial(mesh, i) {
   return voice
 }
 
+// Meet halfway across the loop seam without changing the length of a stride.
+function closeStride(clip) {
+  const first = new T.Quaternion(),
+    last = new T.Quaternion(),
+    q = new T.Quaternion()
+  for (const track of clip.tracks) {
+    const v = track.values,
+      times = track.times,
+      size = track.getValueSize()
+    if (times.length < 2) continue
+    const end = v.length - size
+    if (size === 4) {
+      first.fromArray(v)
+      last.fromArray(v, end)
+      const middle = first.clone().slerp(last, 0.5)
+      first.invert().multiply(middle)
+      last.invert().multiply(middle)
+    }
+    const gap = Array.from(v.slice(0, size), (x, k) => v[end + k] - x)
+    for (let j = 0; j < times.length; j++) {
+      const start = times[j] < clip.duration / 2
+      const weight = 1 - sm(0, clip.duration * 0.16, start ? times[j] : clip.duration - times[j])
+      if (!weight) continue
+      if (size === 4) {
+        q.identity().slerp(start ? first : last, weight)
+        q.premultiply(new T.Quaternion().fromArray(v, j * 4))
+          .normalize()
+          .toArray(v, j * 4)
+      } else if (size === 3) {
+        for (let k = 0; k < 3; k++) v[3 * j + k] += gap[k] * weight * (start ? 0.5 : -0.5)
+      }
+    }
+  }
+}
+
+// Sample along the route in metres so the turn is independent of grid spacing.
+function bearing(g, reach) {
+  let a = g.p
+  for (const b of g.route) {
+    const length = distance(a, b)
+    if (length >= reach) {
+      const f = reach / length
+      return atan2(a.x - g.p.x + (b.x - a.x) * f, a.z - g.p.z + (b.z - a.z) * f)
+    }
+    reach -= length
+    a = b
+  }
+  return atan2(a.x - g.p.x, a.z - g.p.z)
+}
+const wrap = (angle) => atan2(sin(angle), cos(angle))
+
 async function prepare() {
   const manager = new T.LoadingManager()
   manager.setURLModifier((url) => resources[url] || url)
@@ -87,6 +138,7 @@ async function prepare() {
       const stride = hips.values.at(-1) - hips.values[2]
       for (let k = 2; k < hips.values.length; k += 3)
         hips.values[k] -= (stride * hips.times[(k - 2) / 3]) / walkClip.duration
+      closeStride(walkClip)
       const walk = mixer.clipAction(walkClip).play()
       const sit = mixer.clipAction(T.AnimationClip.findByName(animations, 'human_000056')).play()
       sit.weight = 0
@@ -154,6 +206,8 @@ async function prepare() {
         chest,
         pose,
         yaw: PI,
+        turnRate: 0,
+        lead: 0,
         speed: 0,
         travel: 0,
         cycle: stride * scale,
@@ -306,19 +360,28 @@ function update(g, dt, player, h, slide, cat, robot) {
     g.active = true
   }
   let next = g.route[0]
-  if (next && distance(next, p) < 0.044) {
+  if (next && distance(next, p) < (g.route.length === 1 ? 0.035 : g.inside ? 0.081 : 0.19)) {
     g.route.shift()
     if (!g.route.length && !g.inside) routeInside(g)
     next = g.route[0]
   }
   const stair = p.x < -3.48 && p.x > -4.49 && p.z < -1.93 && p.z > -6.5
   const porch = p.z > 3.95 && p.z < 5.94
-  const look = g.inside && g.route.length > 2 ? g.route[2] : next
-  const heading = look ? atan2(look.x - p.x, look.z - p.z) : [PI / 2, -PI / 2, 0.43][i]
-  const delta = atan2(sin(heading - g.yaw), cos(heading - g.yaw))
-  g.yaw += clamp(delta, -dt * 4, dt * 4)
+  const gap = next ? distance(next, p) : 0
+  const heading = next ? bearing(g, stair || porch ? 0.32 : 0.6) : [PI / 2, -PI / 2, 0.43][i]
+  const delta = wrap(heading - g.yaw)
+  // Damped yaw. The head leads the shoulders into the bend.
+  const rate = clamp(8 * delta, -2.95, 2.95)
+  g.turnRate = T.MathUtils.damp(g.turnRate, rate, 20, dt)
+  g.yaw += g.turnRate * dt
+  g.lead = T.MathUtils.damp(g.lead, clamp(delta, -0.6, 0.6), 9, dt)
   if (next) {
-    const speed = stair ? 0.72 : p.z > 3.95 && p.z < 6 ? 0.9 : i === 2 ? 1.14 : 1.32
+    const pace = stair ? 0.72 : porch ? 0.9 : [1.32, 1.26, 1.14][i]
+    const steering = bearing(g, min(gap * 1.5, stair || porch ? 0.085 : g.inside ? 0.132 : 0.32))
+    const bend = abs(wrap(heading - steering))
+    const turn = 1 - 0.39 * sm(0.18, 1.2, bend) - 0.35 * sm(0.45, 1.55, abs(delta))
+    const braking = g.inside ? 0.26 + 0.74 * sm(0.04, 0.66, distance(p, g.target)) : 1
+    const speed = pace * turn * braking
     const blocked =
       nearPlayer(next) ||
       guests.some(
@@ -330,16 +393,14 @@ function update(g, dt, player, h, slide, cat, robot) {
           distance(next, b.p) < distance(p, b.p),
       ) ||
       (abs(p.z) < 0.53 && slide < 0.85)
-    g.speed += clamp((blocked ? 0 : speed) - g.speed, -dt * 5, dt * 2)
-    const step = blocked ? 0 : min(distance(next, p), dt * g.speed)
-    const q = point(
-      p.x + ((next.x - p.x) * step) / distance(next, p),
-      p.z + ((next.z - p.z) * step) / distance(next, p),
-    )
+    g.speed = T.MathUtils.damp(g.speed, blocked ? 0 : speed, blocked ? 12 : 5, dt)
+    const step = blocked ? 0 : min(gap, dt * g.speed)
+    const q = point(p.x + sin(steering) * step, p.z + cos(steering) * step)
     q.y = floor(q)
     const stops = (b, r) =>
       b && abs((b.y || 0) - p.y) < 0.68 && distance(q, b) < r && distance(q, b) < distance(p, b)
     if (blocked || stops(playerWithHeight(player, h), 0.48) || stops(cat, 0.38) || stops(robot, 0.4)) {
+      g.speed = T.MathUtils.damp(g.speed, 0, 10, dt)
       g.wait += dt
       if (g.wait > 0.85 && g.inside && !stair) {
         routeInside(
@@ -363,6 +424,7 @@ function update(g, dt, player, h, slide, cat, robot) {
     }
   } else if (g.settle < 1) {
     if (!g.anchor) g.anchor = p.clone()
+    if (!g.settle) g.travel += (abs(g.turnRate) * dt * 0.175) / g.cycle
     if (abs(delta) < 0.15 && !nearPlayer(seat))
       g.settle = min(1, g.settle + dt * (i === 2 ? 0.74 : i === 0 ? 0.39 : 0.315))
     const t = g.settle * g.settle * (3 - 2 * g.settle)
@@ -386,11 +448,13 @@ function update(g, dt, player, h, slide, cat, robot) {
     g.voice.y = max(level, g.voice.y * Math.exp(-dt * 5))
     if (g.voice.y < 0.001) g.voice.y = 0
   }
-  if (!body.visible || g.elapsed < (d > 11 ? 0.066 : d > 6 || g.settle === 1 ? 0.032 : 0)) return
+  if (!body.visible || g.elapsed < (d > 14 ? 0.05 : d > 9 || g.settle === 1 ? 0.032 : 0)) return
   g.elapsed = 0
   g.mesh.geometry = d > 9 ? g.low : g.high
   const cycle = g.travel % 1
-  g.walk.time = (dining ? cycle + (0.5 - cycle) * sm(0, 0.22, phase) : cycle) * g.walk.getClip().duration
+  g.walk.time =
+    (dining ? cycle + (Math.ceil(cycle * 2) * 0.5 - cycle) * sm(0, 0.22, phase) : cycle) *
+    g.walk.getClip().duration
   g.walk.weight = 1 - t
   g.sit.weight = t
   g.sit.time = (clock + i * 0.21) % g.sit.getClip().duration
@@ -408,6 +472,10 @@ function update(g, dt, player, h, slide, cat, robot) {
     g.head.rotateX(-0.15 * brace + 0.075 * sm(0.15, 0.39, phase) * (1 - t))
     chairSteps(g, phase)
   }
+  const moving = 1 - sm(0, 0.31, phase)
+  g.head.rotateY(0.52 * g.lead * moving)
+  g.chest.rotateY(0.23 * g.lead * moving)
+  g.chest.rotateZ(-0.022 * g.turnRate * moving)
   if (stair || porch) climb(g, stair)
   g.shadow.visible = !stair && !porch
   g.shadow.position.y = 0.009 + t * (seat.y - p.y)
