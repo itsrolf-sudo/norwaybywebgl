@@ -564,35 +564,8 @@ function sample(data, k, t) {
   return (data[k] + (data[k + 3] - data[k]) * t) / 255
 }
 
-// Use the same voice queue and spatial mixer, but keep the outdoor clips
-// separate so visiting the bedroom can release both decoded buffers.
-export function prepareGreeting(cues) {
-  if (!ctx) return
-  return cues.map(async (track,i) => {
-    try {
-      const r = await fetch(resources['santa-voice-' + (i+1) + '.mp3'])
-      if (!r.ok) throw Error('Santa audio unavailable')
-      return {audio:await ctx.decodeAudioData(await r.arrayBuffer()),
-        envelope:Uint8Array.from(atob(track),c => c.charCodeAt(0))}
-    } catch(e) { console.warn(e) }
-  })
-}
-export function greet(guest, id, valid) {
-  queue = queue.then(async () => {
-    const clip = await guest.clips?.[id]
-    if (!clip || !valid()) return
-    musicBus.gain.setTargetAtTime(.62,ctx.currentTime,.12)
-    try { await line(guest,12+id,.025,clip) }
-    finally { musicBus.gain.setTargetAtTime(1,ctx.currentTime,.38) }
-  }).catch(console.warn)
-  return queue
-}
-export function stopGreeting(guest) {
-  guest.clips = null
-  if (speaking?.guest === guest) speaking.source.stop()
-}
-async function line(guest, index, delay, prepared) {
-  const clip = prepared || await voices[index]
+async function line(guest, index, delay) {
+  const clip = await voices[index]
   if (!clip) return
   const source = ctx.createBufferSource(),
     pan = ctx.createPanner()
@@ -609,7 +582,7 @@ async function line(guest, index, delay, prepared) {
   for (let j = Math.floor(0.018 * ctx.sampleRate); j < data.length; j++)
     data[j] = (2 * Math.random() - 1) * Math.exp((-6 * j) / data.length)
   room.buffer = impulse
-  wet.gain.value = prepared ? .018 : 0.105
+  wet.gain.value = 0.105
   pan.connect(room).connect(wet).connect(master)
   const start = ctx.currentTime + delay
   guest.talking = index

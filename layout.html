@@ -24,7 +24,7 @@ canvas{display:block;width:100vw;height:100dvh}
 #loading:enabled #loadPanel{opacity:0}
 #loading:disabled>.wordmark{visibility:hidden}
 #twilight{display:block;position:relative;width:min(44vw,38dvh,220px);aspect-ratio:16/9;overflow:hidden;border-radius:5px;box-shadow:0 4px 18px #0003}
-#twilight img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0}
+#twilight img{position:absolute;top:0;right:0;width:154%;height:154%;object-fit:cover;opacity:0}
 #twilight img:first-child{opacity:1}
 /* Each incoming image dissolves over a fully opaque frame. */
 #twilight.playing img+img{animation:dissolve 10s ease-in-out infinite;animation-delay:var(--delay)}
