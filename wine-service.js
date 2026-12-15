@@ -1,3 +1,4 @@
+import { finishSip } from './wine-vision.js'
 import { diners, taste, consuming, plateScore, playerSeat } from './dinner.js'
 import { complete } from './checklist.js'
 import * as T from 'three'
@@ -298,7 +299,15 @@ export function useWine() {
     action = null
     if (!served || !playerSeat(id) || !levels[id] || held >= 0) return
     const from = levels[id], amount = Math.min(from, capacity / 4)
-    taste('sip', t => drink(id, (from - amount * t) / capacity))
+    let finished = false
+    taste('sip', t => {
+      if (finished) return
+      drink(id, (from - amount * t) / capacity)
+      if (t === 1) {
+        finished = true
+        finishSip(amount / capacity, performance.now() * .001)
+      }
+    })
     return
   }
   if (kind === 'take' ? held >= 0 || !bottles[id].visible :

@@ -297,6 +297,7 @@ export const finish =
   `
 uniform vec3 bowl;
 uniform vec4 saunaPlume;
+uniform vec4 wineVision;
 uniform float fire1;
 vec3 film(vec3 v){
  return (v*(1.94*v+.18))/(v*(1.87*v+1.08)+.215);
@@ -304,16 +305,34 @@ vec3 film(vec3 v){
 void main(){
  if(passID==3){
   vec2 pixel=1./res;
-  vec3 c=texture(frame,st).rgb;
-  vec3 w1=texture(frame,st+vec2(pixel.x,0.)).rgb;
-  vec3 w2=texture(frame,st-vec2(pixel.x,0.)).rgb;
-  vec3 w3=texture(frame,st+vec2(0.,pixel.y)).rgb;
-  vec3 w4=texture(frame,st-vec2(0.,pixel.y)).rgb;
+  vec2 uv=st;
+  float strength=wineVision.x, edge=0.;
+  if(strength>0.){
+    vec2 p=st-.5;
+    edge=strength*smoothstep(.15,.59,length(p));
+    vec2 roll=vec2(-p.y,p.x)*res.yx/res*wineVision.w;
+    uv+=strength*(wineVision.yz+roll-.018*p);
+    // Widen the existing antialiasing taps towards the periphery.
+    pixel*=1.+edge*min(2.,.0016*min(res.x,res.y));
+  }
+  vec3 c=texture(frame,uv).rgb;
+  vec3 w1=texture(frame,uv+vec2(pixel.x,0.)).rgb;
+  vec3 w2=texture(frame,uv-vec2(pixel.x,0.)).rgb;
+  vec3 w3=texture(frame,uv+vec2(0.,pixel.y)).rgb;
+  vec3 w4=texture(frame,uv-vec2(0.,pixel.y)).rgb;
   vec2 gradient=vec2(w1.g-w2.g,w3.g-w4.g);
   vec2 tangent=normalize(vec2(-gradient.y,gradient.x)+.00001);
-  vec3 smoothColor=.5*(texture(frame,st+tangent*pixel*.79).rgb+texture(frame,st-tangent*pixel*.79).rgb);
+  vec3 smoothColor=.5*(texture(frame,uv+tangent*pixel*.79).rgb+texture(frame,uv-tangent*pixel*.79).rgb);
   c=mix(c,smoothColor,smoothstep(.044,.27,length(gradient))*.454);
-  vec3 bloom=texture(halo,st).rgb;
+  if(strength>0.){
+    vec3 soft=.25*(w1+w2+w3+w4);
+    soft.rb+=.16*(w1.rb-w2.rb)*vec2(1.,-1.);
+    c=mix(c,soft,.68*edge);
+    vec2 split=vec2(.009,.0015)*min(res.x,res.y)/res;
+    vec3 echo=texture(frame,uv+split*strength).rgb;
+    c=mix(c,echo,.135*strength+.045*edge);
+  }
+  vec3 bloom=texture(halo,uv).rgb;
   float vignette=1.-.358*dot(st-.5,st-.5);
   c=(c+.137*bloom)*expGain*vignette;
   c=pow(film(max(c,vec3(0))),vec3(.476));

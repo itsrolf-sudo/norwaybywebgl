@@ -1,3 +1,4 @@
+import { updateVision } from './wine-vision.js'
 import { restoreCounterLight } from './counter-light.js'
 import { restoreLoftLight } from './loft-light.js'
 import { counterDinner, dinnerAtlas } from './dinner.js'
@@ -69,6 +70,7 @@ export function add(params) {
 }
 add({
   tm: 0,
+  wineVision: new T.Vector4(),
   saunaPlume: new T.Vector4(),
   mealState: 0,
   robotPose: V(.59,-10.55,1),
@@ -255,6 +257,7 @@ function draw(t) {
   updateFlock?.(t,camera)
   updateDeer?.(t)
   U.tm.value = t
+  updateVision(U.wineVision.value, performance.now() * .001)
   camera.updateMatrixWorld()
   U.inv.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse)
   if (frameIndex % 6 === 0 && t > 0) screen(cm, weather)
