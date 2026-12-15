@@ -65,21 +65,11 @@ for (const n of [
         ';base64,' +
         fs.readFileSync(n).toString('base64')
       : n
-// Hosted pages fetch these independently. Offline releases embed the same WebPs.
-const inlineFrames = pack && !process.argv.includes('hosted')
-const frames = Array.from({length:5}, (_,i) => {
-  const name = 'preloader-' + (i+1) + '.webp'
-  return inlineFrames ? 'data:image/webp;base64,' + fs.readFileSync(name).toString('base64') : name
-})
 const html = fs
   .readFileSync('layout.html', 'utf8')
   .replace('CHECKLIST_ART','data:image/webp;base64,'+fs.readFileSync('to-do-checklist.webp').toString('base64'))
   .replace('READY_ART','data:image/webp;base64,'+fs.readFileSync('ready-title.webp').toString('base64'))
   .replace('PRELOADER_BG', 'data:image/jpeg;base64,' + fs.readFileSync('preloader-bg.jpg').toString('base64'))
-  .replace('<!--thumbnail-preloads-->',inlineFrames ? '' : frames.map(src =>
-    `<link rel="preload" as="image" fetchpriority="high" href="${src}">`).join(''))
-  .replace('<!--thumbnail-images-->',frames.map((src,i) =>
-    `<img alt="" decoding="async" fetchpriority="high" style="--delay:${2*i-.5}s" src="${src}">`).join(''))
   .replaceAll('PRELOADER_LOGO', 'data:image/svg+xml;base64,' + fs.readFileSync('norway-by-webgl.svg').toString('base64'))
   .replace(
     '<html lang="en">',

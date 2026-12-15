@@ -10,7 +10,6 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://norwaybywebgl.rolfjensen.chatgpt.site/norway-snowman-share.jpg">
 <meta name="twitter:image:alt" content="Norway by WebGL over a mountain cabin with a snowman and red kicksled at sunset">
-<!--thumbnail-preloads-->
 <style>
 body{margin:0;background:#171a27;color:#f9f2ec;overflow:hidden;touch-action:none;font-family:system-ui,sans-serif;user-select:none}
 canvas{display:block;width:100vw;height:100dvh}
@@ -23,36 +22,16 @@ canvas{display:block;width:100vw;height:100dvh}
 #loadPanel .wordmark{transform:none}
 #loading:enabled #loadPanel{opacity:0}
 #loading:disabled>.wordmark{visibility:hidden}
-#twilight{display:block;position:relative;width:min(44vw,38dvh,220px);aspect-ratio:16/9;overflow:hidden;border-radius:5px;box-shadow:0 4px 18px #0003}
-#twilight img{position:absolute;top:0;right:0;width:154%;height:154%;object-fit:cover;opacity:0}
-#twilight img:first-child{opacity:1}
-/* Each incoming image dissolves over a fully opaque frame. */
-#twilight.playing img+img{animation:dissolve 10s ease-in-out infinite;animation-delay:var(--delay)}
-#twilight.playing img:last-child{animation-name:nightfall}
-@keyframes dissolve{0%,25.1%,100%{opacity:0}5%,25%{opacity:1}}
-@keyframes nightfall{0%,25%,100%{opacity:0}5%,20%{opacity:1}}
-#loading:enabled #twilight img{animation-play-state:paused}
-@media(prefers-reduced-motion:reduce){#twilight.playing img+img{animation:none}#loadPanel{transition:none}}
 #meter{display:block;width:min(48vw,220px);height:4px;appearance:none;border:0;border-radius:4px;overflow:hidden;background:#ffffff47;box-shadow:0 1px 6px #0004}
 #meter::-webkit-progress-bar{background:transparent}
 #meter::-webkit-progress-value{background:white;border-radius:4px;transition:width .16s ease-out}
 #meter::-moz-progress-bar{background:white;border-radius:4px}
 #loading:focus-visible .wordmark{filter:brightness(1.2)}
 #loading.entered{opacity:0;pointer-events:none}
-@media(prefers-reduced-motion:reduce){#loading,#meter::-webkit-progress-value{transition:none}}
+@media(prefers-reduced-motion:reduce){#loading,#loadPanel,#meter::-webkit-progress-value{transition:none}}
 </style><body><button id="loading" disabled><img class="wordmark" src="PRELOADER_LOGO" alt="Norway by WebGL"><span id="loadPanel"><img class="wordmark" src="PRELOADER_LOGO" alt=""><small id="loadtext" aria-live="polite"><progress id="meter" aria-label="Loading Norway by WebGL" max="100" value="2"></progress></small>
-<span id="twilight" aria-hidden="true"><!--thumbnail-images--></span></span></button>
-<script>
-{
-  const strip = document.getElementById("twilight")
-  Promise.all(Array.from(strip.children, img => img.decode())).then(() => {
-    if (strip.isConnected) strip.classList.add("playing")
-  }, () => {
-    // Keep a static frame if an optional thumbnail fails.
-    for (const img of Array.from(strip.children)) if (img.complete && !img.naturalWidth) img.remove()
-  })
-}
-</script><div id="game" inert><canvas id="view"></canvas>
+</span></button>
+<div id="game" inert><canvas id="view"></canvas>
 <style>
 *{box-sizing:border-box}button{color:inherit;cursor:pointer;border:1px solid #ffffff36;background:rgba(17,16,25,.46);font:inherit;backdrop-filter:blur(18px);transition:background .24s}button:hover,button:focus-visible{background:#463d46da;border-color:#fff9}
 button,button:focus{outline:none;-webkit-tap-highlight-color:transparent}
