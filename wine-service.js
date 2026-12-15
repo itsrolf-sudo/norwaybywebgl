@@ -1,3 +1,4 @@
+import {fromWorld,hide} from './contacts.js'
 import {restoreGuestGlasses,propSite,bottleBases} from './glass-carry.js'
 import {reserved} from './props.js'
 const bottleSite=new T.Vector3()
@@ -128,24 +129,13 @@ function init() {
   drops.frustumCulled = false
   flow.visible = drops.visible = false
   scene.add(flow, drops)
-  const shadow = new T.MeshBasicMaterial({
-    color: 0x170700,
-    transparent: true,
-    opacity: 0.45,
-    depthWrite: false,
-  })
   bottles.forEach((b, i) => {
     homes.push({ p: b.position.clone(), q: b.quaternion.clone() })
     const z = [-6.33, -6.12, -5.95, -4.23, -4.02][i]
-    const shade = new T.Mesh(new T.CircleGeometry(0.044, 20), shadow)
-    shade.rotation.x = -Math.PI / 2
-    shade.position.copy(world(-6.948, 0.787, z))
-    shade.visible = placed[i]
-    scene.add(shade)
     spots.push({
       p: world(-6.948, 0.927, z),
       q: new T.Quaternion().setFromAxisAngle(up, -0.39 + (i < 3 ? Math.PI : 0)),
-      shade,
+
     })
     fillBottle(i)
   })
@@ -295,6 +285,11 @@ function carryPose() {
   grip.copy(camera.quaternion).multiply(tilt.setFromAxisAngle(front, -0.19))
   return Math.min(0.56, half * 3.65)
 }
+const foot=new T.Vector3()
+function bottleContact(b){
+  foot.set(0,-.141*b.scale.y,0).applyQuaternion(b.quaternion).add(b.position)
+  fromWorld(b,foot,.047,.047,.49)
+}
 function move(b, p, q, scale, t, arc = 0) {
   b.position.lerpVectors(motion.start, p, t)
   b.position.y += arc * Math.sin(Math.PI * t)
@@ -354,13 +349,13 @@ export function useWine() {
   if(kind==='table'){
     const s=spots[held]
     s.p.copy(world(bottleSite.x,bottleSite.y+.141,bottleSite.z))
-    s.shade.position.copy(s.p);s.shade.position.y=bottleSite.y+.001
+
     bottleBases[held]=bottleSite.clone()
   }
   if (kind === 'take') {
     held = id
     bottleBases[id]=null
-    spots[id].shade.visible = false
+    hide(bottles[id])
   }
   begin(kind, id)
   action = null
@@ -465,8 +460,9 @@ function animate(dt) {
     move(b, dest.p, dest.q, 1, u, rack ? 0 : 0.23)
     if (rack) b.position.addScaledVector(side, -0.18 * u * (1 - smooth((t - 0.5) / 0.19)))
     if (t >= (rack ? 0.69 : 0.5)) {
-      placed[held] = dest.shade ? true : false
-      spots[held].shade.visible = !rack
+      placed[held] = !rack
+      if(rack)hide(b)
+      else bottleContact(b)
       motion = null
       held = -1
     }
@@ -491,7 +487,10 @@ export function updateWine(dt, p, available, atBin, onDiscard, otherAction) {
   }
   if (motion) {
     const discarding = discardingWine()
+    const bottle=bottles[held]
     animate(dt)
+    if(bottle && motion && bottle.visible)bottleContact(bottle)
+    else if(bottle&&!bottle.visible)hide(bottle)
     if (discarding && !motion) onDiscard()
     if (motion?.kind === 'pour') return 'Stop pouring'
     return
@@ -501,6 +500,7 @@ export function updateWine(dt, p, available, atBin, onDiscard, otherAction) {
     b.scale.setScalar(carryPose())
     b.position.copy(hand)
     b.quaternion.copy(grip)
+    bottleContact(b)
     if (remaining[held] === 0) {
       if (!available || !atBin) return
       action = { kind: 'discard' }
@@ -577,7 +577,7 @@ export function resetWine(){
     b.position.copy(homes[i].p)
     b.quaternion.copy(homes[i].q)
     b.scale.setScalar(1)
-    spots[i].shade.visible=false
+    hide(bottles[i])
     fillBottle(i)
   })
   resetGlasses()

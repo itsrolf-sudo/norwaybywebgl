@@ -353,6 +353,7 @@ export function workshop(a, b) {
         ring(0, h + 0.021, 0, r * 0.989, 0.002, 0x6f654f, metal)
       }
       // Only the active crockery is swapped out for a dinner plate.
+      if (!dishes && seat>=0) record(a,start,"plate")
       if (dishes && seat>=0) {
         const first=dishes.length
         dishes.push(...a.i.splice(start))
@@ -397,6 +398,7 @@ export function workshop(a, b) {
     )
     b.put(body, u, y, v, 1, 1, 1, ivory, glass)
     ring(u, y + 0.22, v, 0.038, 0.0017, 0xd7cfbe, metal)
+    if(!dishes && seat>=0)record(a,stemStart,"glass")
     if(dishes || seat<0) {
       // Retain the baked vertex offsets. All glasses are instanced separately.
       a.i.length=stemStart

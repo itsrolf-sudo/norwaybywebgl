@@ -5,7 +5,7 @@ import { U, near, seed } from './dummy.js'
 import { writeFileSync } from 'node:fs'
 let batch = lodge(null, gunzipSync(readFileSync('vinyl.gz')))
 let { boxes, light, count, height } = batch
-let g = near.children[0].geometry
+let g = near.children.find(m=>m.geometry?.attributes.baked?.count===light.length/3).geometry
 let P = g.attributes.position.array,
   N = g.attributes.normal.array,
   I = g.index.array

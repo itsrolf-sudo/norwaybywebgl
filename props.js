@@ -1,3 +1,4 @@
+import {project,hide} from './contacts.js'
 import * as T from 'three'
 import {scene,camera,U} from './main.js'
 import {local,world,cabinFrame} from './geo.js'
@@ -11,13 +12,13 @@ const v=()=>new T.Vector3(), point=v(), dir=v(), from=v(), to=v(), focus=v(), ai
 let held, target, phase='', elapsed=0, place=false
 export const carryingProp=()=>!!held
 export const reserved=i=>i<2 && prepared() && !diners[i]?.departed
-export function register(label,pos,w,d,h,move,options={}){
-  const item={label,pos:pos.clone(),home:pos.clone(),w,d,h,move,...options}
-  items.push(item)
-  return item
-}
 export function record(batch,start,label='book',options={}){
   ;(batch.props??=[]).push({start,end:batch.i.length,first:batch.i[start],label,options})
+}
+export function register(label,pos,w,d,h,move,options={}){
+  const item={label,pos:pos.clone(),home:pos.clone(),w,d,h,move,contact:true,...options}
+  items.push(item)
+  return item
 }
 // Keep untouched objects in a single index buffer. Only a picked object
 // needs an independent transform. All vertex attributes remain shared.
@@ -92,30 +93,20 @@ export function occupied(x,y,z,w,d){
 function sync(o,reset=false){
   if(o.label==="sandwich plate")U.lunchBase.value.copy(o.pos)
   o.move(point.copy(o.pos).applyMatrix4(cabinFrame),reset)
-  contact(o,active(o) && (!reset || o.contact) && held!==o)
+  refreshContact(o)
 }
-let shadows
-const stamp=new T.Matrix4()
 function contact(o,visible){
-  if(!shadows){
-    shadows=new T.InstancedMesh(shadowGeo,shadowMat,items.length)
-    shadows.count=0;shadows.frustumCulled=false
-    scene.add(shadows)
-  }
-  if(o.slot===undefined)o.slot=shadows.count++
-  if(visible){
-    stamp.makeScale(o.w*2.2,1,o.d*2.2).setPosition(o.pos.x,o.pos.y+.001,o.pos.z).premultiply(cabinFrame)
-  }else stamp.makeScale(0,0,0)
-  shadows.setMatrixAt(o.slot,stamp)
-  shadows.instanceMatrix.needsUpdate=true
+  if(!visible)return hide(o)
+  const book=o.label==='book'||o.label==='pen'
+  const ratio=book?1:o.label==='gløgg'?.54:.85
+  project(o,o.pos,o.w*ratio,o.d*ratio,book?-.51:.49,o===held)
 }
 export function refreshContact(o){
-  contact(o,active(o)&&held!==o)
+  contact(o,active(o))
 }
-const shadowGeo=new T.PlaneGeometry(1,1).rotateX(-Math.PI/2)
-const shadowMat=new T.ShaderMaterial({transparent:true,depthWrite:false,
- vertexShader:'varying vec2 st;void main(){st=uv;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}',
- fragmentShader:'varying vec2 st;void main(){gl_FragColor=vec4(.02,.012,.01,.44*(1.-smoothstep(.17,.5,length(st-.5))));}'})
+export function refreshSettings(){
+  for(const o of items)if(o.active)refreshContact(o)
+}
 export function resetProps(){
   held=target=null;phase='';place=false
   for(const o of items){

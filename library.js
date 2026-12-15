@@ -196,7 +196,6 @@ export function designLibrary() {
     const list = titles.split('|')
     const widths = list.map(() => 0.72 + rand() * 0.53),
       total = widths.reduce((a, b) => a + b)
-    contact(i, flat ? x : x + width / 2, width)
     for (const [j, title] of list.entries()) {
       const w = flat ? width - j * 0.016 : (width * widths[j]) / total - 0.002
       const h = flat ? 0.041 + rand() * 0.014 : 0.265 + rand() * 0.076

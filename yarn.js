@@ -1,3 +1,4 @@
+import {project,hide} from './contacts.js'
 import * as T from 'three'
 import {camera,scene,mat,V} from './main.js'
 import {common} from './shaders.js'
@@ -57,21 +58,15 @@ function build(){
       vec3 rose=mix(vec3(.9,.22,.36),vec3(1.,.53,.64),.53*fuzz);
       gl_FragColor=vec4(rose*light*thread*mix(.65,1.,smoothstep(0.,.046,seam+pixel*.02)),1.);
     }`))
-  shade=new T.Mesh(new T.PlaneGeometry(.22,.22).rotateX(-Math.PI/2),new T.ShaderMaterial({
-    transparent:true,depthWrite:false,uniforms:{strength:{value:1}},
-    vertexShader:'varying vec2 st;void main(){st=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader:'varying vec2 st;uniform float strength;void main(){gl_FragColor=vec4(.017,.007,.012,strength*(1.-smoothstep(.03,.49,length(st-.5))));}'
-  }))
-  group.add(mesh,shade)
+  shade={}
+  group.add(mesh)
   p=mesh.position
   if(DEBUG)window.yarn={p,v,mesh,shade,get state(){return state},get action(){return action},useYarn}
 }
 function contact(){
-  const gap=max(0,p.y-R-floor)
-  shade.visible=gap<.65
-  shade.position.set(p.x,floor+.0017,p.z)
-  shade.material.uniforms.strength.value=.58/(1+gap*19)
+  project(shade,base.copy(p).setY(p.y-R),R,R,.58,true)
 }
+const base=V()
 export function resetYarn(){
   if(!mesh)build()
   state='rest';action='';elapsed=deck=0;awake=false
@@ -121,7 +116,7 @@ export function useYarn(){
   elapsed=0
   origin.copy(p)
   if(action==='pick'){
-    state='lift';awake=false;v.setScalar(0);shade.visible=false;yarnRest.y=-10
+    state='lift';awake=false;v.setScalar(0);hide(shade);yarnRest.y=-10
   }else if(action==='place')state='lower'
   else{
     state='flight';awake=true;v.copy(launch)
@@ -142,6 +137,7 @@ export function updateYarn(dt,t,player,feet,free){
     if(elapsed>=.33){
       floor=site.y-R;state='rest';yarnRest.set(p.x,floor,p.z);contact()
     }
+    contact()
     return 'Placing yarn'
   }
   if(state==='lift'||state==='held'){
@@ -160,6 +156,7 @@ export function updateYarn(dt,t,player,feet,free){
     hand.x=player.x+reach*dx;hand.z=player.z+reach*dz
     hand.y=camera.position.y+reach*(hand.y-camera.position.y)
     p.lerpVectors(origin,hand,T.MathUtils.smoothstep(elapsed,0,.29))
+    contact()
     if(elapsed<.29)return 'Picking up yarn'
     state='held'
     if(yarnSite(player,site)){

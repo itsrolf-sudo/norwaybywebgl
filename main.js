@@ -1,3 +1,4 @@
+import {clearTops} from "./clear-tops.js"
 import { evening, illuminate, sunDirection } from './evening.js'
 import { updateVision } from './wine-vision.js'
 import { restoreCounterLight } from './counter-light.js'
@@ -605,6 +606,7 @@ async function init() {
   for (let i = 0; i < width * height; i++) pixels[4 * i + 3] = shares[i]
   restoreLoftLight(pixels)
   restoreCounterLight(pixels)
+  clearTops(pixels)
   const circuits = shares.slice(width * height)
   const radiance = new T.DataTexture(new Uint8Array(pixels.buffer), width, height)
   radiance.magFilter = T.LinearFilter

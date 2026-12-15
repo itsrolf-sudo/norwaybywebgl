@@ -1,3 +1,5 @@
+import {fromWorld,hide} from './contacts.js'
+import {scene} from './main.js'
 import { complete } from './checklist.js'
 import {stockFridge} from './stock.js'
 let showStock
@@ -10,7 +12,7 @@ const ease=t=>t*t*(3-2*t)
 const phase=(t,a,b)=>ease(Math.max(0,Math.min(1,(t-a)/(b-a))))
 const mix=(a,b,t)=>a+(b-a)*t
 const hinges=[world(X-.459,0,Z),world(X+.459,0,Z)]
-const origin=world(...home), point=new T.Vector3(), turn=new T.Matrix4()
+const originShelf=world(...shelf),origin=world(...home), point=new T.Vector3(), turn=new T.Matrix4()
 let left,right,bag,shadow,stored=false,opened=false,action='',time=0,delay=0,carry=false
 const pickup="Pick up ICA bag", store="Store ICA bag in fridge", putBack="Set bag on counter"
 const open="Open fridge", close="Close fridge"
@@ -38,16 +40,8 @@ export function mountPantry(mesh,ranges,rest,offset){
   })
   ;[left,right,bag]=parts
   showStock=stockFridge(mesh.parent,right)
-  const pixels=new Uint8Array(64*64*4)
-  for(let i=0;i<4096;i++){
-    const edge=Math.max(Math.abs(i%64-31.5),Math.abs((i>>6)-31.5))
-    pixels[4*i+3]=Math.round(118*(1-phase(edge,19,31)))
-  }
-  const map=new T.DataTexture(pixels,64,64)
-  map.magFilter=T.LinearFilter
-  map.needsUpdate=true
-  shadow=new T.Mesh(new T.PlaneGeometry(.54,.31),new T.MeshBasicMaterial({map,transparent:true,depthWrite:false}))
-  mesh.parent.add(shadow)
+  scene.add(bag)
+  shadow={}
   atShelf=stored; place(0)
   doors(0)
 }
@@ -59,7 +53,11 @@ function pivot(mesh,base,dest,yaw,roll=0){
 }
 function doors(t){
   showStock(t>0)
-  if(stored)bag.visible=shadow.visible=t>0
+  if(stored){
+    bag.visible=t>0
+    if(!bag.visible)hide(shadow)
+    else fromWorld(shadow,originShelf,.224,.132,-.49,false)
+  }
   pivot(left,hinges[0],hinges[0],-1.56*t)
   pivot(right,hinges[1],hinges[1],1.56*t)
 }
@@ -97,13 +95,7 @@ function place(t,camera){
   if(reach>0)pose.lerp(camera.position,1-scale)
   bag.matrix.compose(pose,rotation,size.setScalar(scale)).multiply(translate)
   bag.matrixWorldNeedsUpdate=true
-  shadow.visible=t<.23
-  if(shadow.visible){
-    shadow.material.opacity=1-lift
-    shadow.position.copy(world(...base))
-    shadow.position.y+=.002
-    shadow.rotation.set(-Math.PI/2,atShelf?-.39:-.20,0,'YXZ')
-  }
+  fromWorld(shadow,pose,.224,.132,-.49,t>0,atShelf?0:.19)
 }
 function doorArc(p){
   return Math.abs(p.x-X)<.735&&p.z< -8.37&&p.z> -10
@@ -139,6 +131,7 @@ export function startPantry(label,sound){
   if(label!==open&&label!==close){
     if(stored || (carry ? label!==store&&label!==putBack : label!==pickup))return
   }
+  if(label===pickup)hide(shadow)
   action=label
   atShelf=label===store
   time=0

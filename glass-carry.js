@@ -1,3 +1,4 @@
+import {fromWorld,hide,receivers} from './contacts.js'
 import {diners} from './dinner.js'
 import {occupied,reserved} from './props.js'
 import { playerSeats as ids, playerSeat, placeIndex } from './seating.js'
@@ -32,10 +33,10 @@ const tops = [
   [-1.425,-15.658,.76,2.35,.75,[[-1.52,-15.84,.48,.16],[-1.489,-15.526,.48,.205]]]
 ]
 const smooth=(t,a=0,b=1)=>T.MathUtils.smoothstep(t,a,b)
-const pose=new T.Matrix4(), transform=new T.Matrix4(), shadowPose=new T.Matrix4()
+const pose=new T.Matrix4(), transform=new T.Matrix4(), shadowPoint=V()
 const q=new T.Quaternion(), rot=new T.Euler(), scale=V(), pos=V(), point=V(), dir=V()
 const last=V(), forward=V(), destination=V()
-let glassMesh, shadows, glasses, levels, capacity, shape
+let glassMesh, glasses, levels, capacity, shape
 let id=-1, state='', time=0, phase=0, sway=0, speed=0, from=0
 export const carryingGlass=()=>id>=0
 export const canSip=()=>id>=0 && !state && levels[id]>0 && (playerSeat(id)||diners[id]?.departed)
@@ -72,15 +73,9 @@ export function setupGlassware(items, amounts, ml, reshape) {
   geo.setAttribute('surface',surface)
   const crystal=glassMaterial({WINDOW:1,STEMWARE:1},{transparent:true,depthWrite:false,forceSinglePass:true})
   glassMesh=new T.InstancedMesh(geo,crystal,items.length)
-  const disk=new T.PlaneGeometry(.145,.145).rotateX(-Math.PI/2)
-  shadows=new T.InstancedMesh(disk,new T.ShaderMaterial({
-    transparent:true,depthWrite:false,
-    vertexShader:'varying vec2 st; void main(){st=uv;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}',
-    fragmentShader:'varying vec2 st; void main(){float r=length(st-.5);gl_FragColor=vec4(.025,.012,.009,.32*(1.-smoothstep(.13,.49,r)));}'
-  }),items.length)
-  glassMesh.frustumCulled=shadows.frustumCulled=false
+  glassMesh.frustumCulled=false
   glassMesh.renderOrder=2
-  scene.add(glassMesh,shadows)
+  scene.add(glassMesh)
   for(let i=0;i<items.length;i++) {
     glasses[i].homeX=glasses[i].x; glasses[i].homeZ=glasses[i].z
     glasses[i].base.y=.792
@@ -91,13 +86,14 @@ export function setupGlassware(items, amounts, ml, reshape) {
 export function moveGuestGlass(i,transform){
   pose.identity().setPosition(glasses[i].base).premultiply(transform)
   glassMesh.setMatrixAt(i,pose)
+  fromWorld(glasses[i],shadowPoint.setFromMatrixPosition(pose),.046,.046,.32)
   glassMesh.instanceMatrix.needsUpdate=true
 }
 function rest(i){
   const p=glasses[i].base
   glassMesh.setMatrixAt(i,pose.identity().setPosition(p))
-  shadows.setMatrixAt(i,shadowPose.makeTranslation(p.x,p.y+.001,p.z))
-  shadows.instanceMatrix.needsUpdate=glassMesh.instanceMatrix.needsUpdate=true
+  fromWorld(glasses[i],p,.046,.046,.32,false)
+  glassMesh.instanceMatrix.needsUpdate=true
   shape(i,0)
 }
 export function reachable(p,x,z,y,shelf=false) {
@@ -134,6 +130,7 @@ const yarnTops=[...tops,[-6.85,-9.47,.9655,4.2,.75,[
   [-8.54,-9.312,.21,.19],[-7.711,-9.51,.37,.29],[-6.9,-9.44,.21,.24],
   [-6.32,-9.76,.26,.08],[-5.635,-9.466,.465,.315]
 ]]]
+receivers(yarnTops)
 export const yarnRest=V(0,-10,0)
 export function yarnSite(p,out){
   camera.getWorldDirection(dir)
@@ -193,8 +190,7 @@ export function pickGlass(i){
   id=i; state='lift'; time=speed=sway=0
   last.copy(camera.position)
   camera.getWorldDirection(forward)
-  shadows.setMatrixAt(id,shadowPose.makeScale(0,0,0))
-  shadows.instanceMatrix.needsUpdate=true
+  hide(glasses[id])
 }
 export function sipGlass(){
   if(!canSip())return
@@ -237,6 +233,7 @@ export function updateGlass(dt,p){
   pos.y+=.17*Math.sin(lift*Math.PI)
   q.slerp(identity,1-lift)
   pose.compose(pos,q,scale.setScalar(1+(size-1)*lift))
+  fromWorld(g,pos,.046,.046,.32)
   glassMesh.setMatrixAt(id,pose)
   glassMesh.instanceMatrix.needsUpdate=true
   if(levels[id]||sip){

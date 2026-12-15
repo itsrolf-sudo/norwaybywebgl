@@ -8,3 +8,4 @@ export const near = new T.Group(),
   add = (data) => Object.assign(U, data),
   mat = () => new T.MeshBasicMaterial(),
   camera = new T.PerspectiveCamera()
+export const gl=null, complete=()=>{},prepared=()=>false

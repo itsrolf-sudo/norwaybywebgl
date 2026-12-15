@@ -216,13 +216,14 @@ export function useMeal(tableSound) {
 }
 let counterItem,lowering=0
 const homePlate=new T.Matrix4(),drop=new T.Vector3()
-let contacts
-export function mountMeals(register,local,refresh){
+let contacts,projectMeal
+export function mountMeals(register,local,refresh,project){
+  projectMeal=project
   homePlate.copy(origin)
   counterItem=register('dinner plate',local(counter.x,counter.y,counter.z),.155,.155,.087,()=>{},{
     supported:true,contact:true,active:()=>meal.value===0
   })
-  const plates=seats.map((pose,i)=>{
+  seats.forEach((pose,i)=>{
     const p=new T.Vector3().setFromMatrixPosition(pose)
     return register('dinner plate',local(p.x,p.y,p.z),.155,.155,.08,pos=>{
       pose.setPosition(pos)
@@ -233,7 +234,7 @@ export function mountMeals(register,local,refresh){
       }
     },{seat:i,contact:true,active:()=>meal.value===2})
   })
-  contacts=()=>{refresh(counterItem);plates.forEach(refresh)}
+  contacts=refresh
 }
 export function updateMeal(camera, dt, available, tableSound,site,player,world) {
   action = ''
@@ -295,6 +296,7 @@ export function updateMeal(camera, dt, available, tableSound,site,player,world) 
     size.setScalar(
       1 + t * ((half * Math.min(0.41, camera.aspect * 0.72)) / 0.14 - 1),
     )
+    projectMeal(counterItem,point,.132,.132,.49)
     plate.setMatrixAt(0, matrix.compose(point, rotation, size))
     plate.instanceMatrix.needsUpdate = true
     plate.boundingSphere = null

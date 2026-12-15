@@ -1133,6 +1133,10 @@ export function lodge(samples, sculpture, circuits) {
   const {start:bathStart,lining} = bathroom(a,b)
   vinylBounds()
   if (sculpture) appendVinyl(a, sculpture)
+  // Exclude registered prop triangles from offline visibility, retaining UV addresses.
+  if (!samples) for (const {start,end,first} of a.props||[]) {
+    if(a.i[start]===first)movable.push([[start,end]])
+  }
   let bake = unwrap(a, samples)
   // Fit the full ski print below the picture light after assigning the original light charts.
   const [first, last, width, height] = a.bedroomPrint

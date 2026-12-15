@@ -1,4 +1,5 @@
-import {initContacts,refreshContact,updateProps,carryingProp,useProp,propFocus,register} from './props.js'
+import {fromWorld} from "./contacts.js"
+import {initContacts,refreshSettings,updateProps,carryingProp,useProp,propFocus,register} from './props.js'
 import {propSite,reachable} from './glass-carry.js'
 import {mountMeals,consuming} from './dinner.js'
 let movePlate=false
@@ -293,7 +294,7 @@ export function activate() {
 }
 export function controls(showChecklist) {
   resetYarn()
-  mountMeals(register,local,refreshContact)
+  mountMeals(register,local,refreshSettings,fromWorld)
   initContacts()
   installChecklist(checklistSound, () => {
     pendingLook = false
