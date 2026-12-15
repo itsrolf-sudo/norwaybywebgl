@@ -124,7 +124,23 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    strength=1.62;
    shine=.057;
  #else
- if(m>=120.){
+ if(m==130. || m==131.){
+   // Filter each repeating relief at its projected pixel size.
+   vec3 fibre=texture(twill,uv*vec2(.78,1.6)).rgb;
+   bool rope=m==130.;
+   vec2 cell=rope?vec2(uv.x*39.,uv.y*57.+uv.x):uv*vec2(101.,32.);
+   vec2 fade=1.-smoothstep(vec2(.16),vec2(.56),fwidth(cell));
+   vec2 phase=6.283185*cell;
+   if(rope)phase.x+=phase.y*2.;
+   else phase.y+=.82*sin(phase.x)*fade.x;
+   vec2 crest=.5+.5*cos(phase)*fade;
+   vec2 slope=sin(phase)*fade;
+   base*=rope?(.62+.65*sqrt(crest.y)+.12*crest.x):(.21+.93*max(pow(crest.x,3.),pow(crest.y,2.))+.28*(1.-fade.x*fade.y));
+   base*=.99+1.45*(fibre.b-.5);
+   dat=vec3(.5+(fibre.rg-.5)*.63+slope*(rope?vec2(.08,.44):vec2(.39,.33)),fibre.b);
+   strength=1.18;rough=.78;shine=.022;fuzz=rope?.36:.08;
+   m=46.;
+ }else if(m>=120.){
    vec3 d=vec3(1.19-p.x,p.y+.0015,-10.40-p.z)/1.2;
    if(m>=124.){
      float row=m==126.?18.:m==127.?39.:0.;
@@ -1042,6 +1058,8 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  }
  if(m==1.&&abs(p.y+.0015)<.0015&&abs(p.z+10.40)<.54){
 
+   vec2 pad=abs(p.xz-vec2(-.716,-10.55))-.21;
+   light*=.33+.67*smoothstep(.012,.077,length(max(pad,0.)));
    float bedDist=length((p.xz-vec2(-.075,-10.55))*vec2(1.,1.064));
    light*=.31+.69*smoothstep(.222,.355,bedDist);
    float dock=length(max(abs(p.xz-vec2(.59,-10.38))-vec2(.136,.098),0.))-.032;

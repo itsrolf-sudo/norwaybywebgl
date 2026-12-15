@@ -88,7 +88,10 @@ function geometry(fine){
   for(let i=0;i<pos.count;i++) pos.setX(i,pos.getX(i)*(1+.42*pos.getY(i)))
   nose.computeVertexNormals()
   batch.put(nose,0,.076,.289,.013,.009,.004,yarn,46)
-  const g=batch.geo(), count=g.attributes.position.count
+  return plushLighting(batch.geo())
+}
+export function plushLighting(g){
+  const count=g.attributes.position.count
   const baked=new T.BufferAttribute(new Uint8Array(count*3),3,true)
   for(let i=0;i<count;i++){
     const top=g.attributes.normal.getY(i),lift=sm(0,.12,g.attributes.position.getY(i))

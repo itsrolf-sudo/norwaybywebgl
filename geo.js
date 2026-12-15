@@ -250,6 +250,17 @@ void main(){
  N=normalize(mat3(modelMatrix)*nn);
  a=surface;grain=uv;
  #ifdef LODGE
+ // Pom-pom, cord and bell share one pendulum pivot in scratcher space.
+ if(surface.w==132. || surface.w==133.){
+   float swing=.057*sin(tm*6.9+.22*sin(tm*.95))+.021*sin(tm*5.83);
+   mat2 rot=mat2(cos(swing),sin(swing),-sin(swing),cos(swing));
+   vec3 point=position;
+   vec2 pivot=vec2(-.156,.557);
+   point.xy=pivot+rot*(point.xy-pivot);
+   w=(modelMatrix*vec4(point,1.)).xyz;
+   N=normalize(mat3(modelMatrix)*vec3(rot*normal.xy,normal.z));
+   a.w=surface.w==132.?46.:3.;
+ }
  if(surface.w==72.){
    float h=uv.x, phase=uv.y;
    float drift=sin(tm*3.7+phase), flutter=sin(tm*14.3+phase*2.3+drift);

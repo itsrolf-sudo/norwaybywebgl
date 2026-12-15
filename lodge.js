@@ -1,3 +1,4 @@
+import { installScratcher } from './scratcher.js'
 import { installCatBed } from './cat-bed.js'
 import { placeIndex } from './seating.js'
 import { mountSettings } from './dinner.js'
@@ -1185,6 +1186,7 @@ export function lodge(samples, sculpture, circuits) {
     bedding.add(riskrem())
     matrixDock(new Batch(cabinFrame), bedding)
     installCatBed(bedding)
+    installScratcher(bedding)
     scene.add(chassis)
     near.add(bedding)
     partition(mesh, 6, 6, -19.6)
