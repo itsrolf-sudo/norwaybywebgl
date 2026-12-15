@@ -213,7 +213,22 @@ export function binSound(position, event) {
     pedalPan.refDistance = 1.4
     pedalPan.connect(master)
   }
-  if (event === 'land') {
+  if (event === 'glass') {
+    burst(brown, pedalPan, .085, .17, 380)
+    for (const delay of [0, .092]) {
+      const start = ctx.currentTime + delay
+      for (const hz of [936, 2180, 3510]) {
+        const tone = ctx.createOscillator(), gain = ctx.createGain()
+        tone.frequency.value = hz * (delay ? 1.034 : 1)
+        gain.gain.setValueAtTime(.0001, start)
+        gain.gain.exponentialRampToValueAtTime((delay ? .026 : .057) * 936 / hz, start + .003)
+        gain.gain.exponentialRampToValueAtTime(.0001, start + .29)
+        tone.connect(gain).connect(pedalPan)
+        tone.start(start)
+        tone.stop(start + .3)
+      }
+    }
+  } else if (event === 'land') {
     burst(brown, pedalPan, .14, .27, 258)
     burst(white, pedalPan, .056, .043, 1020, .012, 'bandpass')
   } else {

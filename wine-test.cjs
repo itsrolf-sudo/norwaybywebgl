@@ -13,7 +13,7 @@ const { chromium } = require('playwright-core')
   try {
     const w = Number(process.argv[2] || 1000),
       p = await browser.newPage({
-        viewport: { width: w, height: Math.round(w * 0.5625) },
+        hasTouch:true, viewport: { width: w, height: Math.round(w * 0.5625) },
       })
     p.on('console', (msg) => console.log(msg.text().slice(0, 2600)))
     p.on('pageerror', (msg) => console.log(msg))
@@ -113,20 +113,23 @@ const { chromium } = require('playwright-core')
     })
     await press(20)
     await p.evaluate(() => {
-      console.log(wineState.placed)
-      camera.position.copy(world(-6.95, 2.14, -7.24))
-      camera.lookAt(world(-6.95, 0.78, -5.53))
+      if (wineState.placed[0]) throw Error('Empty bottle placed')
+      rack(0)
     })
+    await press(22)
     await p.evaluate(() => {
-      if (!wineState.placed[0]) throw Error('placement')
+      aimAt(-4.96,-7.55,-4.01,.54,-6.775)
+      if (document.getElementById('label').textContent !== 'Discard empty bottle') throw Error('Missing disposal')
     })
-    await p.evaluate(() => aimAt(-6.95, -7.39, -6.948, 0.927, -6.33))
-    await press(20)
-    await p.evaluate(() => rack(0))
-    await press(20)
-    await p.evaluate(() =>
-      console.log('end', wineState.placed, local(...wineState.bottles[0].position.toArray()).toArray()),
-    )
+    await p.locator('#action').tap()
+    await press(30)
+    await p.evaluate(() => {
+      if (wineState.bottles[0].visible || wineState.placed[0]) throw Error('Discard failed')
+      rack(0)
+      if (document.getElementById('label').textContent.includes('Lukas')) throw Error('Duplicate')
+      rack(1)
+      if (!document.getElementById('label').textContent.includes('Utne')) throw Error('Hand still busy')
+    })
     await p.reload()
     await p.waitForFunction(() => window.ready, null, { timeout: 90000 })
     await p.evaluate(() => {

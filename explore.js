@@ -1,7 +1,7 @@
 import { advanceFamily, familyBlocks } from './family.js'
 import { installChecklist } from './checklist.js'
 import { checklistSound } from './sound.js'
-import { updateWine, useWine, carryingWine } from './wine-service.js'
+import { updateWine, useWine, carryingWine, discardingWine } from './wine-service.js'
 import { updateMeal, useMeal, holdingMeal } from './dinner.js'
 import { handsBusy } from './pantry.js'
 import { vacuumPrompt, toggleVacuum, runVacuum, vacuum } from './vacuum.js'
@@ -416,9 +416,9 @@ export function advance(dt, t, cat) {
       tmp.copy(television.position).sub(v).normalize().dot(camera.getWorldDirection(V())) > .4)
     interact = 2
   if (moveBin(dt)) binSound(bin.position, 'land')
-  if (p.z < -6.58 && v.distanceToSquared(bin.position) < 4.4 &&
-      tmp.copy(bin.position).sub(v).normalize().dot(camera.getWorldDirection(V())) > .65)
-    interact = 3
+  const atBin = !discardingWine() && p.z < -6.58 && v.distanceToSquared(bin.position) < 4.4 &&
+      tmp.copy(bin.position).sub(v).normalize().dot(camera.getWorldDirection(V())) > .65
+  if (atBin) interact = 3
   if (p.z < -0.13 && p.x > 2 && p.x < 4.91 && feet < 1) {
     speaker.copy(world(4.06, .578 * a9Scale - .0015, -1.12))
     if (v.distanceToSquared(speaker) < 5.3 &&
@@ -460,7 +460,7 @@ export function advance(dt, t, cat) {
     interact = 1001
     msg = meal
   }
-  const wine = updateWine(dt,p,feet<.3 && !handsBusy() && !holdingMeal())
+  const wine = updateWine(dt,p,feet<.3 && !handsBusy() && !holdingMeal(),atBin)
   if (wine) {
     interact = 1002
     msg = wine

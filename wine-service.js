@@ -4,7 +4,8 @@ import * as T from 'three'
 import { camera, scene, U, V } from './main.js'
 import { world, cabinFrame } from './geo.js'
 import { bottles } from './wine.js'
-import { wineSplash } from './sound.js'
+import { bin } from './bin.js'
+import { binSound, wineSplash } from './sound.js'
 import { common } from './shaders.js'
 
 const capacity = 125
@@ -40,6 +41,7 @@ let held = -1,
   sound = 0,
   rippling = -1,
   ripple = 0
+export const discardingWine = () => motion?.kind === 'discard'
 export const carryingWine = () => held >= 0 || !!motion
 
 function init() {
@@ -292,6 +294,12 @@ export function useWine() {
   }
   if (!action) return
   const { kind, id } = action
+  if (kind === 'take' ? held >= 0 || !bottles[id].visible :
+      held < 0 || (remaining[held] === 0) !== (kind === 'discard')) return
+  if (kind === 'discard' && !bin.open) {
+    bin.open = true
+    binSound(bin.position, 'open')
+  }
   if (kind === 'table' && !allGlassesFull()) return
   if (kind === 'take') {
     held = id
@@ -306,6 +314,26 @@ function animate(dt) {
   m.time += dt
   const t = m.time,
     scale = carryPose()
+  if (m.kind === 'discard') {
+    // Clear the rising lid, then release vertically into the liner.
+    target.copy(bin.position)
+    target.y += 0.44
+    move(b, target, spots[held].q, 1, smooth(t / 0.56), 0.17)
+    if (t < 0.56 || bin.angle < 0.95) return
+    m.fall = (m.fall ?? 0) + dt
+    const u = Math.min(1, m.fall / 0.39)
+    b.position.y -= 0.74 * u * u
+    b.rotateZ(0.12 * u)
+    if (u === 1) {
+      b.visible = false
+      held = -1
+      motion = null
+      binSound(bin.position, 'glass')
+      bin.open = false
+      binSound(bin.position, 'close')
+    }
+    return
+  }
   if (m.kind === 'pour') {
     const glass = glasses[m.id]
     const reach = smooth(t / 0.6),
@@ -394,7 +422,7 @@ function score(point, max) {
   if (delta.lengthSq() > max * max) return -1
   return delta.normalize().dot(dir)
 }
-export function updateWine(dt, p, available) {
+export function updateWine(dt, p, available, atBin) {
   if (!liquid) init()
   age += dt
   action = null
@@ -413,12 +441,18 @@ export function updateWine(dt, p, available) {
     b.scale.setScalar(carryPose())
     b.position.copy(hand)
     b.quaternion.copy(grip)
+    if (remaining[held] === 0) {
+      if (!available || !atBin) return
+      action = { kind: 'discard' }
+      return 'Discard empty bottle'
+    }
   }
   if (!available || p.x > -4.56 || p.z > -2.1 || p.z < -8.68) return
   camera.getWorldDirection(dir)
   if (held < 0) {
     let best = 0.986
     bottles.forEach((b, id) => {
+      if (!b.visible) return
       const d = score(b.position, placed[id] ? 1.95 : 1.55)
       if (d > best) {
         best = d
