@@ -19,7 +19,7 @@ canvas{display:block;width:100vw;height:100dvh}
 #loading .wordmark{display:block;width:min(68vw,66dvh,460px);transform:translateY(-6%);pointer-events:none}
 #loading small{font:500 12px system-ui;text-transform:uppercase;letter-spacing:.22em;text-shadow:0 1px 6px #0008}
 #loading:enabled{cursor:pointer}
-#loadPanel{position:absolute;inset:0;background:#191c2c url("PRELOADER_BG") center/cover no-repeat;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:min(4dvh,32px);transition:opacity .45s;pointer-events:none}
+#loadPanel{position:absolute;inset:0;background:linear-gradient(#0006,#0006),#191c2c url("PRELOADER_BG") center/cover no-repeat;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:min(4dvh,32px);transition:opacity .45s;pointer-events:none}
 #loadPanel .wordmark{transform:none}
 #loading:enabled #loadPanel{opacity:0}
 #loading:disabled>.wordmark{visibility:hidden}
