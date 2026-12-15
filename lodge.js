@@ -1,3 +1,4 @@
+import { placeIndex } from './seating.js'
 import { mountSettings } from './dinner.js'
 import { matrixDock, chassis } from './matrix.js'
 import { designLibrary } from './library.js'
@@ -906,7 +907,7 @@ export function lodge(samples, sculpture, circuits) {
       dining.push({ x, z, s, first, end: a.p.length / 3 })
       if (samples) a.i.length = start
       block(x, z, 0.574, 0.531)
-      setting(-6.948 + s * 0.299, 0.786, z, s, samples ? dishes : null)
+      setting(-6.948 + s * 0.299, 0.786, z, s, samples ? dishes : null, placeIndex(s,j))
     }
   julemiddag(a, -6.948, .786, -5.078)
   for(let i=0;i<308;i++)rand() // Keep subsequent seeded decor identical.

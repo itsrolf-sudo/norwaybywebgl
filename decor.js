@@ -316,7 +316,7 @@ export function workshop(a, b) {
     Y(x, y + 0.101, z, 0.053, 0.002, 0x2e160c, ceramic, null, 0.053, 24)
     ring(x + 0.069, y + 0.068, z, 0.031, 0.008, c, ceramic, [0, 0, 0])
   }
-  function setting(x, y, z, s, dishes) {
+  function setting(x, y, z, s, dishes, seat) {
     group(x, y, z, (s * PI) / 2, () => {
       B(0, 0.003, 0, 0.593, 0.006, 0.392, 0x65584c, cloth)
       const start = a.i.length
@@ -345,9 +345,13 @@ export function workshop(a, b) {
         )
         ring(0, h + 0.021, 0, r * 0.989, 0.002, 0x6f654f, metal)
       }
-      B(0.002, 0.055, 0, 0.081, 0.017, 0.185, 0xd1b999, cloth, [0, 0.111, 0], 0.008)
-      ring(0, 0.056, 0, 0.041, 0.004, brass, metal, [0, 0, 0])
-      if (dishes) dishes.push(...a.i.splice(start))
+      // Only the active crockery is swapped out for a dinner plate.
+      if (dishes && seat>=0) dishes.push(...a.i.splice(start))
+      const napkinX = seat>=0 ? -.274 : .002
+      const napkinY = seat>=0 ? .015 : .055
+      B(napkinX, napkinY, 0, 0.081, 0.017, 0.185, 0xd1b999, cloth, [0, 0.111, 0], 0.008)
+      ring(napkinX, napkinY+.001, 0, 0.041, 0.004, brass, metal, [0, 0, 0])
+      const toolsStart = a.i.length
       for (let u of [-0.198, 0.19, 0.231]) {
         const first = a.p.length
         B(u, 0.015, 0.051, 0.018, 0.012, 0.146, brass, metal, null, 0.006)
@@ -356,11 +360,13 @@ export function workshop(a, b) {
           for (let i = -1; i <= 1; i++) B(u + i * 0.01, 0.015, -0.067, 0.004, 0.006, 0.051, brass, metal)
         } else if (u < 0.2) B(u - 0.004, 0.015, -0.052, 0.023, 0.008, 0.108, brass, metal)
         else L(u, 0.016, -0.045, 0.021, 0.006, 0.032, brass, metal)
-        if (dishes && u < .2) track(a, first, s, u < 0 ? 'fork' : 'knife')
+        if (dishes && seat>=0 && u < .2) track(a, first, u < 0 ? 'fork' : 'knife')
       }
+      // Keep baked light addresses stable while excluding unused triangles.
+      if (seat<0) a.i.length=toolsStart
     })
-    function track(batch, first, side, key) {
-      ;(batch.placeRanges ??= []).push({first, end: batch.p.length, seat:(side<0?1:4)+Math.round((z+5.128)/.941), key})
+    function track(batch, first, key) {
+      ;(batch.placeRanges ??= []).push({first, end: batch.p.length, seat, key})
     }
     const stemStart=a.i.length, bowlStart=b.i.length
     let u = x - s * 0.133,
@@ -379,7 +385,7 @@ export function workshop(a, b) {
     )
     b.put(body, u, y, v, 1, 1, 1, ivory, glass)
     ring(u, y + 0.22, v, 0.038, 0.0017, 0xd7cfbe, metal)
-    if(dishes) {
+    if(dishes || seat<0) {
       // Retain the baked vertex offsets. All glasses are instanced separately.
       a.i.length=stemStart
       b.i.length=bowlStart

@@ -1,11 +1,11 @@
 import { crystal } from './crystal.js'
 import { placementPoint, setupGlassware, glassTarget, pickGlass, updateGlass, carryingGlass, sipGlass, putGlass } from './glass-carry.js'
-import { diners, consuming, plateScore, reserveSeats } from './dinner.js'
-import { playerSeat, guestSeats, chooseSeats } from './seating.js'
+import { diners, consuming, plateScore } from './dinner.js'
+import { playerSeat, guestSeats, places, wineReady } from './seating.js'
 import { complete } from './checklist.js'
 import * as T from 'three'
 import { camera, scene, U, V } from './main.js'
-import { world, cabinFrame } from './geo.js'
+import { world, cabinFrame, C, S } from './geo.js'
 import { bottles } from './wine.js'
 import { bin } from './bin.js'
 import { binSound, wineSplash } from './sound.js'
@@ -15,14 +15,11 @@ const capacity = 125
 const glasses = [],
   homes = [],
   spots = [],
-  levels = Array(6).fill(0),
+  levels = Array(places.length).fill(0),
   remaining = Array(5).fill(750)
 let served = false
 function checkService(){
-  if(served)return
-  const pair=chooseSeats(levels,capacity)
-  if(!pair)return
-  reserveSeats(pair)
+  if(served || !wineReady(levels,capacity))return
   served=true
   complete('wine')
 }
@@ -55,8 +52,7 @@ export const discardingWine = () => motion?.kind === 'discard'
 export const carryingWine = () => held >= 0 || !!motion || carryingGlass()
 
 function init() {
-  for (const s of [-1, 1])
-    for (let j = -1; j <= 1; j++) {
+  for (const {side:s,row:j} of places) {
       const x = -6.948 + s * 0.166,
         z = -5.128 + j * 0.941 - s * 0.211
       glasses.push({ s, x, z, base: world(x, 0.786, z), rim: world(x, 1.006, z) })
@@ -106,10 +102,10 @@ function init() {
   for (const r of [0.04, 0.032, 0.024, 0.016, 0.008, 0]) points.push(new T.Vector2(r, 0.165))
   const g = new T.LatheGeometry(points, 32)
   liquid = new T.Mesh(g, mat)
-  // Six copies in a single buffer, updated only while pouring or settling.
-  const pos = new T.BufferAttribute(new Float32Array(g.attributes.position.count * 18), 3)
+  // Three copies in a single buffer, updated only while pouring or settling.
+  const pos = new T.BufferAttribute(new Float32Array(g.attributes.position.count * 3 * places.length), 3)
   const index = []
-  for (let i = 0; i < 6; i++) for (const k of g.index.array) index.push(k + i * g.attributes.position.count)
+  for (let i = 0; i < glasses.length; i++) for (const k of g.index.array) index.push(k + i * g.attributes.position.count)
   liquid.geometry = new T.BufferGeometry()
   liquid.geometry.setAttribute('position', pos)
   liquid.geometry.setIndex(index)
@@ -124,7 +120,7 @@ function init() {
       part.setAttribute(key,new T.BufferAttribute(attr.array.subarray(i*length,(i+1)*length),3))
   })
   liquid.frustumCulled = false
-  liquid.name = 'Six wine levels'
+  liquid.name = 'Dining wine levels'
   scene.add(liquid)
   flow = new T.Mesh(new T.CylinderGeometry(1, 1, 1, 10, 16, true), mat)
   // A single tapered jet. Animate its centre line in world space.
@@ -154,7 +150,7 @@ function init() {
     })
     fillBottle(i)
   })
-  for (let i = 0; i < 6; i++) shape(i, 0)
+  for (let i = 0; i < glasses.length; i++) shape(i, 0)
   setupGlassware(glasses,levels,capacity,shape)
   if (DEBUG) window.wineState = { glasses, guestSeats, checkService, carryingGlass, fillTest(empty){served=true;levels.fill(125);if(empty!==undefined)levels[empty]=0;levels.forEach((_,i)=>shape(i,0))}, levels, remaining, placed, bottles }
 }
@@ -549,11 +545,13 @@ export function updateWine(dt, p, available, atBin, onDiscard, otherAction) {
   }
   if (!served) return
   if (!kitchen) return
-  for (const { base } of glasses) {
-    if (Math.abs(base.y-.79)>.02) continue
-    if (score(base, 2.14) > 0.78) {
-      action = { kind: 'table' }
-      return 'Set bottle on table'
-    }
+  // Intersect the dining surface independently of movable wine glasses.
+  if(dir.y >= -.1)return
+  const reach=(.786-camera.position.y)/dir.y
+  if(reach<=0 || reach>2.14)return
+  const x=p.x+reach*(dir.x*C+dir.z*S), z=p.z+reach*(dir.z*C-dir.x*S)
+  if(Math.abs(x+6.943)<.548 && Math.abs(z+5.178)<1.484){
+    action={kind:'table'}
+    return 'Set bottle on table'
   }
 }

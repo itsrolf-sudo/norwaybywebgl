@@ -1,14 +1,12 @@
-// Place IDs run from the kitchen end to the window on each side.
-// Prefer facing pairs, then opposite sides, then the two ends of one row.
-export const guestSeats = [2,5]
-export const playerSeats = [0,1,3,4]
-export const playerSeat = i => playerSeats.includes(i)
-export function chooseSeats(levels,capacity){
-  const full = i => levels[i] >= capacity
-  if(levels.filter((_,i)=>full(i)).length < 3)return
-  for(const row of [2,0,1])if(full(row)&&full(row+3))return [row,row+3]
-  const left=[2,0,1].find(full), right=[5,3,4].find(full)
-  if(left===undefined)return [3,5]
-  if(right===undefined)return [0,2]
-  return [left,right]
-}
+// Shared instance order for plates, stemware, liquid and cutlery.
+// The two guests face each other at the window end. The player sits beside the man.
+export const places = [
+  {side:-1,row:1},
+  {side: 1,row:1},
+  {side:-1,row:0},
+]
+export const guestSeats = [0,1]
+export const playerSeats = [2]
+export const playerSeat = i => i === playerSeats[0]
+export const placeIndex = (side,row) => places.findIndex(p=>p.side===side && p.row===row)
+export const wineReady = (levels,capacity) => places.every((_,i)=>levels[i]>=capacity)

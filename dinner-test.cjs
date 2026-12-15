@@ -27,7 +27,7 @@ const { chromium } = require('playwright-core')
       window.pose = (table) => {
         go(5)
         camera.position.copy(
-          world(table ? -6.94 : -6.331, 1.66, table ? -7.28 : -8.29),
+          world(table ? -6.94 : -6.331, 1.66, table ? -6.55 : -8.29),
         )
         look(
           (0.016 - (table ? Math.PI - 0.39 : -0.39)) / 0.00221,
@@ -60,14 +60,14 @@ const { chromium } = require('playwright-core')
     await p.keyboard.press('e')
     await tick()
     await p.evaluate(() => pose(true))
-    await check(1, 'Serve all six plates')
+    await check(1, 'Serve all three plates')
     await p.evaluate(() => document.getElementById('action').click())
     await tick()
     await p.evaluate(() => {
       const dish = scene.getObjectByName('Juletallerken')
       if (
         U.mealState.value !== 2 ||
-        dish.count !== 6 ||
+        dish.count !== 3 || !document.querySelector("[data-task=food].done") ||
         scene.getObjectByName('Original table settings').visible
       )
         throw Error('serving failed')

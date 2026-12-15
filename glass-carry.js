@@ -1,4 +1,4 @@
-import { playerSeats as ids, playerSeat } from './seating.js'
+import { playerSeats as ids, playerSeat, placeIndex } from './seating.js'
 import * as T from 'three'
 import { camera, scene, V } from './main.js'
 import { world, local, C, S, surface as glassMaterial, obstacles } from './geo.js'
@@ -14,6 +14,8 @@ const dining = [
 for (const s of [-1,1]) for (let row=-1;row<=1;row++) {
   const z=-5.128+row*.941
   dining.push([-6.948+s*.299,z,.153])
+  if(placeIndex(s,row)<0)continue
+  dining.push([-6.948+s*.299,z+s*.274,.104,.052])
   for (const u of [-.198,.19,.231]) dining.push([-6.948+s*.35,z-s*u,.084,.019])
 }
 const tops = [
@@ -50,17 +52,17 @@ export function setupGlassware(items, amounts, ml, reshape) {
   }
   geo.setAttribute('surface',surface)
   const crystal=glassMaterial({WINDOW:1,STEMWARE:1},{transparent:true,depthWrite:false,forceSinglePass:true})
-  glassMesh=new T.InstancedMesh(geo,crystal,6)
+  glassMesh=new T.InstancedMesh(geo,crystal,items.length)
   const disk=new T.PlaneGeometry(.145,.145).rotateX(-Math.PI/2)
   shadows=new T.InstancedMesh(disk,new T.ShaderMaterial({
     transparent:true,depthWrite:false,
     vertexShader:'varying vec2 st; void main(){st=uv;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}',
     fragmentShader:'varying vec2 st; void main(){float r=length(st-.5);gl_FragColor=vec4(.025,.012,.009,.32*(1.-smoothstep(.13,.49,r)));}'
-  }),6)
+  }),items.length)
   glassMesh.frustumCulled=shadows.frustumCulled=false
   glassMesh.renderOrder=2
   scene.add(glassMesh,shadows)
-  for(let i=0;i<6;i++) {
+  for(let i=0;i<items.length;i++) {
     glasses[i].base.y=.792
     glasses[i].rim.y=1.012
     rest(i)

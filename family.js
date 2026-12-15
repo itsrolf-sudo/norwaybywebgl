@@ -1,4 +1,4 @@
-import { guestSeats } from './seating.js'
+import { places, guestSeats } from './seating.js'
 import { television } from './lodge.js'
 import { advanceEvening } from './evening.js'
 import { startDining, dine } from './dining-motion.js'
@@ -257,8 +257,10 @@ async function prepare() {
         rotation: bone.quaternion.clone(),
       }))
       const p = local(0, 0, 0)
-      const seat = i === 2 ? point(-0.98, -9.11, 3.6) : new T.Vector3()
-      const target = i === 2 ? point(-0.96, -8.64, 3.13) : new T.Vector3()
+      const place = places[guestSeats[i]]
+      const side = place?.side
+      const seat = place ? point(-6.948+side*(i ? .888 : .892), -5.128+place.row*.941, .48) : point(-.98,-9.11,3.6)
+      const target = place ? point(i ? -6.34 : -7.55,seat.z+.827) : point(-.96,-8.64,3.13)
       people.push({
         i,
         legs,
@@ -271,7 +273,7 @@ async function prepare() {
             .invert()
             .multiply(foot.getWorldQuaternion(new T.Quaternion())),
         ),
-        seat,
+        seat, side,
         target,
         p,
         body,
@@ -387,8 +389,6 @@ function passOutside(g, player) {
 function routeInside(g, avoid) {
   const path = nav.path(g.p, g.target, avoid)
   if (!path.length) return
-  // The grid stops at the aisle. Step through the gap before turning to sit.
-  if(g.entry)path.push(g.entry)
   g.route = path
   g.inside = true
 }
@@ -549,7 +549,7 @@ function update(g, dt, player, h, slide, cat, robot) {
     const steering = bearing(g, min(gap * 1.5, stair || porch ? 0.085 : g.inside ? 0.132 : 0.32))
     const bend = abs(wrap(heading - steering))
     const turn = 1 - 0.39 * sm(0.18, 1.2, bend) - 0.35 * sm(0.45, 1.55, abs(delta))
-    const braking = g.inside ? 0.26 + 0.74 * sm(0.04, 0.66, distance(p, g.entry || g.target)) : 1
+    const braking = g.inside ? 0.26 + 0.74 * sm(0.04, 0.66, distance(p, g.target)) : 1
     const dx = sin(steering), dz = cos(steering)
     // Project each obstacle onto the direction of travel. Brake before
     // contact, but permit a separating step even if already crowded.
@@ -755,15 +755,6 @@ function tryBinComment(man) {
 export function advanceFamily(dt, player, h, slide, cat, robot) {
   if (!requested || !guests) return false
   if (boyContact && (h < 3 || distance(player, guests[2].p) > 0.67)) boyContact = false
-  if(!guests[0].side){
-    for(let i=0;i<2;i++){
-      const g=guests[i], id=guestSeats[i], row=id%3
-      const side = g.side = id < 3 ? -1 : 1
-      g.seat.set(-6.948+side*(i ? .888 : .892),.48,-5.128+(row-1)*.941)
-      if(row===1)g.entry=point(-6.948+side*.76,g.seat.z+.4705)
-      g.target.set(-6.948+side*(row === 1 ? 1.54 : .605),0,g.seat.z+(row === 0 ? -.82 : row === 1 ? .47 : .827))
-    }
-  }
   clock += dt
   camera.updateMatrixWorld()
   frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))

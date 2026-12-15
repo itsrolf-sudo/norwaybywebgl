@@ -64,7 +64,7 @@ const cube = new T.BoxGeometry(),
   one = V(1, 1, 1)
 export const quat = (x, y, z) => new T.Quaternion().setFromEuler(new T.Euler(x, y, z))
 export const tint = (c, k) => new T.Color(c).multiplyScalar(k)
-export const placeParts = Array.from({length:6},()=>({}))
+export const placeParts = Array.from({length:3},()=>({}))
 export class Batch {
   constructor(base = new T.Matrix4()) {
     this.base = base
@@ -212,7 +212,7 @@ attribute vec4 surface;
 #ifdef DINNER
 varying vec3 dishPosition;
 uniform vec2 portions;
-uniform vec4 playerFood;
+uniform float playerFood;
 attribute vec4 course;
 #endif
 uniform vec3 tapAngles;
@@ -235,7 +235,7 @@ void main(){
  #ifdef USE_INSTANCING
  #ifdef DINNER
  if(surface.w!=51.){
-   float portion=gl_InstanceID==2?portions.x:gl_InstanceID==5?portions.y:playerFood[gl_InstanceID<3?gl_InstanceID:gl_InstanceID-1];
+   float portion=gl_InstanceID==0?portions.x:gl_InstanceID==1?portions.y:playerFood;
    if(portion<1.){
      float scale=1.-smoothstep(course.z,course.w,8.*(1.-portion));
      vec3 pivot=vec3(course.x,10.,course.y)*.001;

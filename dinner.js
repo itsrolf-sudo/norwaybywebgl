@@ -1,4 +1,4 @@
-import { playerSeat, guestSeats, playerSeats } from './seating.js'
+import { places, playerSeat, guestSeats, playerSeats } from './seating.js'
 import { complete } from './checklist.js'
 import * as T from 'three'
 
@@ -87,10 +87,10 @@ export function counterDinner(bytes, { cabinFrame, surface }, scene, state) {
   plate = new T.InstancedMesh(
     g,
     surface({ LODGE: 1, DINNER: 1 }, { side: T.DoubleSide }),
-    6,
+    places.length,
   )
   plate.material.uniforms.portions = {value: portions}
-  plate.material.uniforms.playerFood = {value: playerFood}
+  plate.material.uniforms.playerFood = playerFood
   if(DEBUG)window.playerFood=playerFood
   if(DEBUG)window.serveTest=()=>{action=serve;useMeal();return portions}
   plate.name = 'Juletallerken'
@@ -100,8 +100,7 @@ export function counterDinner(bytes, { cabinFrame, surface }, scene, state) {
     .copy(cabinFrame)
     .multiply(matrix.makeTranslation(-6.331, 0.9655, -9.363))
   counter.setFromMatrixPosition(origin)
-  for (const side of [-1, 1])
-    for (let j = -1; j <= 1; j++) {
+  for (const {side,row:j} of places) {
       const place = cabinFrame
         .clone()
         .multiply(
@@ -115,8 +114,7 @@ export function counterDinner(bytes, { cabinFrame, surface }, scene, state) {
   scene.add(plate)
 }
 
-// Keep the original chart and vertex addresses, separating only the crockery
-// and napkin indices so the rest of the table never needs rebuilding.
+// Separate only the active crockery indices, preserving the baked vertex addresses.
 let settings,
   plate,
   meal,
@@ -154,20 +152,7 @@ export function mountSettings(mesh, indices, scene) {
   scene.add(settings)
 }
 export const holdingMeal = () => meal.value === 1
-const playerFood = new T.Vector4(1,1,1,1)
-// Preserve the plate shader's two guest slots and four player slots.
-function placePlates(){
-  const [a,b,c,d]=playerSeats
-  ;[a,b,guestSeats[0],c,d,guestSeats[1]].forEach((id,i)=>plate.setMatrixAt(i,seats[id]))
-  plate.instanceMatrix.needsUpdate=true
-}
-export function reserveSeats(pair){
-  const food = seats.map((_,i)=>playerSeat(i)?playerFood.getComponent(playerSeats.indexOf(i)):1)
-  guestSeats.splice(0,2,...pair)
-  playerSeats.splice(0,4,...[0,1,2,3,4,5].filter(i=>!pair.includes(i)))
-  playerSeats.forEach((id,i)=>playerFood.setComponent(i,food[id]))
-  if(meal.value===2)placePlates()
-}
+const playerFood = {value:1}
 export let plateScore = -1, consuming = false
 let elapsed, applyPortion, sound
 export function taste(kind, apply) {
@@ -181,16 +166,16 @@ let refillSeat = -1, slot = -1
 const eat = 'Eat a bite'
 const refill = 'Refill plate'
 const take = 'Pick up dinner plate',
-  serve = 'Serve all six plates',
+  serve = 'Serve all three plates',
   back = 'Put plate back'
 export function useMeal(tableSound) {
   if (!action || consuming) return
   if (action === eat || (action === refill && slot >= 0)) {
-    const id = slot, from = playerFood.getComponent(id)
-    if (action === refill) playerFood.setComponent(id,1)
+    const id = slot, from = playerFood.value
+    if (action === refill) playerFood.value=1
     else {
       tableSound(point.setFromMatrixPosition(seats[playerSeats[id]]), 'cut')
-      taste('chew', t => playerFood.setComponent(id, from - t / 8))
+      taste('chew', t => playerFood.value = from - t / 8)
     }
     action = ''
     return
@@ -205,8 +190,8 @@ export function useMeal(tableSound) {
     return
   }
   if (action === serve) {
-    placePlates()
-    plate.count = 6
+    seats.forEach((pose,i)=>plate.setMatrixAt(i,pose))
+    plate.count = seats.length
     settings.visible = false
     meal.value = 2
     complete('food')
@@ -238,7 +223,7 @@ export function updateMeal(camera, dt, available, tableSound) {
     if (!available) return
     camera.getWorldDirection(dir)
     let best = .979
-    for (let i=0;i<6;i++) {
+    for (let i=0;i<seats.length;i++) {
       point.setFromMatrixPosition(seats[i]).sub(camera.position)
       if (point.lengthSq()>4.3) continue
       const score = point.normalize().dot(dir)
@@ -249,7 +234,7 @@ export function updateMeal(camera, dt, available, tableSound) {
       slot = -1
       if (playerSeat(i)) {
         slot = playerSeats.indexOf(i)
-        action = playerFood.getComponent(slot) > 0 ? eat : refill
+        action = playerFood.value > 0 ? eat : refill
       } else {
         refillSeat = guestSeats.indexOf(i)
         const diner = diners[refillSeat]
@@ -286,12 +271,13 @@ export function updateMeal(camera, dt, available, tableSound) {
   if (point.lengthSq() < 3.1 && point.normalize().dot(dir) > 0.946)
     action = holdingMeal() ? back : take
   else if (holdingMeal()) {
+    let best=.965
     for (const pose of seats) {
       point.setFromMatrixPosition(pose).sub(camera.position)
-      if (point.lengthSq() < 4.3 && point.normalize().dot(dir) > 0.78) {
+      if (point.lengthSq() < 4.3 && point.normalize().dot(dir) > best) {
+        best=point.dot(dir)
         selectedPlate.setFromMatrixPosition(pose)
         action = serve
-        break
       }
     }
   }

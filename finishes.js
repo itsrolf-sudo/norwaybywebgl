@@ -944,9 +944,11 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  if(m==59. && p.z< -10.972 && p.y<.584)light+=vec3(.61,.49,.38);
  if(mealState>1.5 && m==4. && abs(p.y-.792)<.001){
    vec2 q=p.xz+vec2(6.948,5.128);
-   q.x=abs(q.x)-.299;
-   q.y-=.941*clamp(round(q.y/.941),-1.,1.);
-   light*=.36+.64*smoothstep(.073,.141,length(q));
+   if(q.y>.47 || (q.x<0. && q.y>-.47)){
+     q.x=abs(q.x)-.299;
+     q.y-=.941*step(.47,q.y);
+     light*=.36+.64*smoothstep(.073,.141,length(q));
+   }
  }
  if(m==18. && abs(p.y-.9655)<.001){
    float gap=max(0.,length(p.xz+vec2(4.951,9.59))-.064);

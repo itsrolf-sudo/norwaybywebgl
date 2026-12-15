@@ -150,7 +150,7 @@ const { chromium } = require('playwright-core')
       if (eveningPhase() !== 1) throw Error('First dinner did not reach night')
       draw(185)
       if (U.sunPower.value !== 0 || U.diskDir.value.y >= 0) throw Error('Sun still up')
-      if (portion.lengthSq() !== 0 || wineState.levels.join() !== '125,125,0,125,125,0')
+      if (portion.lengthSq() !== 0 || wineState.levels.join() !== '0,0,125')
         throw Error('Incorrect portions or glass levels')
     })
     await p.waitForFunction(() => family[1].talking === 5)
@@ -194,7 +194,7 @@ const { chromium } = require('playwright-core')
       if (
         !family.slice(0, 2).every((g) => g.meal.done) ||
         portion.lengthSq() ||
-        wineState.levels.join() !== '125,125,0,125,125,0'
+        wineState.levels.join() !== '0,0,125'
       )
         throw Error('Second meal failed')
       if (eveningPhase() !== 1) throw Error('Refills reset night')

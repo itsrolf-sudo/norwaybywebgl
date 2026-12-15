@@ -72,7 +72,7 @@ const { chromium } = require('playwright-core')
     }
     await p.evaluate(() => rack(0))
     await press(20)
-    await p.evaluate(() => glass(3))
+    await p.evaluate(() => glass(5))
     await press(50)
     await p.evaluate(() => {
       console.log(wineState.levels)
@@ -85,44 +85,42 @@ const { chromium } = require('playwright-core')
     })
     await press(20)
     await p.evaluate(() => {
-      const amount = wineState.levels[3]
+      const amount = wineState.levels[1]
       if (!(amount > 0 && amount < 125) || Math.abs(wineState.remaining[0] + amount - 750) > 0.001)
         throw Error('interrupted pour')
     })
-    for (let i of [3, 4, 5, 0, 1, 2]) {
-      await p.evaluate((i) => {
-        aimAt(-6.95, -7.4, -6.49, 0.79, -6.41)
-        if (
-          !!document.querySelector("[data-task=wine].done") !== (i<3) ||
-          document.getElementById("label").textContent.includes("Set bottle") !== (i<3)
-        )
-          throw Error('incorrect service threshold')
-      },i)
-      if (i === 0) {
-        await press(20)
-        await p.evaluate(() => {
-          if (!wineState.placed[0] || wineState.guestSeats.join() !== '3,5') throw Error('Reservation or bottle placement')
-          for (const id of [3, 4, 5]) {
-            glass(id)
-            if ((document.getElementById('label').textContent === 'Pick up glass') !== (id === 4))
-              throw Error('Incorrect glass access ' + id)
-          }
-          aimAt(-6.95, -7.4, -6.948, .927, -6.33)
-        })
-        await press(20)
-      }
-      await p.evaluate((i) => glass(i), i)
+    for (const seat of [5,1,2]) {
+      await p.evaluate(id=>{
+        aimAt(-6.95,-7.4,-6.49,.79,-6.41)
+        if(document.querySelector('[data-task=wine].done') || label.textContent.includes('Set bottle'))
+          throw Error('Early wine completion')
+        for(const inactive of [0,3,4]){
+          glass(inactive)
+          if(label.textContent.includes('Pour glass'))throw Error('Inactive glass')
+        }
+        glass(id)
+      },seat)
       await press(100)
     }
-    await p.evaluate(() => {
-      if (
-        !document.querySelector('[data-task=wine].done') ||
-        !document.querySelector('[data-task=groceries].done') ||
-        wineState.levels.some((v) => v !== 125) ||
-        wineState.remaining[0] !== 0
-      )
-        throw Error('fill levels')
-      aimAt(-6.95, -7.4, -6.95, 0.79, -5.7)
+    await p.evaluate(()=>{
+      if(!document.querySelector('[data-task=wine].done') ||
+         wineState.levels.join()!=='125,125,125' || Math.abs(wineState.remaining[0]-375)>1e-6)
+        throw Error("Wine service "+wineState.levels+" "+wineState.remaining)
+      aimAt(-6.95,-7.4,-6.49,.79,-6.41)
+    })
+    await press(20)
+    await p.evaluate(()=>{
+      if(!wineState.placed[0])throw Error('Bottle placement')
+      for(const id of [0,1,2,3,4,5]){
+        glass(id)
+        if((label.textContent==='Pick up glass')!==(id===1))throw Error('Glass access '+id)
+      }
+      aimAt(-6.95,-7.4,-6.948,.927,-6.33)
+    })
+    await press(20)
+    await p.evaluate(()=>{
+      wineState.remaining[0]=0
+      aimAt(-6.95,-7.4,-6.49,.79,-6.41)
     })
     await press(20)
     await p.evaluate(() => {
