@@ -297,7 +297,7 @@ export const finish =
   `
 uniform vec3 bowl;
 uniform vec4 saunaPlume;
-uniform vec4 wineVision;
+uniform vec4 wineVision, wineOptics;
 uniform float fire1;
 vec3 film(vec3 v){
  return (v*(1.94*v+.18))/(v*(1.87*v+1.08)+.215);
@@ -309,11 +309,14 @@ void main(){
   float strength=wineVision.x, edge=0.;
   if(strength>0.){
     vec2 p=st-.5;
-    edge=strength*smoothstep(.15,.59,length(p));
-    vec2 roll=vec2(-p.y,p.x)*res.yx/res*wineVision.w;
-    uv+=strength*(wineVision.yz+roll-.018*p);
-    // Widen the existing antialiasing taps towards the periphery.
-    pixel*=1.+edge*min(2.,.0016*min(res.x,res.y));
+    edge=smoothstep(.08,.6,length(p));
+    float heavy=smoothstep(.42,1.,strength);
+    vec2 roll=vec2(-p.y,p.x)*min(res.x,res.y)/res*wineVision.w;
+    vec2 wave=sin(p.yx*vec2(12.,9.)+wineOptics.zw*2.4);
+    vec2 offset=wineVision.yz+roll+.012*heavy*wave;
+    // Ease motion around the reticle and taper displacement at the frame edges.
+    uv+=strength*offset*(.32+.68*edge)*(1.-smoothstep(vec2(.42),vec2(.5),abs(p)));
+    pixel*=1.+strength*(.35+edge+heavy*wineOptics.x)*min(1.8,.0016*min(res.x,res.y));
   }
   vec3 c=texture(frame,uv).rgb;
   vec3 w1=texture(frame,uv+vec2(pixel.x,0.)).rgb;
@@ -326,11 +329,15 @@ void main(){
   c=mix(c,smoothColor,smoothstep(.044,.27,length(gradient))*.454);
   if(strength>0.){
     vec3 soft=.25*(w1+w2+w3+w4);
-    soft.rb+=.16*(w1.rb-w2.rb)*vec2(1.,-1.);
-    c=mix(c,soft,.68*edge);
-    vec2 split=vec2(.009,.0015)*min(res.x,res.y)/res;
-    vec3 echo=texture(frame,uv+split*strength).rgb;
-    c=mix(c,echo,.135*strength+.045*edge);
+    float splitWeight=smoothstep(.25,1.,strength);
+    soft.rb+=.24*splitWeight*(w1.rb-w2.rb)*vec2(1.,-1.);
+    float defocus=strength*(.31+.52*edge)+.27*splitWeight*wineOptics.x;
+    c=mix(c,soft,min(.89,defocus));
+    if(strength>.25){
+      vec2 split=vec2(wineOptics.y,.004*wineOptics.z)*min(res.x,res.y)/res;
+      vec3 echo=texture(frame,uv+split*strength).rgb;
+      c=mix(c,echo,(.28+.08*edge)*splitWeight);
+    }
   }
   vec3 bloom=texture(halo,uv).rgb;
   float vignette=1.-.358*dot(st-.5,st-.5);

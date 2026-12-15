@@ -1,3 +1,6 @@
+import { wineAudio } from './wine-audio.js'
+import { intensity } from './wine-vision.js'
+let updateHearing
 import { speech } from './speech.js'
 import { complete } from './checklist.js'
 import { fires } from './effects.js'
@@ -15,7 +18,7 @@ let music, soundtrack, musicBus,
 function init() {
   ctx = new AudioContext()
   master = ctx.createGain()
-  master.connect(ctx.destination)
+  updateHearing = wineAudio(ctx, master)
   musicBus = ctx.createGain()
   musicBus.connect(master)
   if (DEBUG) window.guestMusicBus = musicBus
@@ -175,6 +178,10 @@ export async function audio(toggle = false) {
 }
 const dir = V()
 export function listen(indoor, t) {
+  if (ctx) {
+    const now = performance.now() * .001
+    updateHearing(intensity(now), now)
+  }
   if (!enabled || !ctx) return
   let l = ctx.listener
   camera.getWorldDirection(dir)

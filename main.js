@@ -71,6 +71,7 @@ export function add(params) {
 add({
   tm: 0,
   wineVision: new T.Vector4(),
+  wineOptics: new T.Vector4(),
   saunaPlume: new T.Vector4(),
   mealState: 0,
   robotPose: V(.59,-10.55,1),
@@ -257,7 +258,7 @@ function draw(t) {
   updateFlock?.(t,camera)
   updateDeer?.(t)
   U.tm.value = t
-  updateVision(U.wineVision.value, performance.now() * .001)
+  updateVision(U.wineVision.value, U.wineOptics.value, performance.now() * .001, camera.quaternion)
   camera.updateMatrixWorld()
   U.inv.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse)
   if (frameIndex % 6 === 0 && t > 0) screen(cm, weather)
