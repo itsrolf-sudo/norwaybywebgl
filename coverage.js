@@ -1,3 +1,4 @@
+import {floorItems,revision} from './floor-data.js'
 // Cabin-local metres. A 30 cm sweep overlaps the 35 cm chassis.
 // Restrict the connected component to the three dry rooms and their doorway.
 const step = 0.15,
@@ -13,7 +14,7 @@ function free(px, pz, boxes) {
   if (px < -4.62 && pz > -1.28) return false
   if (px > -4.75 && px < -3.26 && pz > -6.75 && pz < -1.73) return false
   for (const b of boxes) {
-    if (b.low > 0.115 || b.hi <= 0) continue
+    if (b.portable || b.low > 0.115 || b.hi <= 0) continue
     const dx = px - b.x,
       dz = pz - b.z,
       c = b.c ?? 1,
@@ -32,18 +33,31 @@ export function cleaner(boxes) {
   const queue = new Int16Array(count),
     prev = new Int16Array(count)
   for (let i = 0; i < count; i++) if (free(x(i), z(i), boxes)) floor[i] = 1
-  // Label only cells that can actually be reached from the dock.
-  let size = 1
-  queue[0] = entry
-  floor[entry] = 2
-  for (let j = 0; j < size; j++)
-    for (const d of offsets) {
-      const k = queue[j] + d
-      if (floor[k] === 1) {
-        floor[k] = 2
-        queue[size++] = k
+  const fixed=floor.slice()
+  let version=-1,size
+  function refreshFloor(){
+    version=revision
+    floor.set(fixed)
+    for(const {block:b} of floorItems){
+      if(!b||b.low>.115||b.hi<=0)continue
+      const i0=Math.ceil((b.x-b.w-.204-x(0))/step)
+      const j0=Math.ceil((b.z-b.d-.204-z(0))/step)
+      for(let i=i0;i<=(b.x+b.w+.204-x(0))/step;i++)
+        for(let j=j0;j<=(b.z+b.d+.204-z(0))/step;j++)floor[j*width+i]=0
+    }
+    // Only count reachable cells. Preserve already swept cells on a move.
+    size=1
+    queue[0]=entry
+    floor[entry]=2
+    for(let j=0;j<size;j++)for(const d of offsets){
+      const k=queue[j]+d
+      if(floor[k]===1){
+        floor[k]=2
+        queue[size++]=k
       }
     }
+  }
+  refreshFloor()
   let retries = 0,
     remaining = size,
     here = entry,
@@ -136,6 +150,16 @@ export function cleaner(boxes) {
     cat = pet
     door = doorBlocks
     if (robot.phase === 'charging') return
+    if(version!==revision&&robot.phase!=='dock'){
+      refreshFloor()
+      robot.size=size
+      remaining=size
+      for(let i=0;i<size;i++)remaining-=done[queue[i]]
+      if(path.some(k=>floor[k]!==2)){
+        path.length=0
+        retreat=Math.hypot(robot.x-x(here),robot.z-z(here))>.0001
+      }
+    }
     if (wait > 0) {
       wait -= dt
       return

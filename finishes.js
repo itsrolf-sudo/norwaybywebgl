@@ -142,7 +142,11 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    strength=1.18;rough=.78;shine=.022;fuzz=rope?.36:.08;
    m=46.;
  }else if(m>=120.){
+   #ifdef PORTABLE
+   vec3 d=casePoint;
+   #else
    vec3 d=vec3(1.19-p.x,p.y+.0015,-10.40-p.z)/1.2;
+   #endif
    if(m>=124.){
      float row=m==126.?18.:m==127.?39.:0.;
      if(m==125.)return mix(vec3(.13,.18,.27),vec3(1.42,1.72,2.4),robotPose.z);
@@ -1037,15 +1041,8 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  }
  if(m==1.&&abs(p.y+.0015)<.0015&&abs(p.z+10.40)<.54){
 
-   vec2 pad=abs(p.xz-vec2(-.716,-10.55))-.21;
-   light*=.33+.67*smoothstep(.012,.077,length(max(pad,0.)));
-   float bedDist=length((p.xz-vec2(-.075,-10.55))*vec2(1.,1.064));
-   light*=.31+.69*smoothstep(.222,.355,bedDist);
    float dock=length(max(abs(p.xz-vec2(.59,-10.38))-vec2(.136,.098),0.))-.032;
    light*=1.-.83*exp(-max(0.,dock)*41.);
-   vec2 d=abs(p.xz-vec2(1.19,-10.40))/1.2;
-   light*=1.-.74*exp(-length(d-vec2(.174,.097))*29.);
-   light*=1.-.39*exp(-length(max(d-vec2(.19,.104),0.))*15.);
  }
  #ifdef DINING
  // Soft bounce from the oak apron and the broad kitchen windows.

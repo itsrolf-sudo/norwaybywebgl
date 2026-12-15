@@ -1,5 +1,4 @@
 import * as T from 'three'
-import { block } from './geo.js'
 
 // Millimetres, front towards the bedroom. Share the bedroom batch and bake.
 export function suitcase(batch){
@@ -7,7 +6,6 @@ export function suitcase(batch){
   a.uvShift=0
   a.base=batch.base.clone().multiply(new T.Matrix4().makeRotationY(Math.PI)
     .setPosition(1.19,-.0015,-10.40)).scale(new T.Vector3(.0012,.0012,.0012))
-  block(1.19,-10.40,.486*1.2,.302*1.2,0,.86*1.2)
   const black=0x19191c, rubber=0x101013, hardware=121
   const box=(x,y,z,w,h,d,r,c=black)=>a.box(x,y,z,w,h,d,c,hardware,null,r)
   const rod=(p,q,r,c=black)=>a.rod(new T.Vector3(...p),new T.Vector3(...q),r,c,hardware,r,20)

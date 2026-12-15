@@ -1,3 +1,4 @@
+import {floorItems} from './floor-data.js'
 import {record,mountProps,register} from './props.js'
 import { installScratcher } from './scratcher.js'
 import { installCatBed } from './cat-bed.js'
@@ -1094,7 +1095,9 @@ export function lodge(samples, sculpture, circuits) {
   }
   bedroom(a, b, seat, panel)
   gallery(a, b)
+  const luggage=a.i.length
   suitcase(a)
+  a.floorItems=[{start:luggage,end:a.i.length,x:1.19,y:-.0015,z:-10.4,w:.584,d:.363,h:1.028,yaw:0,label:'suitcase'}]
   // Loft television, facing the sofa and reading chair. Stand the panel clear
   // of the irregular masonry on two recessed steel mounting rails.
   for (const side of [-1, 1]) {
@@ -1137,6 +1140,7 @@ export function lodge(samples, sculpture, circuits) {
   if (!samples) for (const {start,end,first} of a.props||[]) {
     if(a.i[start]===first)movable.push([[start,end]])
   }
+  if(!samples)movable.push(a.floorItems.map(o=>[o.start,o.end]))
   let bake = unwrap(a, samples)
   // Fit the full ski print below the picture light after assigning the original light charts.
   const [first, last, width, height] = a.bedroomPrint
@@ -1165,6 +1169,15 @@ export function lodge(samples, sculpture, circuits) {
   if (samples) {
     if (circuits.length !== mesh.geometry.attributes.position.count) throw Error('Stale cabin light bake')
     mesh.geometry.setAttribute('circuit', new T.BufferAttribute(circuits, 1))
+    // Keep the lightmap vertex layout, but remove portable geometry from
+    // the static depth pass and the bedroom visibility partition.
+    for(const o of a.floorItems){
+      const g=mesh.geometry,ids=g.index.array
+      o.indices=ids.slice(o.start,o.end)
+      ids.fill(ids[o.start],o.start,o.end)
+      o.geometry=g
+      floorItems.push(o)
+    }
     mountProps(a,mesh)
     designLibrary()
     near.add(loftSofa(mesh.material))
@@ -1200,6 +1213,10 @@ export function lodge(samples, sculpture, circuits) {
     matrixDock(new Batch(cabinFrame), bedding)
     installCatBed(bedding)
     installScratcher(bedding)
+    floorItems.push(
+      {node:bedding.getObjectByName('Plush cat bed'),label:'cat bed',x:-.075,z:-10.55,w:.616,d:.58,h:.27,y:-.0015,yaw:Math.PI},
+      {node:bedding.getObjectByName('Sisal scratcher'),label:'cat scratcher',x:-.716,z:-10.55,w:.47,d:.47,h:.69,y:-.0015,yaw:Math.PI}
+    )
     scene.add(chassis)
     near.add(bedding)
     partition(mesh, 6, 6, -19.6)

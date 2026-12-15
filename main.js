@@ -1,3 +1,4 @@
+import {floorLight} from './floor-light.js'
 import {clearTops} from "./clear-tops.js"
 import { evening, illuminate, sunDirection } from './evening.js'
 import { updateVision } from './wine-vision.js'
@@ -607,6 +608,7 @@ async function init() {
   restoreLoftLight(pixels)
   restoreCounterLight(pixels)
   clearTops(pixels)
+  floorLight(pixels)
   const circuits = shares.slice(width * height)
   const radiance = new T.DataTexture(new Uint8Array(pixels.buffer), width, height)
   radiance.magFilter = T.LinearFilter
@@ -711,6 +713,7 @@ async function init() {
   treeLOD.updateTrees(true)
   updateFlock = valleyFlock(scene,U)
   explorer = await import('./explore.js')
+  explorer.setupFloor()
   const loadPet = import('./companion.js').then(async ({ companion }) => {
     pet = await companion(await read('companion.glb.gz'))
     if (DEBUG) window.pet = pet

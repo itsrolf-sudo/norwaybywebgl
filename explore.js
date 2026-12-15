@@ -1,8 +1,9 @@
+import {setupFloor,updateFloor,floorFocus,useFloor,carryingFloor,rotateFloor} from './floor-move.js'
 import {fromWorld} from "./contacts.js"
 import {initContacts,refreshSettings,updateProps,carryingProp,useProp,propFocus,register} from './props.js'
 import {propSite,reachable} from './glass-carry.js'
 import {mountMeals,consuming} from './dinner.js'
-let movePlate=false
+let rotating=false,movePlate=false
 import {hungryEntry} from './sound.js'
 import {resetYarn,updateYarn,useYarn,yarnFocus} from './yarn.js'
 import { restartDay } from './replay.js'
@@ -187,6 +188,7 @@ function mark(pos,x,y,z,dy=0,strength=1) {
 function showFocus(){
   U.focusPoint.value.w=0
   if(!active || interact<0 || $('tasks').open)return
+  if(interact===1006)return floorFocus(mark)
   if(interact===1005)return propFocus(mark)
   if(interact===1004)return yarnFocus(mark)
   if(interact===1003)return mark(world(-1.86,.63,-12.96),1.2,.42,1.1,0,.48)
@@ -207,6 +209,7 @@ function showFocus(){
 }
 function interactNearby() {
   if(resting)return
+  if(interact===1006)return useFloor()
   if(interact===1005)return useProp()
   if(interact===1004)return useYarn()
   if(interact===1003){
@@ -292,6 +295,7 @@ export function activate() {
   wake()
   enableTVSound()
 }
+export {setupFloor}
 export function controls(showChecklist) {
   resetYarn()
   mountMeals(register,local,refreshSettings,fromWorld)
@@ -323,7 +327,7 @@ export function controls(showChecklist) {
   $('help').onclick = help
   $('close').onclick = help
   $('action').onclick = interactNearby
-  $('sip').onclick = ()=>movePlate?useProp():sipGlass()
+  $('sip').onclick = ()=>carryingFloor()?rotateFloor():movePlate?useProp():sipGlass()
   document.querySelectorAll('[data-pos]').forEach(
     (button) =>
       (button.onclick = () => {
@@ -392,13 +396,17 @@ export function controls(showChecklist) {
     if (k === 'f') full()
     if (k === 'e') interactNearby()
     if (k === 'g' && movePlate) useProp()
-    if (k === 'r') sipGlass()
+    if (k === 'r') {
+      if(carryingFloor())rotateFloor()
+      else if(canSip())sipGlass()
+      else go()
+    }
     if (k === 'm') audio(true)
     if (k === 'v') {
       body.classList.toggle('walking')
       body.classList.remove('guide')
     }
-    if (k === 'r' || k === 'home') go()
+    if (k === 'home') go()
     if ('1234567'.includes(k) && k.length === 1) {
       wake()
       go(+k - 1)
@@ -426,6 +434,7 @@ export function controls(showChecklist) {
       rounds,
       ground,
       level,
+      restartDay,
       getFeet: () => feet,
       advance,
       go,
@@ -547,25 +556,31 @@ export function advance(dt, t, cat) {
     interact=1000
     msg=vacuum.running?'Stop MATRIX':'Start MATRIX'
   }
-  const meal = updateMeal(camera, dt, !carryingProp() && !handsBusy() && !carryingWine(), tableSound,propSite,p,world)
+  const meal = updateMeal(camera, dt, !carryingFloor()&&!carryingProp() && !handsBusy() && !carryingWine(), tableSound,propSite,p,world)
   if (meal) {
     interact = 1001
     msg = meal
   }
-  const wine = updateWine(dt,p,!carryingProp()&&!handsBusy() && !holdingMeal(),atBin,bottleDiscarded,interact>=0)
+  const wine = updateWine(dt,p,!carryingFloor()&&!carryingProp()&&!handsBusy() && !holdingMeal(),atBin,bottleDiscarded,interact>=0)
   if (wine) {
     interact = 1002
     msg = wine
   }
-  const yarnLabel=updateYarn(dt,t,p,feet,!carryingProp()&&!handsBusy()&&!holdingMeal()&&!carryingWine())
+  const yarnLabel=updateYarn(dt,t,p,feet,!carryingFloor()&&!carryingProp()&&!handsBusy()&&!holdingMeal()&&!carryingWine())
   if(yarnLabel){interact=1004;msg=yarnLabel}
-  const propLabel=updateProps(dt,p,!resting&&!consuming&&!handsBusy()&&!holdingMeal()&&!carryingWine()&&!yarnLabel,propSite,reachable)
-  const secondary=!!propLabel && !!meal && !carryingProp() && !wine && propLabel==='Pick up dinner plate'
+  const propLabel=updateProps(dt,p,!carryingFloor()&&!resting&&!consuming&&!handsBusy()&&!holdingMeal()&&!carryingWine()&&!yarnLabel,propSite,reachable)
+  const secondary=!!propLabel && !!meal && !carryingFloor()&&!carryingProp() && !wine && propLabel==='Pick up dinner plate'
   if(movePlate!==secondary){
     movePlate=secondary
     $('sip').innerHTML=secondary?'<kbd>G</kbd> Pick up plate':'<kbd>R</kbd> Drink wine'
   }
   if(propLabel&&!secondary){interact=1005;msg=propLabel}
+  const floorLabel=updateFloor(dt,p,feet,cat,!resting&&!consuming&&!handsBusy()&&!holdingMeal()&&!carryingWine()&&!carryingProp()&&!propLabel&&!yarnLabel&&!wine&&!meal)
+  if(floorLabel&&!(sauna===0&&carryingFloor()&&floorLabel==='Aim at clear floor')){interact=1006;msg=floorLabel}
+  if(rotating!==carryingFloor()){
+    rotating=carryingFloor()
+    $('sip').innerHTML=rotating?'<kbd>R</kbd> Rotate':'<kbd>R</kbd> Drink wine'
+  }
   if(resting){
     interact=-1
     msg=''
@@ -575,7 +590,7 @@ export function advance(dt, t, cat) {
     msg='Go to sleep'
   }
   showFocus()
-  $('sip').hidden = !active || (!movePlate && (!canSip() || msg==='Drink wine'))
+  $('sip').hidden = !active || (!rotating&&!movePlate && (!canSip() || msg==='Drink wine'))
   if ($('label').textContent !== msg) $('label').textContent = msg
   $('action').hidden = interact < 0 || !active
   // Tint the prompt surround, keeping label contrast independent of exposure.

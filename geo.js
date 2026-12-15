@@ -223,6 +223,9 @@ attribute vec3 baked1, baked2;
 #endif
 varying vec4 a;
 varying vec3 w,N;
+#ifdef PORTABLE
+varying vec3 casePoint;
+#endif
 varying vec2 grain;
 uniform float tm;
 #ifdef GROUND
@@ -249,6 +252,10 @@ void main(){
  w=(modelMatrix*pos).xyz;
  N=normalize(mat3(modelMatrix)*nn);
  a=surface;grain=uv;
+ #ifdef PORTABLE
+ vec2 home=mat2(.924909,-.380188,.380188,.924909)*(position.xz-vec2(6.32,-19.6));
+ casePoint=vec3(1.19-home.x,position.y+.0015,-10.40-home.y)/1.2;
+ #endif
  #ifdef LODGE
  // Pom-pom, cord and bell share one pendulum pivot in scratcher space.
  if(surface.w==132. || surface.w==133.){
@@ -270,6 +277,9 @@ void main(){
    grain.y=1.+pulse;
  }
  irradiance=baked;
+ #ifdef PORTABLE
+ irradiance=vec3(.205+.04*N.y,.018,clamp(baked.b,.65,.94));
+ #endif
  #ifndef USE_INSTANCING
  if(baked.z>=0.){
    #ifdef MOVED_PROP
@@ -339,6 +349,9 @@ uniform mat4 stagMatrix;
 #endif
 varying vec4 a;
 varying vec3 w,N;
+#ifdef PORTABLE
+varying vec3 casePoint;
+#endif
 varying vec2 grain;
 uniform sampler2D tracks;
 uniform vec2 origin;

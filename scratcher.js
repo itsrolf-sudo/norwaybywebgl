@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { Batch, block } from './geo.js'
+import { Batch } from './geo.js'
 import { plushLighting } from './cat-bed.js'
 
 const plush=0xaaa7af, trim=0x918d99, felt=46
@@ -61,5 +61,4 @@ export function installScratcher(bedroom){
     post.addLevel(mesh,d,.12)
   }
   bedroom.add(post)
-  block(-.716,-10.55,.47,.47,0,.665,.195)
 }

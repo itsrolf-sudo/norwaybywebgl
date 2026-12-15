@@ -1,5 +1,4 @@
 import * as T from 'three'
-import { block } from './geo.js'
 
 const V = (...p) => new T.Vector3(...p)
 const { sin, cos, PI } = Math
@@ -223,6 +222,7 @@ export function gifts(batch) {
     // The small green parcel sits on the bare corner, away from the ribbon.
     const foot = support === undefined ? floor : heights[support] + (finish === 'sprig' ? 0 : 0.00213)
     heights[i] = foot + h
+    const start=a.i.length
     const base = (a.base = at(x, foot, wall + t, yaw))
     parcel(w, h, d, wrap)
     const width = Math.min(
@@ -293,10 +293,6 @@ export function gifts(batch) {
       }
       rod(V(0.008, h + 0.0008, d / 2), V(0.008, h + 0.0008, -d / 2), 0.0013, cord)
     }
-    if (support === undefined) {
-      const c = Math.abs(cos(yaw)),
-        s = Math.abs(sin(yaw))
-      block(x, wall + t, c * w + s * d, s * w + c * d, 0, 1.2)
-    }
+    batch.floorItems.push({start,end:a.i.length,x,y:foot,z:wall+t,w,d,h,yaw,label:'present',support,finish})
   }
 }

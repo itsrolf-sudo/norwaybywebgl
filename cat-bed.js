@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { Batch, block, sm, world } from './geo.js'
+import { Batch, sm, world } from './geo.js'
 
 const {sin,cos,PI,abs,sqrt,exp}=Math
 const x=-.075,z=-10.55
@@ -113,5 +113,4 @@ export function installCatBed(bedroom){
     bed.addLevel(mesh,distance,.12)
   }
   bedroom.add(bed)
-  block(x,z,.576,.54,0,.23,.195)
 }

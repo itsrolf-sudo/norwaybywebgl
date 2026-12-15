@@ -1,3 +1,4 @@
+import {resetFloor} from './floor-move.js'
 import {resetProps} from './props.js'
 import {resetYarn} from './yarn.js'
 // Reset only mutable session data. Keep the renderer, scene, decoded media,
@@ -30,6 +31,7 @@ export function restartDay(){
   resetFamily()
   resetChecklist()
   resetCutlery()
+  resetFloor()
   resetProps()
   resetDinner()
   resetWine()

@@ -74,15 +74,15 @@ export function hide(o){
   if(o.shadowId==null)return
   pose.setY(o.shadowId,-100);pose.needsUpdate=true
 }
-export function project(o,p,w,d,strength,moving=false,yaw=0){
-  let y=p.y,top
-  for(const t of surfaces){
+export function project(o,p,w,d,strength,moving=false,yaw=0,ground){
+  let y=ground??p.y,top
+  if(ground==null)for(const t of surfaces){
     const dx=Math.abs(p.x-t[0]),dz=Math.abs(p.z-t[1])
     if(p.y<t[2]-.012||p.y>t[2]+1.6)continue
     if(t[4]?dx>t[3]/2||dz>t[4]/2:Math.hypot(dx,dz)>t[3]/2)continue
     if(!top||t[2]>top[2])top=t
   }
-  if(moving){
+  if(moving&&ground==null){
     y=top?top[2]:p.y>=3.12?3.13:
       Math.abs(p.x-.38)<2.46&&Math.abs(p.z+3.69)<1.86?.03:
       p.x<.5&&p.z< -10.98&&p.z> -14.94?.023:0
@@ -99,7 +99,10 @@ export function project(o,p,w,d,strength,moving=false,yaw=0){
   pose.setXYZW(i,p.x,y,p.z,yaw)
   shape.setXYZW(i,w,d,Math.max(0,p.y-y),strength)
   if(top)clip.setXYZW(i,top[0],top[1],top[3]/2,top[4]/2)
-  else clip.setXYZW(i,p.x,p.z,w*(moving?4:1.22),d*(moving?4:1.22))
+  else if(ground!=null){
+    const radius=(moving?3:1.32)*Math.hypot(w,d)
+    clip.setXYZW(i,p.x,p.z,radius,radius)
+  }else clip.setXYZW(i,p.x,p.z,w*(moving?4:1.22),d*(moving?4:1.22))
   // Cache a local incident direction per object, so toggling the circuit
   // changes shading without rescanning the lamp list.
   if(!o.litAt||Math.abs(o.litAt.x-p.x)+Math.abs(o.litAt.z-p.z)+Math.abs(o.litAt.y-y)>.12){

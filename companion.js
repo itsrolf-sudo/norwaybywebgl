@@ -1,3 +1,4 @@
+import {revision,floorItems} from './floor-data.js'
 import {catCall,finishFeeding} from './sound.js'
 import {setYarnNav,yarnTarget,batYarn} from './yarn.js'
 import { yieldRoute } from './cat-priority.js'
@@ -43,7 +44,7 @@ export function navigation(height = .38) {
         if (
           obstacles.some(
             (o) =>
-              y < o.hi - 0.04 &&
+              !o.portable && y < o.hi - 0.04 &&
               y + height > o.low &&
               abs(o.x - x) < o.w + margin &&
               abs(o.z - z) < o.d + margin,
@@ -70,12 +71,31 @@ export function navigation(height = .38) {
       }
     }
   }
+  // Refresh only affected grid cells when a portable obstacle moves.
+  let version=-1
+  const busy=[]
+  function refresh(){
+    if(version===revision)return
+    version=revision
+    for(const c of busy)c.busy=false
+    busy.length=0
+    for(const {block:b} of floorItems){
+      if(!b||!(b.hi>0))continue
+      const l=b.low>2?1:0, margin=l?.175:.26
+      for(let i=Math.floor((b.x-b.w-margin)/step)+1;i<(b.x+b.w+margin)/step;i++)
+        for(let j=Math.floor((b.z-b.d-margin)/step)+1;j<(b.z+b.d+margin)/step;j++){
+          const c=grid.get(key(i,j,l))
+          if(c&&!c.busy){c.busy=true;busy.push(c)}
+        }
+    }
+  }
   function nearest(p) {
+    refresh()
     let best,
       score = Infinity
     for (const c of cells) {
       const d = (p.x - c.x) ** 2 + (p.z - c.z) ** 2 + (p.y - c.y) ** 2
-      if (d < score) {
+      if (!c.busy && d < score) {
         score = d
         best = c
       }
@@ -97,7 +117,7 @@ export function navigation(height = .38) {
       if (refuge && target(c)) { goal = c; break }
       if (c === goal) break
       for (const n of c.links)
-        if (parent[n.id] < 0 && !avoid?.(n)) {
+        if (parent[n.id] < 0 && !n.busy && !avoid?.(n)) {
           parent[n.id] = c.id
           queue[end++] = n.id
         }
@@ -111,8 +131,9 @@ export function navigation(height = .38) {
   // Reuse the cat grid for ball confinement. Only allow floor cells
   // connected to the living room, excluding the stair flight itself.
   function playable(x,z,y){
+    refresh()
     const cell=grid.get(key(Math.round(x/step),Math.round(z/step),y?1:0))
-    return !!cell?.reachable && cell.y===y && !stair(x,z)
+    return !!cell?.reachable && !cell.busy && cell.y===y && !stair(x,z)
   }
   if(height===.38){
     let end=1
@@ -213,8 +234,18 @@ export async function companion(bytes) {
       j.quaternion.rotateTowards(desired.copy(j.quaternion).multiply(rotation),.44*weight)
     }
   }
+  let navVersion=-1,visit=null
   function update(dt, now = performance.now(), guestInWay, guests) {
     clock += dt
+    if(navVersion!==revision){
+      navVersion=revision
+      const dest=route.at(-1)
+      if(dest){
+        route=nav.path(p,dest)
+        if(dest===station)route.push(station)
+      }
+      if(visit?.block.hi<0){visit=null;route=[]}
+    }
     const eye = local(camera.position.x, camera.position.y, camera.position.z)
     const player = new T.Vector3(eye.x, eye.y - 1.66, eye.z)
     const indoors = inside(player.x, player.z)
@@ -290,7 +321,9 @@ export async function companion(bytes) {
         nextPlan = clock + 0.38
       } else if (!feeding && settled === 0 && !following && !route.length && clock > rest) {
         const [x, z, y = 0] = spots[Math.floor(Math.random() * spots.length)]
-        route = nav.path(p, { x, z, y })
+        const furniture=floorItems.filter(o=>!o.geometry&&o.block?.hi>0)
+        visit=Math.random()<.34?furniture[Math.floor(Math.random()*furniture.length)]:null
+        route = nav.path(p, visit||{ x, z, y })
         rest = clock + 2
       }
     } else if (started !== null) started += dt*1000
@@ -314,6 +347,12 @@ export async function companion(bytes) {
         pace = 0
         route = []
       }
+    }
+    if(play||yielding||feeding||following)visit=null
+    const curious=visit&&!route.length&&distance(p,visit)<.82
+    if(curious){
+      const delta=atan2(visit.x-p.x,visit.z-p.z)-yaw
+      yaw+=clamp(atan2(sin(delta),cos(delta)),-3*dt,3*dt)
     }
     if (!yielding && feeding && !route.length) {
       const delta = -Math.PI / 2 - yaw
@@ -387,6 +426,14 @@ export async function companion(bytes) {
     body.position.set(p.x, p.y + rug + size * 0.011 + incline * 0.085, p.z)
     body.rotation.set(pitch, yaw, 0, 'YXZ')
     model.position.z = size * (-0.072 - 0.088 * blend)
+    if(curious){
+      const weight=clamp(min(clock+3-rest,rest-clock),0,1)
+      head.rotateX(weight*(.14+.05*sin(clock*4)))
+      if(visit.label==='cat scratcher'){
+        target.set(visit.x,visit.y+.21+.04*sin(clock*7),visit.z).applyMatrix4(cabinFrame)
+        reach(toes[0],.58*weight)
+      }
+    }
     if(play){
       const dip=clamp(1.6-distance(p,ball),0,1)
       head.rotateX(.21*dip)
@@ -431,6 +478,7 @@ export async function companion(bytes) {
     vocal=0
     playing=hit=false;attack=-1;wait=planAt=0
     yielding=false; nextScan=resumeAt=0; destination=null
+    visit=null
     feeding=following=false
     settled=speed=clock=nextPlan=blend=retryGuest=0
     started=null
