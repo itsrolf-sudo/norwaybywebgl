@@ -685,6 +685,12 @@ function update(g, dt, player, h, slide, cat, robot) {
       !(robot && distance(robot,g.anchor)<.43) &&
       !guests.some(other => other!==g && other.active && abs(other.p.y-p.y)<1 && distance(other.p,g.anchor)<.6)
     if (clock >= g.departAt && clear) {
+      // The first clear aisle starts the shared departure, even if the
+      // other adult is still waiting. Never gate movement on audio.
+      if (dialogueStage === 6 && dt > 0) {
+        dialogueStage = 7
+        exchange([guests[0]], 14)
+      }
       g.settle = max(0, g.settle - dt * (i ? .36 : .395))
       p.lerpVectors(g.anchor, seat, sm(.035,.455,g.settle))
       p.y = g.anchor.y
@@ -724,7 +730,7 @@ function update(g, dt, player, h, slide, cat, robot) {
     if (g.voice.y < 0.001) g.voice.y = 0
   }
   const refill = g.meal?.seconds && (g.meal.newFood || g.meal.newWine)
-  if (!body.visible && !refill && (!g.meal || g.meal.done || g.meal.paused)) return
+  if (!body.visible && g.talking !== 14 && !refill && (!g.meal || g.meal.done || g.meal.paused)) return
   const handling = d < 4 && g.meal && !g.meal.done && g.meal.t >= 0
   const interval = !body.visible ? .095 : d > 14 ? .05 : d > 9 || (g.settle === 1 && !handling) ? .032 : 0
   if (g.elapsed < interval) return
@@ -817,7 +823,10 @@ function update(g, dt, player, h, slide, cat, robot) {
       }
     }
   }
-  const addressing = g.talking === 11 || g.talking === 12 || g.talking === 13
+  // Look back briefly, then yield to the existing chair and walking turns.
+  if (g.talking === 14) g.farewellTime = (g.farewellTime || 0) + step
+  const addressing = (g.talking === 14 && g.farewellTime < 1.55) ||
+    g.talking === 11 || g.talking === 12 || g.talking === 13
   if (i < 2 && (addressing || g.playerFocus > 0)) {
     const focus = T.MathUtils.damp(g.playerFocus || 0, addressing ? 1 : 0, 6, step)
     g.playerFocus = focus < .001 ? 0 : focus
@@ -826,11 +835,11 @@ function update(g, dt, player, h, slide, cat, robot) {
     // Retain the previous side when the player crosses directly behind.
     let yaw = atan2(view.x,view.z)
     if (abs(yaw)>2.55 && g.playerYaw) yaw = Math.sign(g.playerYaw)*abs(yaw)
-    const pitch = clamp(atan2(view.y - 1.22,max(.45,range)), -.19, .31)
+    const pitch = clamp(atan2(view.y - (1.22 + .43*(1-t)),max(.45,range)), -.19, .31)
     g.playerYaw = T.MathUtils.damp(g.playerYaw || 0,clamp(yaw,-1.08,1.08),5,step)
     g.playerPitch = T.MathUtils.damp(g.playerPitch || 0,pitch,6,step)
     g.chest.rotateY(.2*g.playerYaw*focus)
-    g.head.rotateY((.8*g.playerYaw-.13*sin(u*.71))*focus)
+    g.head.rotateY((.8*g.playerYaw-.13*sin(u*.71)*t)*focus)
     g.head.rotateX((-.78*g.playerPitch+.022*sin(u*3.1))*focus)
     g.head.rotateZ(.026*sin(u*1.8)*focus)
     g.mesh.userData.gaze.value.set(.0013*clamp(yaw-g.playerYaw*.8,-1,1),
