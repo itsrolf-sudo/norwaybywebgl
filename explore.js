@@ -10,14 +10,14 @@ import { restartDay } from './replay.js'
 import { switches } from './switches.js'
 import { doorOffset, stove } from './sauna.js'
 import { chassis } from './matrix.js'
-import { wineFocus } from './wine-service.js'
+import { servingGuide, wineFocus } from './wine-service.js'
 import { mealFocus } from './dinner.js'
-import { pantryFocus } from './pantry.js'
+import { groceryGuide, pantryFocus } from './pantry.js'
 import {tableSound} from './sound.js'
 export { guestInWay, movingFamily } from './family.js'
 import { resting, lieDown, sleepStep, wakeFromBed, aimingAtBed } from './sleep.js'
 import { firstDinnerFinished, advanceFamily, familyBlocks, bottleDiscarded } from './family.js'
-import { installChecklist } from './checklist.js'
+import { nextTask, installChecklist } from './checklist.js'
 import { checklistSound } from './sound.js'
 import { canSip, sipGlass, carryingGlass } from './glass-carry.js'
 import { updateGuidance } from "./guidance.js"
@@ -185,6 +185,32 @@ const switchId = bowlId + 2, saunaId = switchId + 2
 function mark(pos,x,y,z,dy=0,strength=1) {
   U.focusPoint.value.set(pos.x,pos.y+dy,pos.z,strength)
   U.focusScale.value.set(1/x,1/y,1/z)
+}
+// Share the selection pass's world position without changing the aim prompt.
+const feedTarget=world(bowl.x,.04,bowl.z)
+const musicTarget=world(4.06,.578*a9Scale-.0015,-1.12)
+function guideTarget(pos,x,y,z,dy=0){
+  U.taskTarget.value.set(pos.x,pos.y+dy,pos.z,U.taskTarget.value.w)
+  U.taskScale.value.set(1/x,1/y,1/z)
+}
+function guideChecklist(time){
+  const target=U.taskTarget.value
+  target.w=U.servingCue.value=0
+  U.glassCues.value.setScalar(0)
+  if(!nextTask || resting)return
+  const pulse=.31-.23*Math.cos(time*2*Math.PI/1.5)
+  target.w=pulse
+  U.taskScale.value.setScalar(0)
+  switch(nextTask){
+    case 'cat': guideTarget(feedTarget,.12,.039,.12);break
+    case 'vacuum': guideTarget(chassis.position,.193,.082,.193,.084);break
+    case 'groceries': groceryGuide(guideTarget);break
+    case 'food': U.servingCue.value=pulse;break
+    case 'wine': servingGuide(guideTarget,pulse);break
+    case 'lights': guideTarget(switches[0].position,.042,.06,.058);break
+    case 'music': guideTarget(musicTarget,.54,.67,.36);break
+  }
+  if(!U.taskScale.value.x)target.w=0
 }
 function showFocus(){
   U.focusPoint.value.w=0
@@ -563,6 +589,7 @@ export function advance(dt, t, cat) {
     msg = meal
   }
   const wine = updateWine(dt,p,!carryingFloor()&&!carryingProp()&&!handsBusy() && !holdingMeal(),atBin,bottleDiscarded,interact>=0)
+  guideChecklist(t)
   updateGuidance(U.guidance.value, diners, holdingEmptyBottle(), t)
   if (wine) {
     interact = 1002

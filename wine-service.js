@@ -312,6 +312,19 @@ function begin(kind, id) {
     scale: b.scale.x,
   }
 }
+export function servingGuide(mark,pulse) {
+  if(held>=0){
+    if(remaining[held]>0)for(let i=0;i<levels.length;i++)
+      if(levels[i]<capacity)U.glassCues.value.setComponent(i,pulse)
+    return
+  }
+  const id=bottles.findIndex((b,i)=>b.visible && remaining[i]>0)
+  if(id>=0)wineBottleFocus(mark,id)
+}
+function wineBottleFocus(mark,id){
+  if(placed[id])return mark(bottles[id].position,.056,.18,.056)
+  mark(bottles[id].position,.055,.054,.18)
+}
 export function wineFocus(mark){
   const {kind,id}=motion || action
   if(kind==='pickup'||kind==='pour') return mark(glasses[id].base,.055,.123,.055,.115,2)
@@ -319,10 +332,7 @@ export function wineFocus(mark){
   if(kind==='table') return mark(world(bottleSite.x,bottleSite.y,bottleSite.z),.091,.04,.091)
   if(kind==='put') return mark(placementPoint(),.073,.035,.073)
   if(kind==='rack') return mark(homes[held].p,.065,.054,.18)
-  if(kind==='take') {
-    if(placed[id]) return mark(bottles[id].position,.056,.18,.056)
-    mark(bottles[id].position,.055,.054,.18)
-  }
+  if(kind==='take')wineBottleFocus(mark,id)
 }
 export function useWine() {
   if (motion) {

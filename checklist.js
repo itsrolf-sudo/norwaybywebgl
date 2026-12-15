@@ -6,11 +6,13 @@ const tasks = ['cat','vacuum','groceries','food','wine','lights','music']
 const labels = ['Feed the cat','Start the vacuum cleaner','Get the groceries in the refrigerator','Serve the food','Serve the wine','Dim the living room lights','Start the music']
 export let resetChecklist
 let done=0, render
+export let nextTask = tasks[0]
 export const prepared = () => done === 127
 export function complete(task) {
   const index=tasks.indexOf(task)
   if(index<0 || done & (1<<index))return
   done |= 1<<index
+  nextTask=tasks.find((_,i)=>!(done & (1<<i)))
   render?.(index)
   import('./family.js').then(({familyProgress})=>familyProgress(done===127))
 }
@@ -128,6 +130,7 @@ export function installChecklist(sound, releaseControls, showAtStart, resumeLook
   let noticeTimer, closeTimer
   resetChecklist=()=>{
     done=0
+    nextTask=tasks[0]
     clearTimeout(closeTimer)
     clearTimeout(noticeTimer)
     pulse?.cancel()

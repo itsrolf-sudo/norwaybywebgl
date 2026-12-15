@@ -121,6 +121,14 @@ export function pantryPrompt(p,camera,doorOnly=false){
   if(carry)return store
   return opened?close:open
 }
+export function groceryGuide(mark){
+  if(stored)return
+  if(carry || action===pickup || action===store){
+    if(opened)mark(originShelf,.41,.28,.39,.235)
+    else mark(fridgeFront,.478,.82,.135)
+  }else mark(origin,.22,.26,.174,.247)
+}
+const fridgeFront=world(X,1.29,Z)
 export function pantryFocus(label,mark){
   if(label===pickup || label===putBack) return mark(origin,.208,.245,.17,.226)
   if(label===store) return mark(world(...shelf),.22,.25,.2,.22)

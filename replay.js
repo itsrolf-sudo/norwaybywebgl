@@ -36,6 +36,8 @@ export function restartDay(){
   resetDinner()
   resetWine()
   U.guidance.value.setScalar(0)
+  U.taskTarget.value.w=U.servingCue.value=0
+  U.glassCues.value.setScalar(0)
   resetYarn()
   resetPantry()
   resetVacuum()

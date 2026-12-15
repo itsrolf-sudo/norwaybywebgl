@@ -18,7 +18,7 @@ varying vec3 irradiance;
 // World-space contact on the visible receiver, including split levels.
 uniform vec3 tvGlow;
 uniform vec3 robotPose;
-uniform float mealState;
+uniform float mealState,servingCue;
 uniform vec3 lunchBase;
 uniform vec3 catJoints[6];
 float catContact(vec3 pos, float up){

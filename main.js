@@ -80,6 +80,8 @@ export function add(params) {
 add({
   tm: 0,
   guidance: V(),
+  taskTarget: new T.Vector4(0,0,0,0), taskScale: V(),
+  servingCue: 0, glassCues: V(),
   wineVision: new T.Vector4(),
   wineOptics: new T.Vector4(),
   saunaPlume: new T.Vector4(),

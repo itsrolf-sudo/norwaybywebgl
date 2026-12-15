@@ -209,6 +209,10 @@ const vs =
   definitions +
   `
 attribute vec4 surface;
+#ifdef STEMWARE
+uniform vec3 glassCues;
+varying float glassCue;
+#endif
 #ifdef DINNER
 varying vec3 dishPosition;
 uniform vec3 guidance;
@@ -235,6 +239,9 @@ uniform sampler2D tracks;
 uniform vec2 origin;
 #endif
 void main(){
+ #ifdef STEMWARE
+ glassCue=glassCues[gl_InstanceID];
+ #endif
  vec4 pos=vec4(position,1.);
  vec3 nn=normal;
  #ifdef USE_INSTANCING
@@ -343,6 +350,9 @@ const fs =
   `
 #ifdef WINDOW
 ${crystal}
+#ifdef STEMWARE
+varying float glassCue;
+#endif
 uniform vec4 focusPoint;
 uniform vec3 focusScale;
 #endif
@@ -411,6 +421,10 @@ void main(){
  float alpha=m>8.5?.56:.036+.47*F;
  col+=vec3(1.,.62,.35)*(.032+.14*F)*mix(roomLights.x,roomLights.y,step(p.x,-4.5));
  #endif
+ #ifdef STEMWARE
+ col+=glassCue*(vec3(-.54,.56,-.39)*col+vec3(.02,.68,.09));
+ alpha=min(1.,alpha+.38*glassCue);
+ #endif
  if(focusPoint.w>0.){
    vec3 u=abs(room(w-focusPoint.xyz))*focusScale;
    float edge=focusScale.x==focusScale.z ? max(length(u.xz),u.y) : max(max(u.x,u.y),u.z);
@@ -451,9 +465,9 @@ void main(){
  #ifdef LODGE
  vec3 litSurface=cabin(n,p,v,m);
  #if defined(SERVABLE) && !defined(MOVED_PROP)
- float cue=mealState==1. ? .31-.23*cos(tm*4.188790205) : 0.;
+ float cue=mealState==1. ? servingCue : 0.;
  #elif defined(DINNER)
- float cue=m==51.?plateCue:0.;
+ float cue=mealState==0. ? servingCue : (m==51.?plateCue:0.);
  #else
  // The brushed shell, lid and pedal share the bin's steel finish.
  float cue=m==65.?guidance.z:0.;
