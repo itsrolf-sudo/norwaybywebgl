@@ -59,6 +59,19 @@ const { chromium } = require('playwright-core')
     }
     await p.waitForFunction(() => window.family[1].meal !== undefined, null, { timeout: 60000 })
     await p.evaluate(() => {
+      const m = family[0].meal
+      for (let j = 0; j < 1200 && !m.paused; j++) advanceFamily(.04,{x:0,z:0},0,0)
+      if (m.food !== 2 || m.paused !== 'second' || m.t >= 0 || m.morsel.visible)
+        throw Error('Second bite timing')
+    })
+    await p.waitForFunction(() => family[0].talking === 10)
+    await p.evaluate(() => {
+      const m = family[0].meal, time = m.t, wine = m.wine
+      for (let j = 0; j < 60; j++) advanceFamily(.04,{x:0,z:0},0,0)
+      if (m.t !== time || m.wine !== wine || m.food !== 2) throw Error('Meal advanced during line')
+    })
+    await p.waitForFunction(() => !family[0].meal.paused)
+    await p.evaluate(() => {
       for (let j = 0; j < 2000; j++) {
         advanceFamily(0.04, { x: 0, z: 0 }, 0, 0)
         if (family[1].meal.conversing) break

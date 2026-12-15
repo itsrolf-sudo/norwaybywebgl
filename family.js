@@ -597,7 +597,7 @@ function update(g, dt, player, h, slide, cat, robot) {
         g.head.rotateY(-.115*sin(u*.71)*focus)
         g.head.rotateX(focus*(.024*sin(3*u)+.03*g.voice.y))
         g.chest.rotateX(.026*focus)
-        if (g.meal?.midPlayed && !g.meal.done) {
+        if (g.meal && !g.meal.done) {
           const nod = sin(2.7*u + .36*sin(u)) * focus
           g.head.rotateX(.018*nod + (i ? -.036 : .036)*focus)
           g.head.rotateZ(.021*sin(u*1.17)*focus)
@@ -637,7 +637,15 @@ export function advanceFamily(dt, player, h, slide, cat, robot) {
     Promise.resolve(exchange(guests, 2)).then(() => guests.slice(0,2).forEach(startDining))
   }
   const [man,woman,boy] = guests
-  if (woman.meal?.paused && man.meal?.paused && !woman.meal.midPlayed) {
+  const meal = man.meal
+  if (meal?.paused === 'second' && !meal.secondBitePlayed) {
+    meal.secondBitePlayed = meal.conversing = true
+    Promise.resolve(exchange([man], 10)).finally(() => {
+      meal.paused = meal.conversing = false
+      man.voice.set(0, 0, 0, 0)
+    })
+  }
+  if (woman.meal?.paused === 'middle' && meal?.paused === 'middle' && !woman.meal.midPlayed) {
     const pair = [woman, man]
     for (const g of pair) g.meal.midPlayed = g.meal.conversing = true
     Promise.resolve(exchange(pair, 8)).finally(() => {

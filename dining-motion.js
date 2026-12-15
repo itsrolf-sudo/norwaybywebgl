@@ -305,7 +305,8 @@ export function dine(g, dt, plant) {
     else {
       schedule(m)
       // Pause only after utensils are down. Keep the next gesture and timer intact.
-      if (!sip && m.food === bites / 2 && !m.midPlayed) m.paused = true
+      if (!sip && !i && m.food === 2 && !m.secondBitePlayed) m.paused = 'second'
+      if (!sip && m.food === bites / 2 && !m.midPlayed) m.paused = 'middle'
     }
   }
 }

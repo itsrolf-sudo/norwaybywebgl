@@ -524,7 +524,7 @@ let voices,
   queue = Promise.resolve()
 export function preloadVoices() {
   if (!ctx || voices) return
-  voices = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(async (i) => {
+  voices = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(async (i) => {
     try {
       const response = await fetch(resources['guest-' + i + '.mp3'])
       if (!response.ok) throw Error('Missing guest voice ' + i)
