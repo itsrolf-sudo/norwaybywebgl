@@ -39,12 +39,14 @@ uniform float dusk,sunPower,penumbra;
 const vec3 cloudAxis=vec3(-.52,.322,-1.);
 float sat(float x){return clamp(x,0.,1.);}
 float sq(float x){return x*x;}
-float noise(vec3 p){return texture(noise3,p).r;}
+// Cloud rays exit at different depths. Never request implicit derivatives
+// in divergent loops. The repeating 3D field has exactly one mip level.
+float noise(vec3 p){return textureLod(noise3,fract(p),0.).r;}
 float hash(vec2 st){return fract(52.982 * fract(dot(st,vec2(.06711056,.00583715))));}
 float sunlit(vec3 p){
  vec2 coord=(p.xz-p.y*cloudAxis.xz/cloudAxis.y)/5600.;
  float edge=smoothstep(.38,.495,max(abs(coord.x),abs(coord.y)));
- return mix(texture(weather,coord+.5).r,.4,edge);
+ return mix(textureLod(weather,coord+.5,0.).r,.4,edge);
 }
 // Offset taps along the receiver plane so increasing the filter radius
 // does not introduce false self-shadowing on floors or wall panelling.
@@ -66,7 +68,9 @@ uniform vec2 res;
 uniform sampler2D zbuf,skymap,airmap,hdr,frame,blurTex,halo;
 uniform int passID;
 uniform float expGain;
-vec3 ray(vec2 xy){return normalize((inv*vec4(xy*2.-1.,1.,1.)).xyz);}
+// Independent of world translation and far-plane inverse depth precision.
+uniform mat3 viewRay;
+vec3 ray(vec2 xy){return normalize(viewRay*vec3(xy*2.-1.,-1.));}
 float range(vec2 uv){
  float z=texture(zbuf,uv).r;
  return min(16000.,.055/(1.0000033333-z));
@@ -106,7 +110,9 @@ float erosionAt(vec3 p){
  vec2 delta=p.xz-p.y*cloudAxis.xz/cloudAxis.y;
  float aperture=(1.-smoothstep(18.,243.,length((delta-vec2(sin(tm*.043)*48.,.0))*vec2(1.,.62))))*(.799+.201*cos(tm*.081));
  float cut=.388*aperture;
- if(delta.y<50.&&delta.y> -2230.&&abs(delta.x)<1250.)cut+=.482*broken(delta);
+ vec2 margin=vec2(1250.-abs(delta.x),min(50.-delta.y,2230.+delta.y));
+ float inside=min(margin.x,margin.y);
+ if(inside>0.)cut+=.482*broken(delta)*smoothstep(0.,96.,inside);
  return cut;
 }
 float cloud(vec3 p,float cut){
@@ -150,7 +156,8 @@ void main(){
  if(max(horizonDepth,texture(zbuf,st).r)<.99999986){gl_FragColor=vec4(vec3(.32,.275,.37)*skyRatio,0.);return;}
  if(rd.y<0.){gl_FragColor=vec4(horizonLight,0.);return;}
  float mu=length(rd-diskDir);
- float tMin=918./max(.025,rd.y),tMax=1622./max(.025,rd.y);
+ float rise=max(.025,rd.y);
+ float tMin=(918.-eye.y)/rise,tMax=(1622.-eye.y)/rise;
  float len=(tMax-tMin)/float(skySteps);
  vec3 horizon=horizonLight;
  vec3 base=mix(horizon,zenith,smoothstep(0.,mix(.56,.35,dusk),rd.y));
@@ -161,14 +168,15 @@ void main(){
  base+=direct*(.049/(.086+mu*2.6)+.0021/(.0028+mu*mu));
  vec3 acc=vec3(0);
  float T=1.;
- float jitter=hash(gl_FragCoord.xy);
+ // Decorrelate the regular screen-space pattern without temporal shimmer.
+ float jitter=fract(hash(gl_FragCoord.xy)+hash(gl_FragCoord.yx+17.));
  float moonGap=.19*smoothstep(.61,.97,dusk)*exp(-48.*sq(length(rd-moonDir)));
  for(int i=0;i<68;i++){
   if(i>=skySteps||T<.008)break;
   vec3 p=eye+rd*(tMin+(float(i)+.23+.5*jitter)*len);
   vec2 foot=(p.xz-p.y*cloudAxis.xz/cloudAxis.y)/5600.;
   float cut=textureLod(weather,foot+.5,0.).g;
-  if(max(abs(foot.x),abs(foot.y))>.5)cut=0.;
+  cut*=1.-smoothstep(.475,.5,max(abs(foot.x),abs(foot.y)));
   cut+=moonGap;
   float den=cloud(p,cut);
   if(den<.0001)continue;
@@ -190,7 +198,7 @@ void main(){
   T*=1.-absorption;
  }
  vec3 color=base*T+acc;
- vec3 stratus=eye+rd*(895./max(.03,rd.y));
+ vec3 stratus=eye+rd*((895.-eye.y)/max(.03,rd.y));
  float detailD=fringe(stratus.xz-stratus.y*cloudAxis.xz/cloudAxis.y);
  float tau=exp(-detailD*(1.73-1.17*dusk));
  vec3 rim=vec3(.113,.104,.168)*skyRatio+afterglow*(.018+.0077/(mu*mu+.012))*(.28+.72*tau);
@@ -453,7 +461,7 @@ void main(){
       disk*=mix(.49,1.,smoothstep(.45,.9,maria))*(1.-.26*sq(moon/.0165));
     }
     c+=night*vec3(.55,.74,1.)*(clearSky*2.45*disk
-      +(.14+.86*clearSky)*.00045/(.003+moon*moon));
+      +clearSky*.00045/(.003+moon*moon));
   }
  }else if(d<62.){
   vec3 dx=dFdx(p),dy=dFdy(p);

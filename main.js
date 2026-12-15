@@ -91,6 +91,7 @@ add({
   sunTint: V(), dusk: 0, sunPower: 1, penumbra: 0,
   catJoints: Array.from({ length: 6 }, () => V(0, -100, 0)),
   inv: new T.Matrix4(),
+  viewRay: new T.Matrix3(),
   eye: camera.position,
   res: new T.Vector2(),
   noise3: null,
@@ -139,6 +140,7 @@ function screen(m, t, id = 0) {
   gl.setRenderTarget(t)
   gl.render(quad, flat)
 }
+let weatherDirty = false
 let scale = 1,
   ratio = 1,
   cacheTime = -1,
@@ -278,7 +280,17 @@ function draw(t, previewPhase = false) {
   updateVision(U.wineVision.value, U.wineOptics.value, performance.now() * .001, camera.quaternion)
   camera.updateMatrixWorld()
   U.inv.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse)
-  if (frameIndex % 6 === 0 && t > 0) screen(cm, weather)
+  // Perspective rays use only the camera basis and the current lens.
+  const lens = camera.projectionMatrixInverse.elements
+  const basis = U.viewRay.value.setFromMatrix4(camera.matrixWorld).elements
+  for(let i=0;i<3;i++){
+    basis[i]*=lens[0]
+    basis[i+3]*=lens[5]
+  }
+  if (weatherDirty || (frameIndex % 6 === 0 && t > 0)) {
+    screen(cm, weather)
+    weatherDirty = false
+  }
   gl.setRenderTarget(img)
   lodge.bedroomVisibility(camera.position)
   lodge.renderCabin(gl, camera, t, pet)
@@ -772,6 +784,7 @@ init().catch((e) => {
 
 export function resetDaylight(){
   time=U.tm.value=0
+  weatherDirty=true
   cacheTime=-1
   pet?.reset()
   illuminate(U,0)
