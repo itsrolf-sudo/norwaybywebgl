@@ -5,7 +5,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { gl, camera, scene, U } from './main.js'
-import { world, local, cabinFrame, clamp, sm } from './geo.js'
+import { world, local, cabinFrame, clamp, sm, rounds, obstacles } from './geo.js'
 import { ground } from './land.js'
 import { walkSound, preloadVoices, exchange, voicePose } from './sound.js'
 import { navigation, cabinSkin } from './companion.js'
@@ -293,7 +293,10 @@ async function prepare() {
         cycle: stride * scale * (i === 1 ? strideRatio : 1),
         elapsed: 0,
         settle: 0,
-        wait: 0,
+        wait: 0, retryAt: 0,
+        rest: 0,
+        stance: legs.map(() => ({ anchor: new T.Vector3(), cycle: -1 })),
+        blinkIn: 1.3 + i * .84,
         active: false,
         bounds: new T.Sphere(new T.Vector3(), 1.25),
         route: [
@@ -310,7 +313,7 @@ async function prepare() {
   } finally {
     basis.dispose()
   }
-  nav = navigation()
+  nav = navigation(1.55)
   scene.add(rig)
   guests = people
   if (DEBUG) Object.assign(window, { family: guests, advanceFamily, television })
@@ -341,6 +344,44 @@ export function familyBlocks(p, h, playerStep = false) {
   }
   return guests?.some((g) => g.active && abs(g.p.y - h) < 1.4 && distance(g.p, p) < 0.46)
 }
+// Test the swept step, including the space a guest is moving into at a chair.
+export function guestInWay(p, x, z) {
+  if (!requested || !guests) return false
+  for (const g of guests) {
+    if (!g.active || abs(g.p.y - p.y) > .65) continue
+    const d = hypot(x - g.p.x, z - g.p.z)
+    if (d < .44 && d < distance(p, g.p)) return true
+  }
+  return false
+}
+
+// A stationary player can block the approach before the indoor grid starts.
+// Try a short passing lane, checking both sides against the trail and rails.
+function passOutside(g, player) {
+  const p = g.p
+  if (p.z < 1.4 || distance(p, player) > .65 || g.bypass) return
+  for (const sign of [-1,1]) {
+    const end = point(player.x + sign * .79, player.z - .48)
+    const start = point(end.x, p.z)
+    let clear = true
+    for (let j = 1; j <= 14 && clear; j++) {
+      const q = j <= 7 ? p.clone().lerp(start,j/7) : start.clone().lerp(end,(j-7)/7)
+      if (distance(q,player) < .49) clear = false
+      if (q.z > 6) {
+        const w = world(q.x,0,q.z)
+        if (rounds.some(o => hypot(w.x-o.x,w.z-o.z) < o.r+.3)) clear = false
+      } else if (q.z > 3.43) {
+        if (q.x < 2.55 || q.x > 5.02) clear = false
+      } else if (q.x > 4.6 || q.x < -.8 || obstacles.some(o =>
+        o.hi > 0 && o.low < 1.6 && abs(q.x-o.x)<o.w+.27 && abs(q.z-o.z)<o.d+.27)) clear = false
+    }
+    if (!clear) continue
+    while (g.route.length > 1 && g.route[0].z >= end.z) g.route.shift()
+    g.route.unshift(start,end)
+    g.bypass = end
+    break
+  }
+}
 function routeInside(g, avoid) {
   const path = nav.path(g.p, g.target, avoid)
   if (!path.length) return
@@ -368,7 +409,7 @@ function climb(g, inside) {
   if (!weight) return
   g.model.position.y -= 0.06 * weight
   const root = g.body
-  root.updateWorldMatrix(true, true)
+  root.updateWorldMatrix(true, false)
   const origin = root.getWorldPosition(new T.Vector3())
   const forward = new T.Vector3(0, 0, 1).applyQuaternion(root.getWorldQuaternion(new T.Quaternion()))
   for (const [side, [hip, knee, foot]] of g.legs.entries()) {
@@ -397,7 +438,7 @@ function plant([hip, knee, foot], target, forward, a, b, c, thigh, shin, orienta
         to.applyQuaternion(frame).normalize(),
       ),
     )
-    joint.updateMatrixWorld(true)
+    // The next world-space joint query updates only the required chain.
   }
   const axis = target.clone().sub(a)
   const length = clamp(axis.length(), 0.1, thigh + shin - 0.001)
@@ -417,7 +458,7 @@ function plant([hip, knee, foot], target, forward, a, b, c, thigh, shin, orienta
 // while the hips move back. Offsets are measured from the cushion center.
 function chairSteps(g, phase) {
   const root = g.body
-  root.updateWorldMatrix(true, true)
+  root.updateWorldMatrix(true, false)
   const facing = root.getWorldQuaternion(new T.Quaternion())
   const forward = new T.Vector3(0, 0, 1).applyQuaternion(facing)
   for (const [side, leg] of g.legs.entries()) {
@@ -443,6 +484,37 @@ function chairSteps(g, phase) {
     plant(leg, target, forward, a, b, c, a.distanceTo(b), b.distanceTo(c), orientation)
   }
 }
+// Stance windows measured from the two boot-height minima in the walk clip.
+// Pin only the loaded foot. Fade out before toe-off and on sharp pivots.
+function groundStride(g) {
+  const facing = g.body.getWorldQuaternion(new T.Quaternion())
+  const forward = new T.Vector3(0,0,1).applyQuaternion(facing)
+  for (const [index, leg] of g.legs.entries()) {
+    const contact = g.travel + (index ? .17 : .67)
+    const cycle = Math.floor(contact), phase = contact - cycle
+    const load = sm(0,.07,phase) * (1-sm(.25,.34,phase))
+    if (!load && g.rest < .001) continue
+    const [hip,knee,foot] = leg, state = g.stance[index]
+    const c = foot.getWorldPosition(new T.Vector3())
+    if (state.cycle !== cycle) {
+      state.cycle = cycle
+      state.anchor.copy(c)
+    }
+    const correction = state.anchor.clone().sub(c)
+    correction.y = 0
+    const weight = load * (1-sm(.055,.16,correction.length()))
+    const target = c.clone().addScaledVector(correction,weight)
+    const orientation = foot.getWorldQuaternion(new T.Quaternion())
+    if (g.rest > .001) {
+      const neutral = new T.Vector3(index ? -.135 : .135,.122,index ? -.06 : .06)
+        .multiplyScalar(g.scale).applyQuaternion(facing).add(g.body.getWorldPosition(new T.Vector3()))
+      target.lerp(neutral,g.rest)
+      orientation.slerp(facing.clone().multiply(g.boots[index]),g.rest)
+    }
+    const a = hip.getWorldPosition(new T.Vector3()), b = knee.getWorldPosition(new T.Vector3())
+    plant(leg,target,forward,a,b,c,a.distanceTo(b),b.distanceTo(c),orientation)
+  }
+}
 function update(g, dt, player, h, slide, cat, robot) {
   const { p, i, body, seat } = g
   const nearPlayer = (q) => abs(q.y - h) < 1.45 && distance(q, player) < 0.49
@@ -453,6 +525,7 @@ function update(g, dt, player, h, slide, cat, robot) {
   }
   let next = g.route[0]
   if (next && distance(next, p) < (g.route.length === 1 ? 0.035 : g.inside ? 0.081 : 0.19)) {
+    if (next === g.bypass) g.bypass = null
     g.route.shift()
     if (!g.route.length && !g.inside) routeInside(g)
     next = g.route[0]
@@ -463,8 +536,8 @@ function update(g, dt, player, h, slide, cat, robot) {
   const heading = next ? bearing(g, stair || porch ? 0.32 : 0.6) : [PI / 2, -PI / 2, 0.43][i]
   const delta = wrap(heading - g.yaw)
   // Damped yaw. The head leads the shoulders into the bend.
-  const rate = clamp(8 * delta, -2.95, 2.95)
-  g.turnRate = T.MathUtils.damp(g.turnRate, rate, 20, dt)
+  const rate = clamp(7 * delta, -2.65, 2.65)
+  g.turnRate = T.MathUtils.damp(g.turnRate, rate, 14, dt)
   g.yaw += g.turnRate * dt
   g.lead = T.MathUtils.damp(g.lead, clamp(delta, -0.6, 0.6), 9, dt)
   if (next) {
@@ -473,38 +546,44 @@ function update(g, dt, player, h, slide, cat, robot) {
     const bend = abs(wrap(heading - steering))
     const turn = 1 - 0.39 * sm(0.18, 1.2, bend) - 0.35 * sm(0.45, 1.55, abs(delta))
     const braking = g.inside ? 0.26 + 0.74 * sm(0.04, 0.66, distance(p, g.target)) : 1
-    const speed = pace * turn * braking
-    const blocked =
-      nearPlayer(next) ||
-      guests.some(
-        (b) =>
-          b !== g &&
-          b.active &&
-          abs(p.y - b.p.y) < 1.4 &&
-          distance(p, b.p) < 0.77 &&
-          distance(next, b.p) < distance(p, b.p),
-      ) ||
-      (abs(p.z) < 0.53 && slide < 0.85)
-    g.speed = T.MathUtils.damp(g.speed, blocked ? 0 : speed, blocked ? 12 : 5, dt)
-    const step = blocked ? 0 : min(gap, dt * g.speed)
-    const q = point(p.x + sin(steering) * step, p.z + cos(steering) * step)
-    q.y = floor(q)
-    const stops = (b, r) =>
-      b && abs((b.y || 0) - p.y) < 0.68 && distance(q, b) < r && distance(q, b) < distance(p, b)
-    if (blocked || stops(playerWithHeight(player, h), 0.48) || stops(cat, 0.38) || stops(robot, 0.4)) {
-      g.speed = T.MathUtils.damp(g.speed, 0, 10, dt)
+    const dx = sin(steering), dz = cos(steering)
+    // Project each obstacle onto the direction of travel. Brake before
+    // contact, but permit a separating step even if already crowded.
+    let free = Infinity
+    function check(other, radius, y = other?.y || 0) {
+      if (!other || abs(p.y - y) > 1.25) return
+      const x = other.x - p.x, z = other.z - p.z
+      const along = x * dx + z * dz
+      const lateral = x * dz - z * dx
+      if (along > 0 && abs(lateral) < radius)
+        free = min(free, max(0, along - Math.sqrt(radius * radius - lateral * lateral)))
+    }
+    check(player, .51, h)
+    check(cat, .43)
+    check(robot, .41)
+    for (const other of guests)
+      if (other !== g && other.active) check(other.p, other.i === 2 || i === 2 ? .53 : .61)
+    if (slide < .85 && p.z >= 0) free = min(free, max(0, p.z - .54))
+    const desired = min(pace * turn * braking, Math.sqrt(4.6 * free))
+    g.speed += clamp(desired - g.speed, -3.6 * dt, 2.15 * dt)
+    const step = min(gap, dt * g.speed, free)
+    if (free < .015) {
       g.wait += dt
-      if (g.wait > 0.85 && g.inside && !stair) {
-        routeInside(
-          g,
-          (n) =>
-            nearPlayer(n) ||
-            [cat, robot].some((b) => b && abs(n.y - (b.y || 0)) < 0.7 && distance(n, b) < 0.43),
-        )
-        g.wait = 0
+      if (g.wait > .65 && !g.inside && clock >= g.retryAt) {
+        passOutside(g,player)
+        g.retryAt = clock + .7
+      }
+      if (g.wait > .55 && g.inside && !stair && clock >= g.retryAt) {
+        routeInside(g, n => nearPlayer(n) ||
+          (cat && abs(n.y - cat.y) < .7 && distance(n, cat) < .49) ||
+          (robot && n.y < .7 && distance(n, robot) < .47) ||
+          guests.some(o => o !== g && o.active && abs(n.y - o.p.y) < 1.25 && distance(n,o.p) < .66))
+        g.retryAt = clock + .7
       }
     } else {
       g.wait = 0
+      const q = point(p.x + dx * step, p.z + dz * step)
+      q.y = floor(q)
       p.copy(q)
       const phase = g.travel
       g.travel += step / (stair ? 0.53 : porch ? 0.758 : g.cycle)
@@ -517,12 +596,17 @@ function update(g, dt, player, h, slide, cat, robot) {
   } else if (g.settle < 1) {
     if (!g.anchor) g.anchor = p.clone()
     if (!g.settle) g.travel += (abs(g.turnRate) * dt * 0.175) / g.cycle
-    if (abs(delta) < 0.15 && !nearPlayer(seat))
+    const occupied = nearPlayer(seat) ||
+      (cat && abs(cat.y - p.y) < .65 && distance(cat, seat) < .43) ||
+      (robot && p.y < .7 && distance(robot, seat) < .41)
+    if (abs(delta) < 0.15 && !occupied && (g.settle > .46 ||
+        !nearPlayer({x:(g.anchor.x+seat.x)/2, y:p.y, z:(g.anchor.z+seat.z)/2})))
       g.settle = min(1, g.settle + dt * (i === 2 ? 0.74 : i === 0 ? 0.39 : 0.315))
     const t = g.settle * g.settle * (3 - 2 * g.settle)
     p.lerpVectors(g.anchor, seat, i === 2 ? t : sm(0.035, 0.455, g.settle))
     p.y = g.anchor.y
   }
+  g.rest = T.MathUtils.damp(g.rest, next && g.wait > .08 && !stair && !porch ? 1 : 0, 9, dt)
   const phase = g.settle
   const dining = i < 2 && phase > 0
   const t = dining ? sm(0.49, 0.87, phase) : phase * phase * (3 - 2 * phase)
@@ -558,6 +642,11 @@ function update(g, dt, player, h, slide, cat, robot) {
   for (const { bone, rotation } of g.pose) bone.quaternion.copy(rotation)
   g.mixer.update(0)
   for (const { bone, rotation } of g.pose) rotation.copy(bone.quaternion)
+  if (!g.meal) {
+    g.blinkIn -= step
+    g.blink.value = sm(0,.075,g.blinkIn) * (1 - sm(.075,.155,g.blinkIn))
+    if (g.blinkIn < 0) g.blinkIn = 2.7 + Math.random()*3.5
+  }
   g.model.position.z = 0.22 * t * g.scale
   g.model.position.y = t * (seat.y - p.y - 0.51 * g.scale)
   if (dining) {
@@ -565,7 +654,11 @@ function update(g, dt, player, h, slide, cat, robot) {
     const cushion = sm(0.8, 0.87, phase) * (1 - sm(0.87, 0.98, phase))
     g.model.position.z += (g.i ? 0.235 : 0.26) * align * (1 - t)
     g.model.position.y -= 0.027 * brace + 0.012 * cushion + 0.016 * sin(phase * PI * 9) ** 2 * (1 - align)
-    g.chest.rotateX(0.32 * brace)
+    // Transfer weight onto each supporting leg before lowering onto the seat.
+    const sway = (i ? -1 : 1) * sin(phase * PI * 9) * sm(0,.06,phase) * (1-sm(.35,.49,phase))
+    g.model.position.x = .022 * sway
+    g.chest.rotateZ(-.035 * sway)
+    g.chest.rotateX(0.29 * brace)
     g.head.rotateX(-0.15 * brace + 0.075 * sm(0.15, 0.39, phase) * (1 - t))
     chairSteps(g, phase)
   }
@@ -574,12 +667,17 @@ function update(g, dt, player, h, slide, cat, robot) {
   g.chest.rotateY(0.23 * g.lead * moving)
   g.chest.rotateZ(-0.022 * g.turnRate * moving)
   if (stair || porch) climb(g, stair)
+  else if (!phase && d < 10) groundStride(g)
   g.shadow.visible = !stair && !porch
   g.shadow.position.y = 0.009 + t * (seat.y - p.y)
   g.shadow.scale.setScalar(1 - 0.38 * t)
   const u = clock + i * 2
-  g.head.rotateY(0.13 * sin(u * 0.71) * t)
-  g.chest.rotateX(0.018 * sin(u * 2) * t)
+  const glance = i < 2 && !g.talking && !g.meal?.conversing
+    ? sm(.44,.91,sin(u*(i ? .79 : .68))) : 0
+  g.head.rotateY((.13 - .115*glance) * sin(u * .71) * t)
+  g.head.rotateX(-.026 * glance * t)
+  g.chest.rotateX(.015 * sin(u * (i ? 1.63 : 1.45)) * t)
+  g.chest.rotateZ(.009 * sin(u*.83) * t)
   if (g.settle === 1) {
     const reacting = i === 2 && g.talking === 7
     const chatting = i < 2 && (g.meal?.conversing || guests[1].talking === 5 || guests[0].talking === 6)
@@ -627,9 +725,6 @@ function update(g, dt, player, h, slide, cat, robot) {
   const lamps = U.roomLights.value
   const light = p.y > 2 || p.z > 0 ? 1 : p.x < -4.6 ? lamps.y : lamps.x
   g.mesh.material.color.setScalar(0.63 + 0.54 * light)
-}
-function playerWithHeight(p, y) {
-  return { x: p.x, y, z: p.z }
 }
 export function bottleDiscarded() {
   const man = guests?.[0], meal = man?.meal

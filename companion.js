@@ -19,7 +19,7 @@ const inside = (x, z) =>
 
 // Two connected floor grids. Stair treads form a single sloping corridor
 // with entrances only at the landings, never through the side rails.
-export function navigation() {
+export function navigation(height = .38) {
   const cells = [],
     grid = new Map(),
     step = 0.16
@@ -40,7 +40,7 @@ export function navigation() {
           obstacles.some(
             (o) =>
               y < o.hi - 0.04 &&
-              y + 0.38 > o.low &&
+              y + height > o.low &&
               abs(o.x - x) < o.w + margin &&
               abs(o.z - z) < o.d + margin,
           )
@@ -171,7 +171,8 @@ export async function companion(bytes) {
   const bounds = new T.Sphere(new T.Vector3(), 0.61 * size)
   const frustum = new T.Frustum(),
     clip = new T.Matrix4()
-  function update(dt, now = performance.now()) {
+  let retryGuest = 0
+  function update(dt, now = performance.now(), guestInWay) {
     clock += dt
     const eye = local(camera.position.x, camera.position.y, camera.position.z)
     const player = new T.Vector3(eye.x, eye.y - 1.66, eye.z)
@@ -249,8 +250,18 @@ export async function companion(bytes) {
       const n = route[0],
         d = hypot(n.x - p.x, n.z - p.z),
         f = min(1, (speed * dt) / max(0.001, d))
-      p.x += (n.x - p.x) * f
-      p.z += (n.z - p.z) * f
+      const x = p.x + (n.x - p.x) * f, z = p.z + (n.z - p.z) * f
+      if (guestInWay?.(p,x,z)) {
+        speed = 0
+        if (clock >= retryGuest) {
+          retryGuest = clock + .7
+          const detour = nav.path(p,route.at(-1),cell => guestInWay(p,cell.x,cell.z))
+          if (detour.length) route = detour
+        }
+      } else {
+        p.x = x
+        p.z = z
+      }
       p.y = stair(p.x, p.z) ? stairY(p.z) : n.y > 2.9 ? 3.13 : 0
     }
     const ramp = stair(p.x, p.z)

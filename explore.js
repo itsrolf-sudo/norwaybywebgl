@@ -1,3 +1,4 @@
+export { guestInWay } from './family.js'
 import { advanceFamily, familyBlocks, bottleDiscarded } from './family.js'
 import { installChecklist } from './checklist.js'
 import { checklistSound } from './sound.js'

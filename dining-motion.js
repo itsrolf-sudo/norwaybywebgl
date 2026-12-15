@@ -154,15 +154,19 @@ function solve(g, side, grip, weight, curl, roll, plant, glass) {
   wrist.z -= 0.11 * arc
   const target = c.clone().lerp(wrist.applyMatrix4(frame), weight)
   const pole = b.clone().sub(a).normalize().lerp(
-    V(sign * (0.79 - 0.22 * roll), -0.88, -0.21).transformDirection(frame), sm(0, 0.72, weight))
+    V(sign * (0.76 - 0.21 * roll + 0.07 * Math.sin(Math.PI * roll)), -0.88, -0.21).transformDirection(frame), sm(0, 0.72, weight))
   const q = hand.getWorldQuaternion(new T.Quaternion()).slerp(orientation, weight)
   plant(joints, target, pole, a, b, c, a.distanceTo(b), b.distanceTo(c), q)
   // Share pronation with the forearm, keeping the solved palm in world space.
   const twist = 0.72 * hand.quaternion.y * hand.quaternion.w * weight
   elbow.rotateY(twist)
   hand.quaternion.premultiply(q.setFromAxisAngle(up, -twist))
-  for (const [joint, tool, bowl] of fingers)
-    joint.quaternion.slerp(glass ? bowl : tool, curl)
+  // Close the proximal joints first and release the fingertips first.
+  for (let j = 0; j < fingers.length; j++) {
+    const [joint, tool, bowl] = fingers[j]
+    const delay = (j % 3) * .055 + (j >= 12 ? .07 : 0)
+    joint.quaternion.slerp(glass ? bowl : tool, sm(delay, 1, curl))
+  }
 }
 
 function relative(frame, inv, from, to, q) {
@@ -210,8 +214,8 @@ export function dine(g, dt, plant) {
   const swallow = sip ? windowed(3.1, 3.39, 3.48, 3.91) : windowed(5.04, 5.29, 5.38, 5.84)
   const cut = windowed(1.53, 1.74, 2.19, 2.38)
   const consume = ramp(3.25, 3.53)
-  const chew = windowed(3.54, 3.8, 5.05, 5.54)
-  const jaw = chew * (0.5 + 0.5 * Math.sin(t * (i ? 12 : 13) + 0.37 * Math.sin(t * 5) + m.food))
+  const chew = windowed(3.54, 3.8, 4.48 + m.rhythm, 5.16)
+  const jaw = chew * (0.5 + 0.5 * Math.sin(t * (i ? 12 : 13) + 0.46 * Math.sin(t * 5 + m.rhythm * 8) + m.food))
   // Lead with the trunk. Keep the pelvis planted and the knife within reach.
   const reach = windowed(0, 0.83, 5.15, 6.1)
   const lean = reach * (sip
@@ -224,12 +228,13 @@ export function dine(g, dt, plant) {
   g.chest.rotateX(0.10 * lean + 0.012 * jaw)
   g.chest.rotateY((sip ? 0.32 : 0.032) * reach * (1 - raise))
   const pitch = (sip ? 0.34 : 0.4) * reach - lean - (sip ? 0.37 : 0.07) * raise - 0.058 * swallow
-  m.neck.rotateX(0.45 * pitch)
-  const angle = sip ? (0.86 + 0.15 * m.wine) * windowed(2.48, 3.07, 3.28, 3.66) : 0
-  g.head.rotateX(0.55 * pitch - 0.012 * jaw - 0.13 * angle)
+  m.neck.rotateX(0.45 * pitch + .026 * swallow)
+  m.neck.rotateZ((i ? -.011 : .012) * jaw)
+  const angle = sip ? (0.86 + 0.15 * m.wine) * windowed(2.49, 3.07 + .45 * m.rhythm, 3.28, 3.65) : 0
+  g.head.rotateX(0.55 * pitch - 0.012 * jaw - 0.13 * angle + .019 * swallow)
   g.head.rotateY(m.offset * 2 * hold * (1 - raise))
   if (!speaking) {
-    g.voice.x = sip ? 0.16 * raise : 0.79 * windowed(2.99, 3.24, 3.38, 3.64) + 0.24 * jaw
+    g.voice.x = sip ? 0.16 * raise : 0.79 * windowed(2.99, 3.24, 3.38, 3.64) + 0.19 * jaw
     g.voice.z = sip ? 0.56 * raise : 0.09 * swallow
     g.voice.w = sip ? 0 : 0.12 * chew
   }
@@ -244,7 +249,7 @@ export function dine(g, dt, plant) {
     const base = V(-0.211, 0.786, i ? 0.722 : 0.726)
     const q = new T.Quaternion().setFromAxisAngle(V(1, 0, 0), -angle)
     const pos = base.clone()
-    pos.y += lift * 0.105
+    pos.y += lift * 0.105 + .016 * Math.sin(raise * Math.PI)
     pos.lerp(lip.clone().sub(V(0, 0.22, -0.038).applyQuaternion(q)), raise)
     pos.x -= (0.037 + m.offset) * Math.sin(Math.PI * raise)
     const matrix = relative(frame, inv, base, pos, q)
@@ -267,10 +272,17 @@ export function dine(g, dt, plant) {
       const tip = V(
         x + m.offset * 0.3 + (side ? -0.025 : 0.003),
         0.839,
-        (i ? 0.589 : 0.593) + z + (side ? 0.016 * Math.sin((t - 1.65) * 13 + m.rhythm) * cut : 0),
+        (i ? 0.589 : 0.593) + z + (side ? 0.014 * Math.sin((t - 1.65) * 13 + m.rhythm) * cut : 0),
       )
       const pos = origin.clone().lerp(tip.addScaledVector(aim, -len), lift)
-      pos.y += 0.038 * Math.sin(lift * Math.PI)
+      pos.y += 0.043 * Math.sin(lift * Math.PI)
+      // Keep the knife tip at the cut while the wrist rocks over the blade.
+      if (side && cut) {
+        const pivot = aim.clone().multiplyScalar(len)
+        aim.y += .07 * cut * Math.cos((t - 1.65) * 13 + m.rhythm)
+        aim.normalize()
+        pos.add(pivot).addScaledVector(aim, -len)
+      }
       if (side) {
         const rest = windowed(2.23, 2.97, 4.2, 4.59)
         pos.x -= 0.069 * rest
@@ -280,7 +292,7 @@ export function dine(g, dt, plant) {
         aim.lerp(V(-0.72, 0.32, -0.62).normalize(), raise).normalize()
         pos.lerp(lip.clone().addScaledVector(aim, -len), raise)
         pos.z += 0.045 * Math.sin(raise * Math.PI)
-        pos.y += (0.031 + m.offset) * Math.sin(raise * Math.PI)
+        pos.y += (0.039 + m.offset * .65) * Math.sin(raise * Math.PI)
         m.morsel.visible = t > 2.35 && t < 3.53
         if (m.morsel.visible) {
           const size = 0.013 * ramp(2.35, 2.53) * (1 - consume)
