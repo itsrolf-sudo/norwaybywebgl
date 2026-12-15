@@ -56,6 +56,7 @@ section .list button:hover{color:#ffcf96}
 @media(pointer:fine){
   #checklist:not(:empty):not(.used)::after{content:"Press Q to open";position:absolute;top:calc(100% + 9px);left:50%;transform:translateX(-50%) rotate(4deg);white-space:nowrap;font:500 11px/1.4 system-ui,sans-serif;letter-spacing:normal;text-transform:none;color:#fff9f1;background:#171520b8;border-radius:12px;padding:3px 8px;pointer-events:none}
 }
+.taskProgress{position:fixed;top:calc(max(17px,env(safe-area-inset-top)) + clamp(30px,min(5vw,7dvh),54px));left:calc(max(18px,env(safe-area-inset-left)) + clamp(53px,min(8.2vw,12dvh),94px) * 1.34);opacity:0;pointer-events:none;padding:7px 12px;border:1px solid #f8dd9e99;background:#173e34;color:#fff3cf;border-radius:24px;box-shadow:0 3px 12px #140e104d;font:600 14px/1.2 system-ui;white-space:pre}
 #checklist:hover,#checklist:focus-visible{transform:rotate(-1deg) scale(1.06)}
 .guide #checklist{visibility:hidden}
 .paper{width:100%;height:100%;display:block;stroke:none;pointer-events:none}

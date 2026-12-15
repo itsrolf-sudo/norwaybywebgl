@@ -480,7 +480,7 @@ export function wineSplash(position,level){
 export function checklistSound(final) {
   if (!ctx || !enabled) return
   // Stagger short, filtered bursts to give the nib a little changing pressure.
-  for(let i=0;i<12;i++)burst(white,master,.068,.021+.014*Math.sin(.87*i)**2,
+  for(let i=0;i<12;i++)burst(white,master,.068,.033+.019*Math.sin(.87*i)**2,
     2700+850*Math.sin(i*1.4),i*.035,'bandpass')
   const bell=(hz,delay,volume)=>{
     const start=ctx.currentTime+delay
@@ -494,11 +494,12 @@ export function checklistSound(final) {
       tone.start(start);tone.stop(start+1.14)
     }
   }
-  bell(880,.39,.043)
-  bell(1318.51,.49,.028)
+  bell(659.25,.21,.069)
+  bell(880,.36,.082)
+  bell(1318.51,.53,.062)
   if(final){
     for(const [i,hz] of [987.77,987.77,987.77,1174.66,1479.98,1975.53].entries())
-      bell(hz,.91+[0,.16,.32,.64,.8,.98][i],.039)
+      bell(hz,.91+[0,.16,.32,.64,.8,.98][i],.06)
   }
 }
 

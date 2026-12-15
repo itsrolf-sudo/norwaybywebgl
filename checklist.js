@@ -67,6 +67,11 @@ export function installChecklist(sound, releaseControls, showAtStart, resumeLook
     mini.setAttribute('aria-label','Christmas dinner checklist, '+lines.filter((_,n)=>done&(1<<n)).length+' of 7 complete')
   }
   tasks.forEach((_,i)=>mark(i))
+  const badge=document.createElement('span')
+  badge.className='taskProgress'
+  badge.setAttribute('role','status')
+  mini.after(badge)
+  let pulse, flash
   let closing=false
   function animate(open){
     const a=mini.getBoundingClientRect(),b=sheet.getBoundingClientRect()
@@ -77,6 +82,8 @@ export function installChecklist(sound, releaseControls, showAtStart, resumeLook
   }
   function open(){
     if(dialog.open || mini.hidden)return
+    pulse?.cancel()
+    flash?.cancel()
     releaseControls()
     if(document.pointerLockElement)document.exitPointerLock()
     mini.style.opacity='0'
@@ -116,11 +123,30 @@ export function installChecklist(sound, releaseControls, showAtStart, resumeLook
   })
   render=i=>{
     mark(i)
+    pulse?.cancel()
+    flash?.cancel()
+    if(!dialog.open){
+      const count=lines.filter(line=>line.classList.contains('done')).length
+      badge.textContent='✓  '+count+' / '+tasks.length
+      const still=reduced()
+      flash=badge.animate([
+        {opacity:0,transform:still?'none':'translateX(-10px) scale(.85)'},
+        {opacity:1,transform:'none',offset:.12},
+        {opacity:1,transform:'none',offset:.81},
+        {opacity:0,transform:'none'}
+      ],{duration:1900,delay:still?0:210,easing:'ease-out'})
+    }
     if(!reduced()){
       lines[i].querySelectorAll('.strike').forEach((path,j)=>{
         path.animate([{strokeDashoffset:1},{strokeDashoffset:0}],{duration:i===2?295:475,delay:310*j,fill:'backwards',easing:'ease-in-out'})
       })
-      if(!dialog.open)mini.animate([{transform:'rotate(-4deg)'},{transform:'translate(6%,6%) rotate(2deg) scale(1.15)'},{transform:'rotate(-4deg)'}],{duration:760,easing:'ease-out'})
+      if(!dialog.open)pulse=mini.animate([
+        {transform:'rotate(-4deg)'},
+        {transform:'translate(27%,23%) rotate(3deg) scale(1.52)',offset:.21},
+        {transform:'translate(21%,19%) rotate(-3deg) scale(1.4)',offset:.38},
+        {transform:'translate(21%,19%) rotate(-2deg) scale(1.4)',offset:.72},
+        {transform:'rotate(-4deg)'}
+      ],{duration:1420,easing:'ease-in-out'})
     }
     sound(done===127)
     if(done===127){
