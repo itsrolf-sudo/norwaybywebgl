@@ -308,6 +308,10 @@ void main(){
 const fs =
   common +
   `
+#ifdef WINDOW
+uniform vec4 focusPoint;
+uniform vec3 focusScale;
+#endif
 #ifdef GROUND
 uniform sampler2DShadow stagDepth;
 uniform mat4 stagMatrix;
@@ -351,7 +355,15 @@ void main(){
    float shine=pow(sat(dot(room(r),normalize(delta))),18.);
    col+=vec3(1.,.36,.083)*fire1*shine*(1.25+.15*sin(tm*12.))/(.29+dot(delta,delta));
  }
- gl_FragColor=vec4(col,m>8.5?.69:.069+.31*fresnel);
+ float alpha=m>8.5?.69:.069+.31*fresnel;
+ if(focusPoint.w>0.){
+   vec3 u=abs(room(w-focusPoint.xyz))*focusScale;
+   float edge=focusScale.x==focusScale.z ? max(length(u.xz),u.y) : max(max(u.x,u.y),u.z);
+   float selected=1.-smoothstep(.81,1.,edge);
+   col+=vec3(1.,.78,.41)*selected*(.25+.35*fresnel);
+   alpha+=.11*selected;
+ }
+ gl_FragColor=vec4(col,alpha);
  return;
  #endif
  #ifdef TREE

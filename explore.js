@@ -1,3 +1,9 @@
+import { switches } from './switches.js'
+import { doorOffset, stove } from './sauna.js'
+import { chassis } from './matrix.js'
+import { wineFocus } from './wine-service.js'
+import { mealFocus } from './dinner.js'
+import { pantryFocus } from './pantry.js'
 import { updateSanta } from './santa.js'
 import {tableSound} from './sound.js'
 export { guestInWay } from './family.js'
@@ -164,6 +170,28 @@ function look(x, y) {
 const speakerId = 4 + taps.length, bowlId = speakerId + 1
 const speaker = new T.Vector3(), dirA9 = new T.Vector3()
 const switchId = bowlId + 2, saunaId = switchId + 2
+// Half extents follow the cabin axes, even for objects batched into one mesh.
+function mark(pos,x,y,z,dy=0) {
+  U.focusPoint.value.set(pos.x,pos.y+dy,pos.z,1)
+  U.focusScale.value.set(1/x,1/y,1/z)
+}
+function showFocus(){
+  U.focusPoint.value.w=0
+  if(!active || interact<0 || $('tasks').open)return
+  if(interact===1002)return wineFocus(mark)
+  if(interact===1001)return mealFocus(mark)
+  if(interact===1000)return mark(chassis.position,.198,.087,.198,.071)
+  if(interact===saunaId+1)return mark(stove,.32,.53,.32,-.36)
+  if(interact===saunaId)return mark(world(5.72+doorOffset,1.23,-10.075),.61,1.22,.125)
+  if(interact>=switchId)return mark(switches[interact-switchId].position,.05,.069,.062)
+  if(interact===bowlId+1)return pantryFocus(kitchenLabel,mark)
+  if(interact===bowlId)return mark(world(bowl.x,.058,bowl.z),.16,.06,.16)
+  if(interact===speakerId)return mark(speaker,.47,.55,.29)
+  if(interact>=4)return mark(taps[interact-4].head,.12,.21,.19,-.04)
+  if(interact===3)return mark(bin.position,.23,.29,.22,-.19)
+  if(interact===2)return mark(television.position,.9,.5,.11)
+  mark(fires[interact],.68,.47,.52,.08)
+}
 function interactNearby() {
   if (interact === 1002) return useWine()
   if (interact === 1001) return useMeal(tableSound)
@@ -472,6 +500,7 @@ export function advance(dt, t, cat) {
     interact = 1002
     msg = wine
   }
+  showFocus()
   $('sip').hidden = !active || !canSip() || msg==='Take a sip'
   if ($('label').textContent !== msg) $('label').textContent = msg
   $('action').hidden = interact < 0 || !active

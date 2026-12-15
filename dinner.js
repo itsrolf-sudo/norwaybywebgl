@@ -126,6 +126,10 @@ export const portions = new T.Vector2(1,1)
 const seats = [],
   origin = new T.Matrix4(),
   matrix = new T.Matrix4()
+const selectedPlate = new T.Vector3()
+export function mealFocus(mark){
+  mark(action===back || action===take ? counter : selectedPlate,.166,.047,.166,.045)
+}
 const counter = new T.Vector3(),
   point = new T.Vector3(),
   dir = new T.Vector3()
@@ -227,6 +231,7 @@ export function updateMeal(camera, dt, available, tableSound) {
       const score = point.normalize().dot(dir)
       if (score <= best) continue
       best = score
+      selectedPlate.setFromMatrixPosition(seats[i])
       plateScore = score
       slot = -1
       if (playerSeat(i)) {
@@ -271,6 +276,7 @@ export function updateMeal(camera, dt, available, tableSound) {
     for (const pose of seats) {
       point.setFromMatrixPosition(pose).sub(camera.position)
       if (point.lengthSq() < 4.3 && point.normalize().dot(dir) > 0.78) {
+        selectedPlate.setFromMatrixPosition(pose)
         action = serve
         break
       }

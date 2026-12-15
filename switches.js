@@ -6,7 +6,7 @@ import { switchClick } from './sound.js'
 
 // The right-hand timber lining and the last window post before the counter.
 // Local +Z faces into the room. Both parts pivot in the same wall frame.
-const switches = [
+export const switches = [
   { name: 'living room', x: 4.894, z: -5.4, facing: -1 },
   { name: 'kitchen', x: -9.027, z: -8.35, facing: 1 },
 ]

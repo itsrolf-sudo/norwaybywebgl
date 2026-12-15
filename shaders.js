@@ -336,7 +336,8 @@ export const finish =
   `
 uniform vec3 bowl;
 uniform vec4 saunaPlume;
-uniform vec4 wineVision, wineOptics;
+uniform vec4 wineVision, wineOptics, focusPoint;
+uniform vec3 focusScale;
 uniform float fire1;
 // An isotropic shell of jittered star cells. Evaluate at full resolution
 // only on sky pixels. A finite pixel footprint suppresses subpixel sparkle.
@@ -466,6 +467,16 @@ void main(){
    theta+=2.4;
   }
   c*=max(.32,1.-occ*.134);
+  // Reuse the visible surface position so occluders hide the selection.
+  if(focusPoint.w>0. && d<4.5){
+    vec3 q=p-focusPoint.xyz;
+    vec3 local=vec3(.924909*q.x+.380188*q.z,q.y,.924909*q.z-.380188*q.x);
+    vec3 u=abs(local)*focusScale;
+    float edge=focusScale.x==focusScale.z ? max(length(u.xz),u.y) : max(max(u.x,u.y),u.z);
+    float mask=(1.-smoothstep(.81,1.,edge))*focusPoint.w;
+    float rim=1.-abs(dot(normal,rd));
+    c+=mask*(c*.19+vec3(1.,.78,.41)*(.038+.082*rim*rim));
+  }
  }
  vec3 a=texture(airmap,st).xyz;
  if(abs(a.z-min(d,5210.))>max(5.,d*.18))a.xy*=sat(d/max(.1,a.z));

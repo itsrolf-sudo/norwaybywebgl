@@ -99,6 +99,7 @@ export function glassTarget(p,best){
   return selected
 }
 
+export const placementPoint=()=>destination
 function site(p){
   if(dir.y>-.13)return false
   for(const [cx,cz,y,width,depth,props] of tops){

@@ -7,7 +7,8 @@ const hx = 5.72,
   hz = -7.98,
   black = 0x1d1a19,
   pine = 0xc48754
-let interior, leaf, mist, handle, stove, aperture, windowBox
+let interior, leaf, mist, handle, aperture, windowBox
+export let stove
 let target = false,
   power = false,
   slide = 0,

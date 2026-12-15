@@ -1,4 +1,4 @@
-import { setupGlassware, glassTarget, pickGlass, updateGlass, carryingGlass, sipGlass, putGlass } from './glass-carry.js'
+import { placementPoint, setupGlassware, glassTarget, pickGlass, updateGlass, carryingGlass, sipGlass, putGlass } from './glass-carry.js'
 import { diners, consuming, plateScore, playerSeat } from './dinner.js'
 import { complete } from './checklist.js'
 import * as T from 'three'
@@ -302,6 +302,18 @@ function begin(kind, id) {
     start: b.position.clone(),
     rotation: b.quaternion.clone(),
     scale: b.scale.x,
+  }
+}
+export function wineFocus(mark){
+  const {kind,id}=motion || action
+  if(kind==='pickup'||kind==='pour') return mark(glasses[id].base,.055,.123,.055,.115)
+  if(kind==='discard') return mark(bin.position,.23,.27,.22,-.19)
+  if(kind==='table') return mark(spots[held].p,.091,.04,.091,-.14)
+  if(kind==='put') return mark(placementPoint(),.073,.035,.073)
+  if(kind==='rack') return mark(homes[held].p,.065,.054,.18)
+  if(kind==='take') {
+    if(placed[id]) return mark(bottles[id].position,.056,.18,.056)
+    mark(bottles[id].position,.055,.054,.18)
   }
 }
 export function useWine() {

@@ -129,6 +129,11 @@ export function pantryPrompt(p,camera,doorOnly=false){
   if(carry)return store
   return opened?close:open
 }
+export function pantryFocus(label,mark){
+  if(label===pickup || label===putBack) return mark(origin,.208,.245,.17,.226)
+  if(label===store) return mark(world(...shelf),.22,.25,.2,.22)
+  mark(world(X,1.29,Z),.515,.705,opened ? .53 : .09)
+}
 export function startPantry(label,sound){
   if(!label||action||label.startsWith('Step'))return
   if(label!==open&&label!==close){
