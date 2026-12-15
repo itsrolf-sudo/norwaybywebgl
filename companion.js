@@ -1,3 +1,4 @@
+import { yieldRoute } from './cat-priority.js'
 import { bowl, installFood, consume } from './feeding.js'
 import { catSize } from './finishes.js'
 import * as T from 'three'
@@ -82,14 +83,16 @@ export function navigation(height = .38) {
   const parent = new Int32Array(cells.length),
     queue = new Int32Array(cells.length)
   function path(p, target, avoid) {
-    const start = nearest(p),
-      goal = nearest(target)
+    const start = nearest(p)
+    const refuge = typeof target === 'function'
+    let goal = refuge ? null : nearest(target)
     parent.fill(-1)
     parent[start.id] = start.id
     queue[0] = start.id
     let end = 1
     for (let k = 0; k < end; k++) {
       const c = cells[queue[k]]
+      if (refuge && target(c)) { goal = c; break }
       if (c === goal) break
       for (const n of c.links)
         if (parent[n.id] < 0 && !avoid?.(n)) {
@@ -97,6 +100,7 @@ export function navigation(height = .38) {
           queue[end++] = n.id
         }
     }
+    if (!goal) return null
     const route = []
     if (parent[goal.id] < 0) return route
     for (let n = goal.id; n !== start.id; n = parent[n]) route.push(cells[n])
@@ -172,8 +176,8 @@ export async function companion(bytes) {
   const bounds = new T.Sphere(new T.Vector3(), 0.61 * size)
   const frustum = new T.Frustum(),
     clip = new T.Matrix4()
-  let retryGuest = 0
-  function update(dt, now = performance.now(), guestInWay) {
+  let retryGuest = 0, nextScan = 0, resumeAt = 0, yielding = false, destination
+  function update(dt, now = performance.now(), guestInWay, guests) {
     clock += dt
     const eye = local(camera.position.x, camera.position.y, camera.position.z)
     const player = new T.Vector3(eye.x, eye.y - 1.66, eye.z)
@@ -182,52 +186,71 @@ export async function companion(bytes) {
       lastMotion = clock
       previous.copy(player)
     }
-    if (!feeding && bowl.full && now >= bowl.readyAt) {
-      route = nav.path(p, station)
-      route.push(station)
-      following = false
-      feeding = true
-    }
-    const chasing =
-      !feeding &&
-      indoors &&
-      (clock - lastMotion < 8 || (following && route.length > 0 && distance(p, player) > 1.14))
-    if (chasing !== following) {
-      following = chasing
-      route = []
-      nextPlan = 0
-      rest = clock + 1
+    if (clock >= nextScan && (guests || yielding)) {
+      nextScan = clock + .12
+      const escape = guests && yieldRoute(nav,guests,p,route,player,yielding)
+      if (escape) {
+        if (!yielding) destination = route.at(-1)
+        yielding = true
+        resumeAt = clock + .85
+        route = escape
+      } else if (yielding && clock >= resumeAt) {
+        yielding = false
+        route = destination ? nav.path(p,destination) : []
+        if (feeding && route.at(-1) !== station) route.push(station)
+        nextPlan = 0
+      }
     }
     const gap = distance(p, player)
-    if (!feeding && following && clock >= nextPlan) {
-      route = gap > 1.06 ? nav.path(p, player) : []
-      while (route.length && distance(route.at(-1), player) < 0.88) route.pop()
-      nextPlan = clock + 0.38
-    } else if (!feeding && settled === 0 && !following && !route.length && clock > rest) {
-      const [x, z, y = 0] = spots[Math.floor(Math.random() * spots.length)]
-      route = nav.path(p, { x, z, y })
-      rest = clock + 2
-    }
+    if (!yielding) {
+      if (!feeding && bowl.full && now >= bowl.readyAt) {
+        route = nav.path(p, station)
+        route.push(station)
+        following = false
+        feeding = true
+      }
+      const chasing =
+        !feeding &&
+        indoors &&
+        (clock - lastMotion < 8 || (following && route.length > 0 && distance(p, player) > 1.14))
+      if (chasing !== following) {
+        following = chasing
+        route = []
+        nextPlan = 0
+        rest = clock + 1
+      }
+      if (!feeding && following && clock >= nextPlan) {
+        route = gap > 1.06 ? nav.path(p, player) : []
+        while (route.length && distance(route.at(-1), player) < 0.88) route.pop()
+        nextPlan = clock + 0.38
+      } else if (!feeding && settled === 0 && !following && !route.length && clock > rest) {
+        const [x, z, y = 0] = spots[Math.floor(Math.random() * spots.length)]
+        route = nav.path(p, { x, z, y })
+        rest = clock + 2
+      }
+    } else if (started !== null) started += dt*1000
     while (route.length && distance(route[0], p) < (route[0] === station ? 0.002 : 0.115)) {
       route.shift()
       if (!route.length) rest = clock + 3 + Math.random() * 6
     }
-    let pace = 0
+    let pace = 0, pivot = 0
     if (route.length) {
       const n = route[0],
         ahead = route.length > 1 ? route[1] : n
       const angle = atan2((n.x + ahead.x) * 0.5 - p.x, (n.z + ahead.z) * 0.5 - p.z)
       const turn = atan2(sin(angle - yaw), cos(angle - yaw))
-      yaw += clamp(turn, -4 * dt, 4 * dt)
-      const cruise = feeding ? 1.04 : following ? clamp((gap - 0.72) * 1.1, 0.38, 1.27) : 0.52
-      const stairPace = feeding ? 0.68 : 0.48
+      if (yielding) pivot = min(1,abs(turn))
+      const turnLimit = (yielding ? 5.8 : 4) * dt
+      yaw += clamp(turn, -turnLimit, turnLimit)
+      const cruise = yielding ? 1.65 : feeding ? 1.04 : following ? clamp((gap - 0.72) * 1.1, 0.38, 1.27) : 0.52
+      const stairPace = yielding ? 1.18 : feeding ? 0.68 : 0.48
       pace = min(stair(p.x, p.z) ? stairPace : cruise, route.length * 0.24) * max(0, cos(turn))
-      if (!feeding && indoors && gap < 0.61 * size) {
+      if (!yielding && !feeding && indoors && gap < 0.61 * size) {
         pace = 0
         route = []
       }
     }
-    if (feeding && !route.length) {
+    if (!yielding && feeding && !route.length) {
       const delta = -Math.PI / 2 - yaw
       const turn = atan2(sin(delta), cos(delta))
       yaw += clamp(turn, -3 * dt, 3 * dt)
@@ -244,9 +267,10 @@ export async function companion(bytes) {
           }
         }
       }
-    } else if (!feeding) settled = max(0, settled - dt * 1.65)
+    } else if (yielding || !feeding) settled = max(0, settled - dt * 1.65)
     if (settled > 0) pace = 0
-    speed += clamp(pace - speed, -3.8 * dt, 2.1 * dt)
+    speed += clamp(pace - speed, -3.8 * dt, (yielding ? 3.6 : 2.1) * dt)
+    if (yielding && (!route.length || pivot >= .99)) speed = 0
     if (route.length) {
       const n = route[0],
         d = hypot(n.x - p.x, n.z - p.z),
@@ -254,7 +278,10 @@ export async function companion(bytes) {
       const x = p.x + (n.x - p.x) * f, z = p.z + (n.z - p.z) * f
       if (guestInWay?.(p,x,z)) {
         speed = 0
-        if (clock >= retryGuest) {
+        // A second human may have entered the escape path since the
+        // previous scan. Replan from here, keeping the original activity.
+        if (yielding) route = []
+        else if (clock >= retryGuest) {
           retryGuest = clock + .7
           const detour = nav.path(p,route.at(-1),cell => guestInWay(p,cell.x,cell.z))
           if (detour.length) route = detour
@@ -266,11 +293,11 @@ export async function companion(bytes) {
       p.y = stair(p.x, p.z) ? stairY(p.z) : n.y > 2.9 ? 3.13 : 0
     }
     const ramp = stair(p.x, p.z)
-    const moving = clamp(speed / 0.29, 0, 1)
+    const moving = clamp(max(speed / 0.29,pivot*.68), 0, 1)
     blend += (moving - blend) * (1 - Math.exp(-dt * 13))
     idle.weight = 1 - blend
     walk.weight = blend
-    walk.timeScale = (speed * Math.hypot(1, ramp ? 0.694 : 0)) / (scale * 1.07)
+    walk.timeScale = (max(speed,pivot*.36) * Math.hypot(1, ramp ? 0.694 : 0)) / (scale * 1.07)
     mixer.update(dt)
     const delta = atan2(player.x - p.x, player.z - p.z) - yaw
     const gaze =
@@ -308,6 +335,7 @@ export async function companion(bytes) {
   }
   update(0)
   function reset(){
+    yielding=false; nextScan=resumeAt=0; destination=null
     feeding=following=false
     settled=speed=clock=nextPlan=blend=retryGuest=0
     started=null

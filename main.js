@@ -337,7 +337,7 @@ function tick(ms) {
   last = ms
   time += dt
   explorer.advance(dt, time, pet?.p)
-  pet?.update(dt, undefined, explorer.guestInWay)
+  pet?.update(dt, undefined, explorer.guestInWay, explorer.movingFamily())
   if (camera.position.distanceToSquared(shadowCenter) > 570) refreshLighting()
   draw(time)
   frameIndex++

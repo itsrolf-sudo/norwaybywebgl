@@ -326,7 +326,7 @@ async function prepare() {
     ...g,p:g.p.clone(),route:g.route.slice(),pose:g.pose.slice()
   }))
   guests = people
-  if (DEBUG) Object.assign(window, { family: guests, advanceFamily, television })
+  if (DEBUG) Object.assign(window, { family: guests, advanceFamily, television, guestInWay })
 }
 
 export function familyProgress(final) {
@@ -356,6 +356,7 @@ export function familyBlocks(p, h, playerStep = false) {
     (distance(g.p,p) < .46 || (g.shins && distance(g.shins,p) < .39)))
 }
 // Test the swept step, including the space a guest is moving into at a chair.
+export const movingFamily = () => requested ? guests : null
 export function guestInWay(p, x, z) {
   if (!requested || !guests) return false
   for (const g of guests) {
@@ -642,7 +643,7 @@ function update(g, dt, player, h, slide, cat, robot) {
         passOutside(g,player)
         g.retryAt = clock + .7
       }
-      if (g.wait > .55 && g.inside && !stair && clock >= g.retryAt) {
+      if (g.wait > (cat && distance(p,cat)<.48 ? 1.5 : .55) && g.inside && !stair && clock >= g.retryAt) {
         routeInside(g, n => (abs(n.y - h)<1.45 && distance(n,player)<.56) ||
           (cat && abs(n.y - cat.y) < .7 && distance(n, cat) < .49) ||
           (robot && n.y < .7 && distance(n, robot) < .47) ||
