@@ -76,7 +76,7 @@ await p.evaluate(()=>{
  assert(camera.position.distanceTo(V(0,2.45,0))<.01,'spawn')
  assert(eveningPhase()===0 && U.dusk.value===0,'daylight')
  assert(!family.some(g=>g.active||g.meal||g.settle||g.body.visible),'family')
- assert(window.santa && rounds.filter(o=>o===santa.collider).length===1,'Santa')
+ assert(!window.santa && !rounds.some(o=>Math.hypot(o.x-world(2.27,0,7.46).x,o.z-world(2.27,0,7.46).z)<.01),'Santa returned')
  assert(!document.querySelector('[data-task].done') && !document.querySelector('#checklist').hidden,'checklist')
  assert(!wineState.levels.some(Boolean)&&wineState.remaining.every(x=>x===750),'wine')
  assert(U.mealState.value===0&&scene.getObjectByName('Original table settings').visible,'food')

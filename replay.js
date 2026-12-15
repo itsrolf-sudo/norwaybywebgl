@@ -4,7 +4,6 @@ import { resetDaylight, U } from './main.js'
 import { resetEvening } from './evening.js'
 import { resetFamily } from './family.js'
 import { resetChecklist } from './checklist.js'
-import { resetSanta } from './santa.js'
 import { resetFlyby } from './flyby.js'
 import { resetBowl } from './feeding.js'
 import { resetDinner } from './dinner.js'
@@ -61,6 +60,5 @@ export function restartDay(){
   U.saunaPlume.value.w=0
   slider.position.setScalar(0)
   resetEvening()
-  resetSanta()
   resetDaylight()
 }
