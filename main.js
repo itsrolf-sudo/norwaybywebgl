@@ -669,6 +669,7 @@ async function init() {
   const vinylStart = samples.length - 3 * new DataView(vinylData.buffer).getUint16(0, true)
   const split = circuits.length - (samples.length - vinylStart) / 3
   lodge.lodge(samples.subarray(0, vinylStart), undefined, circuits.subarray(0, split))
+  ;(await import("./jul.js")).jul()
   counterDinner(dinnerData, geo, scene, U.mealState)
   const { displayVinyl } = await import('./vinyl.js')
   displayVinyl(vinylData, samples.slice(vinylStart), circuits.subarray(split))
