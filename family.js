@@ -606,6 +606,16 @@ function update(g, dt, player, h, slide, cat, robot) {
       }
     }
   }
+  if (i === 0 && (g.talking === 11 || g.binFocus > .001)) {
+    const focus = g.binFocus = T.MathUtils.damp(g.binFocus || 0, g.talking === 11 ? 1 : 0, 6, step)
+    const localEye = body.worldToLocal(camera.position.clone())
+    const yaw = clamp(atan2(localEye.x, localEye.z), -.98, .98)
+    g.binYaw = T.MathUtils.damp(g.binYaw ?? yaw, yaw, 5, step)
+    g.chest.rotateY(.17 * g.binYaw * focus)
+    g.head.rotateY((.83 * g.binYaw - .13 * sin(u * .71)) * focus)
+    g.head.rotateX((-.105 + .022 * sin(u * 3.1)) * focus)
+    g.head.rotateZ(.032 * sin(u * 1.8) * focus)
+  }
   if ((!g.meal || g.meal.done || g.meal.paused) && g.voice?.y) {
     const emphasis = g.voice.y
     g.head.rotateX(0.052 * emphasis * sin(u * 5.2))
@@ -621,6 +631,28 @@ function update(g, dt, player, h, slide, cat, robot) {
 function playerWithHeight(p, y) {
   return { x: p.x, y, z: p.z }
 }
+export function bottleDiscarded() {
+  const man = guests?.[0], meal = man?.meal
+  if (!meal || man.settle !== 1 || meal.binCue || (meal.done && guests[1].meal.done)) return
+  meal.binCue = performance.now() / 1000 + 0.5
+  tryBinComment(man)
+}
+
+// Never interrupt a mouth contact or overwrite a pending dinner conversation.
+function tryBinComment(man) {
+  const m = man.meal
+  if (!m.binCue || m.binPlayed || m.conversing) return
+  // Hands may hold a pose, but never leave a fork or glass at his lips.
+  if (!m.done && (m.sip ? m.t >= 1.32 && m.t < 4.65 : m.t >= 2.28 && m.t < 5.84)) return
+  const previous = m.paused
+  m.paused = 'bin'
+  m.binPlayed = true
+  Promise.resolve(exchange([man], 11, () => man.settle === 1, m.binCue)).finally(() => {
+    m.paused = previous
+    man.voice.set(0, 0, 0, 0)
+  })
+}
+
 export function advanceFamily(dt, player, h, slide, cat, robot) {
   if (!requested || !guests) return false
   if (boyContact && (h < 3 || distance(player, guests[2].p) > 0.67)) boyContact = false
@@ -638,6 +670,7 @@ export function advanceFamily(dt, player, h, slide, cat, robot) {
   }
   const [man,woman,boy] = guests
   const meal = man.meal
+  if (meal?.binCue && !meal.binPlayed) tryBinComment(man)
   if (meal?.paused === 'second' && !meal.secondBitePlayed) {
     meal.secondBitePlayed = meal.conversing = true
     Promise.resolve(exchange([man], 10)).finally(() => {

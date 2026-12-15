@@ -1,4 +1,4 @@
-import { advanceFamily, familyBlocks } from './family.js'
+import { advanceFamily, familyBlocks, bottleDiscarded } from './family.js'
 import { installChecklist } from './checklist.js'
 import { checklistSound } from './sound.js'
 import { updateWine, useWine, carryingWine, discardingWine } from './wine-service.js'
@@ -460,7 +460,7 @@ export function advance(dt, t, cat) {
     interact = 1001
     msg = meal
   }
-  const wine = updateWine(dt,p,feet<.3 && !handsBusy() && !holdingMeal(),atBin)
+  const wine = updateWine(dt,p,feet<.3 && !handsBusy() && !holdingMeal(),atBin,bottleDiscarded)
   if (wine) {
     interact = 1002
     msg = wine

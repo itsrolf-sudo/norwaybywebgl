@@ -59,6 +59,45 @@ const { chromium } = require('playwright-core')
     }
     await p.waitForFunction(() => window.family[1].meal !== undefined, null, { timeout: 60000 })
     await p.evaluate(() => {
+      window.ticks = (n) => {
+        for (let i = 0; i < n; i++) advance(0.04, 1 + i * 0.04)
+      }
+      window.aimAt = (x, z, X, Y, Z) => {
+        go(5)
+        camera.position.copy(world(x, 1.66, z))
+        look(
+          (0.016 - Math.atan2(x - X, z - Z) + 0.39) / 0.00221,
+          (-0.124 - Math.atan2(Y - 1.66, Math.hypot(x - X, z - Z))) / 0.00217,
+        )
+        ticks(2)
+        console.log(document.getElementById('label').textContent)
+      }
+      window.rack = (i) => aimAt(-5.48, -5.32, -4.589, 1.74 - i * 0.11, -5.32)
+      window.glass = (i) => {
+        let s = i < 3 ? -1 : 1,
+          z = -5.128 + ((i % 3) - 1) * 0.941 - s * 0.211
+        aimAt(-6.948 + s * 1.57, z - 0.3, -6.948 + s * 0.166, 1.006, z)
+      }
+    })
+    const press = async (n) => {
+      await p.keyboard.press('e')
+      await p.evaluate((n) => ticks(n), n)
+    }
+    const discard = async id => {
+      await p.evaluate(id => { rack(id); wineState.remaining[id] = 0 }, id)
+      await press(20)
+      await p.evaluate(() => aimAt(-4.96,-7.55,-4.01,.54,-6.775))
+      await press(28)
+    }
+    await p.evaluate(() => { family[0].meal.t = -0.55 })
+    await discard(0)
+    await p.waitForFunction(() => family[0].talking === 11)
+    await discard(2)
+    await p.evaluate(() => {
+      if (family[0].meal.paused !== 'bin' || family[0].meal.food) throw Error('Disposal pause')
+    })
+    await p.waitForFunction(() => !family[0].meal.paused)
+    await p.evaluate(() => {
       const m = family[0].meal
       for (let j = 0; j < 1200 && !m.paused; j++) advanceFamily(.04,{x:0,z:0},0,0)
       if (m.food !== 2 || m.paused !== 'second' || m.t >= 0 || m.morsel.visible)
@@ -127,31 +166,6 @@ const { chromium } = require('playwright-core')
       }
       if (family[2].pendingTV) throw Error('TV cooldown failed')
     })
-    await p.evaluate(() => {
-      window.ticks = (n) => {
-        for (let i = 0; i < n; i++) advance(0.04, 1 + i * 0.04)
-      }
-      window.aimAt = (x, z, X, Y, Z) => {
-        go(5)
-        camera.position.copy(world(x, 1.66, z))
-        look(
-          (0.016 - Math.atan2(x - X, z - Z) + 0.39) / 0.00221,
-          (-0.124 - Math.atan2(Y - 1.66, Math.hypot(x - X, z - Z))) / 0.00217,
-        )
-        ticks(2)
-        console.log(document.getElementById('label').textContent)
-      }
-      window.rack = (i) => aimAt(-5.48, -5.32, -4.589, 1.74 - i * 0.11, -5.32)
-      window.glass = (i) => {
-        let s = i < 3 ? -1 : 1,
-          z = -5.128 + ((i % 3) - 1) * 0.941 - s * 0.211
-        aimAt(-6.948 + s * 1.57, z - 0.3, -6.948 + s * 0.166, 1.006, z)
-      }
-    })
-    const press = async (n) => {
-      await p.keyboard.press('e')
-      await p.evaluate((n) => ticks(n), n)
-    }
     for (const side of [-1, 1]) {
       await p.evaluate((s) => {
         aimAt(-6.94, -3.03, -6.948 + s * 0.299, 0.792, -4.187)

@@ -191,7 +191,10 @@ export function dine(g, dt, plant) {
     m.newFood = m.newWine = m.done = false
     schedule(m)
   }
-  if (m.done || m.paused) return
+  const speaking = m.paused === 'bin'
+  if (m.done || (m.paused && !speaking)) return
+  // Keep IK attached to held objects while the mixer updates the seated pose.
+  if (speaking) dt = 0
   const prev = m.t,
     t = (m.t += dt * m.speed)
   if (t < 0) return
@@ -225,9 +228,11 @@ export function dine(g, dt, plant) {
   const angle = sip ? (0.86 + 0.15 * m.wine) * windowed(2.48, 3.07, 3.28, 3.66) : 0
   g.head.rotateX(0.55 * pitch - 0.012 * jaw - 0.13 * angle)
   g.head.rotateY(m.offset * 2 * hold * (1 - raise))
-  g.voice.x = sip ? 0.16 * raise : 0.79 * windowed(2.99, 3.24, 3.38, 3.64) + 0.24 * jaw
-  g.voice.z = sip ? 0.56 * raise : 0.09 * swallow
-  g.voice.w = sip ? 0 : 0.12 * chew
+  if (!speaking) {
+    g.voice.x = sip ? 0.16 * raise : 0.79 * windowed(2.99, 3.24, 3.38, 3.64) + 0.24 * jaw
+    g.voice.z = sip ? 0.56 * raise : 0.09 * swallow
+    g.voice.w = sip ? 0 : 0.12 * chew
+  }
   g.head.updateWorldMatrix(true, false)
   const frame = g.body.matrixWorld,
     inv = frame.clone().invert()

@@ -422,7 +422,7 @@ function score(point, max) {
   if (delta.lengthSq() > max * max) return -1
   return delta.normalize().dot(dir)
 }
-export function updateWine(dt, p, available, atBin) {
+export function updateWine(dt, p, available, atBin, onDiscard) {
   if (!liquid) init()
   age += dt
   action = null
@@ -432,7 +432,9 @@ export function updateWine(dt, p, available, atBin) {
     if (!ripple) rippling = -1
   }
   if (motion) {
+    const discarding = discardingWine()
     animate(dt)
+    if (discarding && !motion) onDiscard()
     if (motion?.kind === 'pour') return 'Stop pouring'
     return
   }
