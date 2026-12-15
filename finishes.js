@@ -39,7 +39,9 @@ float catContact(vec3 pos, float up){
  }
  return 1.-min(.88,shade);
 }
+uniform vec3 guidance;
 #ifdef DINNER
+varying float plateCue;
 uniform sampler2D dinnerMap;
 varying vec3 dishPosition;
 #endif

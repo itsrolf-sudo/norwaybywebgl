@@ -35,6 +35,7 @@ export function restartDay(){
   resetProps()
   resetDinner()
   resetWine()
+  U.guidance.value.setScalar(0)
   resetYarn()
   resetPantry()
   resetVacuum()

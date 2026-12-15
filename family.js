@@ -1,3 +1,4 @@
+import { queueDisposal, playDisposal } from './guidance.js'
 import { servingDialogue } from './serving-dialogue.js'
 import { servingGuest } from './wine-service.js'
 import { places, guestSeats } from './seating.js'
@@ -730,7 +731,7 @@ function update(g, dt, player, h, slide, cat, robot) {
     if (g.voice.y < 0.001) g.voice.y = 0
   }
   const refill = g.meal?.seconds && (g.meal.newFood || g.meal.newWine)
-  if (!body.visible && g.talking !== 14 && !refill && (!g.meal || g.meal.done || g.meal.paused)) return
+  if (!body.visible && g.talking !== 11 && g.talking !== 14 && !refill && (!g.meal || g.meal.done || g.meal.paused)) return
   const handling = d < 4 && g.meal && !g.meal.done && g.meal.t >= 0
   const interval = !body.visible ? .095 : d > 14 ? .05 : d > 9 || (g.settle === 1 && !handling) ? .032 : 0
   if (g.elapsed < interval) return
@@ -865,25 +866,7 @@ function update(g, dt, player, h, slide, cat, robot) {
   g.mesh.material.color.setScalar(0.63 + 0.54 * light)
 }
 export function bottleDiscarded() {
-  const man = guests?.[0], meal = man?.meal
-  if (!meal || man.settle !== 1 || meal.binCue || (meal.done && guests[1].meal.done)) return
-  meal.binCue = performance.now() / 1000 + 0.5
-  tryBinComment(man)
-}
-
-// Never interrupt a mouth contact or overwrite a pending dinner conversation.
-function tryBinComment(man) {
-  const m = man.meal
-  if (!m.binCue || m.binPlayed || m.conversing) return
-  // Hands may hold a pose, but never leave a fork or glass at his lips.
-  if (!m.done && (m.sip ? m.t >= 1.32 && m.t < 4.65 : m.t >= 2.28 && m.t < 5.84)) return
-  const previous = m.paused
-  m.paused = 'bin'
-  m.binPlayed = true
-  Promise.resolve(exchange([man], 11, () => man.settle === 1, m.binCue)).finally(() => {
-    m.paused = previous
-    man.voice.set(0, 0, 0, 0)
-  })
+  if (requested) queueDisposal(guests?.[0], performance.now()/1000)
 }
 
 function finishedSeconds(g) {
@@ -911,7 +894,7 @@ export function advanceFamily(dt, player, h, slide, cat, robot) {
   advanceEvening(man,woman,dt)
   if (man.meal?.done && woman.meal?.done) firstDinnerFinished=true
   const meal = man.meal
-  if (meal?.binCue && !meal.binPlayed) tryBinComment(man)
+  playDisposal(man, exchange)
   if (meal?.paused === 'second' && !meal.secondBitePlayed) {
     meal.secondBitePlayed = meal.conversing = true
     Promise.resolve(exchange([man], 10)).finally(() => {

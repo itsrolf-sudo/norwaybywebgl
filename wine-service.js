@@ -55,6 +55,7 @@ let held = -1,
 export const servingGuest = () =>
   (motion?.kind === 'pour' || motion?.kind === 'recover') && guestSeats.includes(motion.id)
 export const discardingWine = () => motion?.kind === 'discard'
+export const holdingEmptyBottle = () => held >= 0 && remaining[held] === 0 && !discardingWine()
 export const carryingWine = () => held >= 0 || !!motion || carryingGlass()
 
 function init() {

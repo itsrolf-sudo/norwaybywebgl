@@ -211,6 +211,8 @@ const vs =
 attribute vec4 surface;
 #ifdef DINNER
 varying vec3 dishPosition;
+uniform vec3 guidance;
+varying float plateCue;
 uniform vec2 portions;
 uniform float playerFood;
 attribute vec4 course;
@@ -307,6 +309,7 @@ void main(){
  }
  #ifdef DINNER
  dishPosition=position;
+ plateCue=gl_InstanceID==0?guidance.x:gl_InstanceID==1?guidance.y:0.;
  vec2 roomXZ=mat2(.924909,-.380188,.380188,.924909)*(w.xz-vec2(6.32,-19.6));
    float powerHere=roomXZ.y< -10.||w.y>3.?1.:roomXZ.x< -4.6?roomLights.y:roomLights.x;
  irradiance.r*=sqrt(powerHere);
@@ -446,7 +449,18 @@ void main(){
    return;
  }
  #ifdef LODGE
- gl_FragColor=vec4(cabin(n,p,v,m),1.);return;
+ vec3 litSurface=cabin(n,p,v,m);
+ #ifdef DINNER
+ float cue=m==51.?plateCue:0.;
+ #else
+ // The brushed shell, lid and pedal share the bin's steel finish.
+ float cue=m==65.?guidance.z:0.;
+ #endif
+ if(cue>0.){
+   // Keep fine texture and bright reflections. Lift the darkest steel gently.
+   litSurface+=cue*(vec3(-.54,.56,-.39)*litSurface+vec3(.012,.175,.035));
+ }
+ gl_FragColor=vec4(litSurface,1.);return;
  #else
  vec3 albedo=a.rgb;
  vec2 uv=vec2(w.x+.33*w.y,w.z+.64*w.y);

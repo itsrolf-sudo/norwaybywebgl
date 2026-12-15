@@ -20,8 +20,9 @@ import { firstDinnerFinished, advanceFamily, familyBlocks, bottleDiscarded } fro
 import { installChecklist } from './checklist.js'
 import { checklistSound } from './sound.js'
 import { canSip, sipGlass, carryingGlass } from './glass-carry.js'
-import { updateWine, useWine, carryingWine, discardingWine } from './wine-service.js'
-import { updateMeal, useMeal, holdingMeal } from './dinner.js'
+import { updateGuidance } from "./guidance.js"
+import { holdingEmptyBottle, updateWine, useWine, carryingWine, discardingWine } from './wine-service.js'
+import { diners, updateMeal, useMeal, holdingMeal } from './dinner.js'
 import { handsBusy } from './pantry.js'
 import { vacuumPrompt, toggleVacuum, runVacuum, vacuum } from './vacuum.js'
 import {flyby,preloadBirds} from "./flyby.js"
@@ -562,6 +563,7 @@ export function advance(dt, t, cat) {
     msg = meal
   }
   const wine = updateWine(dt,p,!carryingFloor()&&!carryingProp()&&!handsBusy() && !holdingMeal(),atBin,bottleDiscarded,interact>=0)
+  updateGuidance(U.guidance.value, diners, holdingEmptyBottle(), t)
   if (wine) {
     interact = 1002
     msg = wine

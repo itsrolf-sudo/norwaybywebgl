@@ -79,6 +79,7 @@ export function add(params) {
 }
 add({
   tm: 0,
+  guidance: V(),
   wineVision: new T.Vector4(),
   wineOptics: new T.Vector4(),
   saunaPlume: new T.Vector4(),
