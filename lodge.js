@@ -1,3 +1,4 @@
+import { installCatBed } from './cat-bed.js'
 import { placeIndex } from './seating.js'
 import { mountSettings } from './dinner.js'
 import { matrixDock, chassis } from './matrix.js'
@@ -1183,6 +1184,7 @@ export function lodge(samples, sculpture, circuits) {
     bed.boundingSphere = bounds.getBoundingSphere(new T.Sphere())
     bedding.add(riskrem())
     matrixDock(new Batch(cabinFrame), bedding)
+    installCatBed(bedding)
     scene.add(chassis)
     near.add(bedding)
     partition(mesh, 6, 6, -19.6)

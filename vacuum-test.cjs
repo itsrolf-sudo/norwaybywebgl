@@ -60,6 +60,8 @@ const { chromium } = require('playwright-core')
           i > 1100 && i < 1500 ? { x: 1, y: 0, z: -13 } : null,
           () => false,
         )
+        if (Math.hypot(r.x + 0.075, r.z + 10.55) < 0.485)
+          throw Error("Vacuum crossed the cat bed footprint")
         rooms.add(r.z < -10.2 ? 'bed' : r.x < -5 ? 'kitchen' : 'living')
         if (r.x > -4.5 && r.x < -3.49 && r.z < -1.98 && r.z > -6.49)
           throw Error('stair')

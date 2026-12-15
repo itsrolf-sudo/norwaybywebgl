@@ -1040,8 +1040,10 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    float edge=length((p.xz+vec2(6.948,5.078))/vec2(.086,.158));
    light*=1.-.8*exp(-max(0.,edge-1.)*4.);
  }
- if(m==1.&&abs(p.y+.0015)<.0015&&abs(p.z+10.40)<.4){
+ if(m==1.&&abs(p.y+.0015)<.0015&&abs(p.z+10.40)<.54){
 
+   float bedDist=length((p.xz-vec2(-.075,-10.55))*vec2(1.,1.064));
+   light*=.31+.69*smoothstep(.222,.355,bedDist);
    float dock=length(max(abs(p.xz-vec2(.59,-10.38))-vec2(.136,.098),0.))-.032;
    light*=1.-.83*exp(-max(0.,dock)*41.);
    vec2 d=abs(p.xz-vec2(1.19,-10.40))/1.2;
