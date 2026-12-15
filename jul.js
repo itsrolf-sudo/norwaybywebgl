@@ -20,11 +20,18 @@ function atlas(){
     c.beginPath();c.moveTo(x,y);c.quadraticCurveTo((x+X)/2+bend,(y+Y)/2,X,Y);c.stroke()
   }
   c.lineCap='round'
-  stroke(128,245,128,15,10,95)
-  for(let i=0;i<180;i++){
-    const y=25+r()*217
-    stroke(128,y,128+(i%2?1:-1)*(30+78*r())*Math.min(1,y/110),Math.max(9,y-18-r()*49),3+r()*3,95+r()*154)
+  // Tapered sprays with a visible leader and individually curved needles.
+  stroke(128,250,128,10,9,78)
+  const needle=random(97)
+  for(let i=0;i<116;i++){
+    const y=18+needle()*228,side=i%2?1:-1
+    const length=(48+needle()*67)*Math.min(1,y/82)
+    const x=128+side*length,Y=Math.max(6,y-12-needle()*42)
+    stroke(128,y,x,Y,3+needle()*2,91+needle()*118,side*10)
+    stroke(128,y,x,Y,1.4,199+needle()*56,side*10)
   }
+  // Preserve the other atlas tiles' seeded variation.
+  for(let i=0;i<900;i++)r()
   stroke(384,247,384,14,8,71)
   for(let i=0;i<58;i++){
     const y=22+r()*205,x=384+(r()-.5)*(35+y*.55)
@@ -76,7 +83,7 @@ void main(){
    vec4 f=texture2D(fiber,st);
    if(f.a<.46)discard;
    base*=f.r*1.38;
-   if(m==10.)base*=1.56;
+   if(m==10.)base*=1.24+.85*abs(st.x*4.-1.);
    if(m==11.)base*=.64+smoothstep(.45,.94,f.r);
    n=normalize(n+vec3(0.,.46,0.));
  }else if(m==1.){
@@ -87,9 +94,9 @@ void main(){
    float motif=star(st);
    base=mix(base,vec3(.91,.81,.66)*(.7+.3*base.r),motif*.96);
  }else if(m==4.){
-   float strand=texture2D(detail,st*vec2(3.,.045)).r;
+   float strand=texture2D(detail,st*vec2(1.23,.024)).r;
    float thread=st.x*9.+.12*sin(st.y*6.);
-   base*=(.46+strand)*(.94+.32*cos(6.283*thread)*(1.-smoothstep(.25,.8,fwidth(thread))));
+   base*=(.27+1.46*strand)*(.94+.48*cos(6.283*thread)*(1.-smoothstep(.25,.8,fwidth(thread))));
    rough=.64;
  }else if(m==5.){
    float frost=.38*noise(p*.024)+.36*noise(p*.081)+.19*noise(p*.041)+.13*hash(floor(p.xy*1.3))+.39*n.y;
@@ -101,7 +108,7 @@ void main(){
  if(m<6.)base*=.85+.30*hash(floor(uv*1.9));
  float ao=.46+.54*smoothstep(0.,48.,p.y);
  if(m==6.&&p.y<30.){
-   float footprint=min(length(p.xz/vec2(102.,96.)),min(length((p.xz-vec2(129.,68.))/vec2(75.,64.)),length((p.xz-vec2(-103.,95.))/vec2(66.,39.))));
+   float footprint=min(length(p.xz/vec2(102.,96.)),min(length((p.xz-vec2(129.,68.))/vec2(75.,64.)),length((p.xz-vec2(-127.,111.))/vec2(66.,39.))));
    ao=.23+.77*smoothstep(.72,1.31,footprint);
  }
  vec3 lamp=normalize(vec3(.37,.89,-.31));
@@ -161,27 +168,39 @@ function build(fine){
     drift(202*cos(t),0,22+100*sin(t),23+r()*46,5+14*r(),17+27*r())
   }
   // Raised galvanized seams and rolled lip.
-  solid.cyl(0,97,0,86,181,0x777e83,1,null,116,fine?64:28)
+  solid.cyl(0,97,0,86,181,0x777e83,1,null,116,fine?48:24)
   for(const y of [22,136,149,184]){
     const R=85+y*.166
-    solid.put(new T.TorusGeometry(R,y===184?4:2,6,fine?64:28),0,y,0,1,1,1,0xbdbab2,1,[PI/2,0,0])
+    solid.put(new T.TorusGeometry(R,y===184?4:2,6,fine?48:24),0,y,0,1,1,1,0xbdbab2,1,[PI/2,0,0])
   }
   ball(0,188,0,113,16,111,0x212214)
   for(let i=0;i<29;i++)drift(115*cos(i),187,115*sin(i),13,2+r()*4,10)
   function sprig(a,b,w){
-    tuft(a,b,w,0x375225,0)
-    tuft(a,b,w,0x6f8b45,0,1.35)
+    tuft(a,b,w,0x294529,0)
+    tuft(a,b,w,0x67813f,0,1.35)
   }
   for(let i=0;i<15;i++){
     const t=i*2.4,s=i/14,base=V(64*cos(t),180,-30+42*sin(t))
     const tip=V(185*cos(t)*s,388-137*s+r()*28,-52+69*sin(t))
-    solid.rod(base,tip,3,0x56351d,0,1)
-    sprig(base,tip,42)
+    solid.rod(base,tip,3,0x56351d,0,1,4)
+    const leader=tip.clone().sub(base)
+    for(let k=0;k<3;k++){
+      sprig(base.clone().addScaledVector(leader,k/3),base.clone().addScaledVector(leader,(k+1)/3),36-k*3)
+    }
     for(let j=0;j<9;j+=fine?1:2){
       const a=base.clone().lerp(tip,.12+j*.086),q=j*2.4+t
-      const b=a.clone().add(V(58*cos(q),32+r()*23,49*sin(q)))
-      sprig(a,b,31)
-      if(r()<.33)drift(a.x,a.y+5,a.z,16,7,14)
+      const reach=1.14-j*.069
+      const b=a.clone().addScaledVector(leader,.118).add(V(68*cos(q),10+r()*23,52*sin(q)).multiplyScalar(reach))
+      sprig(a,b,33)
+      if(fine&&j<6){
+        const lateral=b.clone().sub(a)
+        const fork=a.clone().addScaledVector(lateral,.48)
+        sprig(fork,fork.clone().addScaledVector(lateral,.38).add(V(19*sin(q),19,-19*cos(q))),21)
+      }
+      if(r()<.33){
+        const cap=a.clone().lerp(b,.42)
+        drift(cap.x,cap.y+8,cap.z,15,6,11)
+      }
     }
   }
   for(let i=0;i<(fine?92:56);i++){
@@ -231,12 +250,25 @@ function build(fine){
     tuft(V(X+x*.63,139-r()*12,Z+66),V(X+x*1.26,131-l+r()*15,Z+66+r()*9),34, i%3?0xfff5e1:0xdbc6ac,2,x*.014)
   }
   ball(X,132,Z+82,15,14,14,0xe8b17b)
+  // Loose straw ends follow each bundle, rotated around its axis.
+  const straw=random(178)
+  function fringe(a,b,radius){
+    const axis=b.clone().sub(a).normalize()
+    for(let i=0;i<(fine?7:3);i++){
+      const angle=i*tau/(fine?7:3)
+      const radial=V().crossVectors(axis,V(0,0,1)).normalize().applyAxisAngle(axis,angle)
+      tuft(a.clone().addScaledVector(radial,radius*.74),
+        b.clone().addScaledVector(radial,radius*1.12).addScaledVector(axis,straw()*4),
+        radius*1.12,i%2?0xffcc78:0xe8a953,3,angle+PI/2)
+    }
+  }
   // Julebukk: flared sheaves bound at the ankles and across the saddle.
+  const horseStart=[solid.p.length,cards.p.length]
   for(const s of [-1,1])for(const d of [-1,1]){
     const a=V(-105+s*43,4,92+d*21),b=V(-105+s*30,85,92+d*16)
     bundle(a,b,16,11)
     solid.rod(a.clone().lerp(b,.32),a.clone().lerp(b,.46),17,red,0,16)
-    tuft(a.clone().lerp(b,.29).add(V(0,0,15)),a.clone().setY(0).add(V(0,0,16)),31,gold,3)
+    fringe(a.clone().lerp(b,.34),a,16)
   }
   const A=V(-151,84,92),B=V(-65,84,92)
   bundle(A,B,26,25)
@@ -245,26 +277,44 @@ function build(fine){
     bundle(V(-105+47*s,78,92),V(-105+26*s,99,92),19,21)
     solid.rod(V(-105+37*s,87,92),V(-105+31*s,94,92),24,red,24,16)
   }
-  for(const t of [.22,.74])solid.rod(A.clone().lerp(B,t),A.clone().lerp(B,t+.12),27,red)
+  for(const t of [.22,.74]){
+    const start=A.clone().lerp(B,t),end=A.clone().lerp(B,t+.12)
+    solid.rod(start,end,27.8,red,0,27.8,20)
+    solid.rod(start,start.clone().lerp(end,.18),28,0x841121,0,28,20)
+  }
   bundle(V(-143,84,92),V(-171,123,92),7,15)
+  fringe(V(-157,104,92),V(-171,123,92),15)
   solid.rod(V(-155,100,92),V(-161,108,92),12,red)
   bundle(B,V(-72,156,92),21,13)
   solid.rod(V(-67,101,92),V(-68,110,92),21,red)
   bundle(V(-77,157,92),V(-43,133,92),14,12)
-  ball(-43,133,92,12,12,12,gold,4)
+  fringe(V(-66,148,92),V(-42,132,92),13)
+  solid.rod(V(-49,137,92),V(-44,133,92),12,0xc18a48,4,11,16)
+  ball(-66,149,107,6,5,4,red)
+  for(const sign of [-1,1])bundle(V(-66,149,107),V(-66+sign*10,143,108),2,4,red,0)
   solid.rod(V(-70,152,92),V(-63,147,92),16,red)
   const horn=new T.CatmullRomCurve3([V(-71,152,92),V(-98,188,92),V(-137,179,92),V(-145,145,92),V(-119,129,92)])
   for(let j=0;j<3;j++){
-    let prev
-    for(let i=0;i<=(fine?32:16);i++){
-      const t=i/(fine?32:16),pt=horn.getPoint(t),axis=horn.getTangent(t)
-      pt.add(V(0,0,6-4*t).applyAxisAngle(axis,22*t+j*tau/3))
-      if(prev)solid.rod(prev,pt,6-4*t,j?gold:0xc78c40,4,6-4*t,6)
-      prev=pt
-    }
+    // Continuous twisted splines avoid the flat end caps of segmented rods.
+    const steps=fine?48:22
+    const rings=Array.from({length:steps+1},(_,i)=>{
+      const t=i/steps,axis=horn.getTangent(t),phase=30*t+j*tau/3
+      const point=horn.getPoint(t).add(V(0,0,6.4-4*t).applyAxisAngle(axis,phase))
+      return {point,axis,phase}
+    })
+    grid(solid,fine?7:5,steps,[0xf5be65,0xd99340,0xffce78][j],4,(u,v)=>{
+      const {point,axis,phase}=rings[Math.round(v*steps)]
+      const offset=V(0,0,6.5-4*v).applyAxisAngle(axis,phase+u*tau)
+      return [point.clone().add(offset),u*2,v*5,.76+.25*cos(u*tau)]
+    })
   }
   drift(-109,110,92,39,8,21);drift(-106,196,92,19,4,9);drift(-63,158,92,11,4,9)
-  return [solid,cards].map(b=>{
+  return [solid,cards].map((b,index)=>{
+    // Bring the muzzle forward and clear of the hanging bow.
+    for(let i=horseStart[index];i<b.p.length;i+=3){
+      b.p[i]-=24
+      b.p[i+2]+=16
+    }
     // Bake soft occlusion into the existing color stream, including the
     // shadows of the ribbon on zinc and the brim over the nose and beard.
     for(let j=0,i=0;j<b.p.length;j+=3,i+=4){
