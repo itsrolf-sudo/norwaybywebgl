@@ -1,3 +1,4 @@
+import { servingDialogue } from './serving-dialogue.js'
 import { servingGuest } from './wine-service.js'
 import { places, guestSeats } from './seating.js'
 import { television } from './lodge.js'
@@ -14,6 +15,8 @@ import { walkSound, preloadVoices, exchange, voicePose } from './sound.js'
 import { navigation, cabinSkin } from './companion.js'
 
 const { sin, cos, hypot, atan2, min, max, abs, PI } = Math
+let requestSeconds = servingDialogue(exchange)
+const playerView = new T.Vector3()
 let initialGuests
 let dialogueStage = 0,
   retries = 0,
@@ -43,6 +46,7 @@ function contact() {
 // unscaled bind coordinates, before skinning carries the face with the head.
 function speechMaterial(mesh, i) {
   const voice = new T.Vector4(0, 0, 0, 0)
+  const gaze = mesh.userData.gaze = {value:new T.Vector2()}
   const blink = mesh.userData.blink = {value:0}
   const material = mesh.material
   const shade = material.onBeforeCompile
@@ -50,22 +54,27 @@ function speechMaterial(mesh, i) {
   material.onBeforeCompile = (shader) => {
     shade(shader)
     shader.uniforms.speech = { value: voice }
+    shader.uniforms.gaze = gaze
     shader.uniforms.blink = blink
     shader.uniforms.lips = { value: origin }
     // His lip seam sits 9 mm above the lower-lip landmark used by the blink mask.
     shader.uniforms.seamOffset = { value: i === 0 ? 0.009 : 0 }
     shader.uniforms.unitScale = { value: mesh.scale.x }
     shader.vertexShader =
-      'varying float lipShade; uniform float blink; uniform vec4 speech; uniform vec3 lips; uniform float unitScale, seamOffset;\n' +
+      'varying float lipShade; uniform vec2 gaze; uniform float blink; uniform vec4 speech; uniform vec3 lips; uniform float unitScale, seamOffset;\n' +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
         `
         #include <begin_vertex>
         lipShade=0.;
-        if(blink>0.){
+        if(blink>0. || dot(gaze,gaze)>0.){
           vec3 eye=position*unitScale-lips;
           float lid=1.-smoothstep(.009,.021,abs(abs(eye.x)-.032));
           lid*=smoothstep(-.047,-.015,eye.z)*(1.-smoothstep(.006,.016,abs(eye.y-.065)));
+          // No separate eyeball joints. Limit the gaze bias to the inner
+          // eye mask and suppress it while the eyelids are closed.
+          float iris=lid*(1.-smoothstep(.002,.007,abs(eye.y-.065)));
+          transformed.xy+=gaze*iris*(1.-blink)/unitScale;
           transformed.y+=blink*lid*(.062-eye.y)*.86/unitScale;
         }
         if(speech.x+speech.z+speech.w>0.){
@@ -808,15 +817,24 @@ function update(g, dt, player, h, slide, cat, robot) {
       }
     }
   }
-  if (i === 0 && (g.talking === 11 || g.binFocus > .001)) {
-    const focus = g.binFocus = T.MathUtils.damp(g.binFocus || 0, g.talking === 11 ? 1 : 0, 6, step)
-    const localEye = body.worldToLocal(camera.position.clone())
-    const yaw = clamp(atan2(localEye.x, localEye.z), -.98, .98)
-    g.binYaw = T.MathUtils.damp(g.binYaw ?? yaw, yaw, 5, step)
-    g.chest.rotateY(.17 * g.binYaw * focus)
-    g.head.rotateY((.83 * g.binYaw - .13 * sin(u * .71)) * focus)
-    g.head.rotateX((-.105 + .022 * sin(u * 3.1)) * focus)
-    g.head.rotateZ(.032 * sin(u * 1.8) * focus)
+  const addressing = g.talking === 11 || g.talking === 12 || g.talking === 13
+  if (i < 2 && (addressing || g.playerFocus > 0)) {
+    const focus = T.MathUtils.damp(g.playerFocus || 0, addressing ? 1 : 0, 6, step)
+    g.playerFocus = focus < .001 ? 0 : focus
+    const view = body.worldToLocal(playerView.copy(camera.position))
+    const range = hypot(view.x,view.z)
+    // Retain the previous side when the player crosses directly behind.
+    let yaw = atan2(view.x,view.z)
+    if (abs(yaw)>2.55 && g.playerYaw) yaw = Math.sign(g.playerYaw)*abs(yaw)
+    const pitch = clamp(atan2(view.y - 1.22,max(.45,range)), -.19, .31)
+    g.playerYaw = T.MathUtils.damp(g.playerYaw || 0,clamp(yaw,-1.08,1.08),5,step)
+    g.playerPitch = T.MathUtils.damp(g.playerPitch || 0,pitch,6,step)
+    g.chest.rotateY(.2*g.playerYaw*focus)
+    g.head.rotateY((.8*g.playerYaw-.13*sin(u*.71))*focus)
+    g.head.rotateX((-.78*g.playerPitch+.022*sin(u*3.1))*focus)
+    g.head.rotateZ(.026*sin(u*1.8)*focus)
+    g.mesh.userData.gaze.value.set(.0013*clamp(yaw-g.playerYaw*.8,-1,1),
+      .0022*g.playerPitch).multiplyScalar(g.playerFocus)
   }
   if ((!g.meal || g.meal.done || g.meal.paused) && g.voice?.y) {
     const emphasis = g.voice.y
@@ -908,8 +926,9 @@ export function advanceFamily(dt, player, h, slide, cat, robot) {
   }
   if (dialogueStage === 4 && man.meal?.done) {
     dialogueStage = 5
-    Promise.resolve(exchange([man],6)).then(()=>{ man.meal.seconds = woman.meal.seconds = true })
+    Promise.resolve(exchange([man],6)).then(()=>{ if(guests[0]===man) man.meal.seconds = woman.meal.seconds = true })
   }
+  if (dialogueStage === 5) requestSeconds(guests,clock)
   if (dialogueStage === 5 && finishedSeconds(man) && finishedSeconds(woman) && !servingGuest()) {
     dialogueStage = 6
     man.meal.departed = woman.meal.departed = true
@@ -932,6 +951,7 @@ export function advanceFamily(dt, player, h, slide, cat, robot) {
 
 export function resetFamily(){
   requested=boyContact=firstDinnerFinished=false
+  requestSeconds=servingDialogue(exchange)
   clock=dialogueStage=retries=0
   if(!initialGuests)return
   guests=initialGuests.map((base,i)=>{
@@ -948,6 +968,7 @@ export function resetFamily(){
     g.sit.reset().setEffectiveWeight(0).play()
     g.mixer.setTime(0)
     g.voice.setScalar(0)
+    g.mesh.userData.gaze.value.set(0,0)
     g.blink.value=0
     return {...base,p:base.p.clone(),route:base.route.map(pt=>pt.clone()),
       pose:base.pose.map(({bone})=>({bone,rotation:bone.quaternion.clone()})),
