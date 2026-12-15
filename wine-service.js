@@ -306,7 +306,7 @@ function begin(kind, id) {
 }
 export function wineFocus(mark){
   const {kind,id}=motion || action
-  if(kind==='pickup'||kind==='pour') return mark(glasses[id].base,.055,.123,.055,.115)
+  if(kind==='pickup'||kind==='pour') return mark(glasses[id].base,.055,.123,.055,.115,2)
   if(kind==='discard') return mark(bin.position,.23,.27,.22,-.19)
   if(kind==='table') return mark(spots[held].p,.091,.04,.091,-.14)
   if(kind==='put') return mark(placementPoint(),.073,.035,.073)

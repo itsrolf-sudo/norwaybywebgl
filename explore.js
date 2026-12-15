@@ -171,8 +171,8 @@ const speakerId = 4 + taps.length, bowlId = speakerId + 1
 const speaker = new T.Vector3(), dirA9 = new T.Vector3()
 const switchId = bowlId + 2, saunaId = switchId + 2
 // Half extents follow the cabin axes, even for objects batched into one mesh.
-function mark(pos,x,y,z,dy=0) {
-  U.focusPoint.value.set(pos.x,pos.y+dy,pos.z,1)
+function mark(pos,x,y,z,dy=0,strength=1) {
+  U.focusPoint.value.set(pos.x,pos.y+dy,pos.z,strength)
   U.focusScale.value.set(1/x,1/y,1/z)
 }
 function showFocus(){

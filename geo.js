@@ -360,8 +360,9 @@ void main(){
    vec3 u=abs(room(w-focusPoint.xyz))*focusScale;
    float edge=focusScale.x==focusScale.z ? max(length(u.xz),u.y) : max(max(u.x,u.y),u.z);
    float selected=1.-smoothstep(.81,1.,edge);
-   col+=vec3(1.,.78,.41)*selected*(.25+.35*fresnel);
-   alpha+=.11*selected;
+   float boost=focusPoint.w-1.;
+   col+=vec3(1.,.78,.41)*selected*(.25+.35*fresnel+boost*(.46+1.55*fresnel));
+   alpha=min(1.,alpha+(.11+boost*(.075+.20*fresnel))*selected);
  }
  gl_FragColor=vec4(col,alpha);
  return;
