@@ -1,4 +1,4 @@
-import { diners } from './dinner.js'
+import { diners, taste, consuming, plateScore, playerSeat } from './dinner.js'
 import { complete } from './checklist.js'
 import * as T from 'three'
 import { camera, scene, U, V } from './main.js'
@@ -294,6 +294,13 @@ export function useWine() {
   }
   if (!action) return
   const { kind, id } = action
+  if (kind === 'sip') {
+    action = null
+    if (!served || !playerSeat(id) || !levels[id] || held >= 0) return
+    const from = levels[id], amount = Math.min(from, capacity / 4)
+    taste('sip', t => drink(id, (from - amount * t) / capacity))
+    return
+  }
   if (kind === 'take' ? held >= 0 || !bottles[id].visible :
       held < 0 || (remaining[held] === 0) !== (kind === 'discard')) return
   if (kind === 'discard' && !bin.open) {
@@ -449,7 +456,7 @@ export function updateWine(dt, p, available, atBin, onDiscard) {
       return 'Discard empty bottle'
     }
   }
-  if (!available || p.x > -4.56 || p.z > -2.1 || p.z < -8.68) return
+  if (consuming || !available || p.x > -4.56 || p.z > -2.1 || p.z < -8.68) return
   camera.getWorldDirection(dir)
   if (held < 0) {
     let best = 0.986
@@ -461,6 +468,17 @@ export function updateWine(dt, p, available, atBin, onDiscard) {
         action = { kind: 'take', id }
       }
     })
+    if (served) {
+      best = Math.max(best, plateScore)
+      glasses.forEach(({rim}, id) => {
+        const d = score(rim, 1.94)
+        if (d > best && playerSeat(id) && levels[id] > 0) {
+          best = d
+          action = {kind:'sip', id}
+        }
+      })
+      if (action?.kind === 'sip') return 'Drink wine'
+    }
     if (action) return 'Pick up ' + names[action.id] + ' · ' + Math.round(remaining[action.id]) + ' ml'
     return
   }
@@ -477,7 +495,7 @@ export function updateWine(dt, p, available, atBin, onDiscard) {
       selected = i
     }
   })
-  if ((!served || refillGuest(selected)?.wine === 4) && selected >= 0 && remaining[held] > 0 && levels[selected] < capacity) {
+  if ((!served || playerSeat(selected) || refillGuest(selected)?.wine === 4) && selected >= 0 && remaining[held] > 0 && levels[selected] < capacity) {
     action = { kind: 'pour', id: selected }
     return (served ? 'Refill glass ' : 'Pour glass ') + (selected + 1) + ' · ' + Math.ceil(remaining[held]) + ' ml left'
   }

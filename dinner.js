@@ -89,6 +89,8 @@ export function counterDinner(bytes, { cabinFrame, surface }, scene, state) {
     6,
   )
   plate.material.uniforms.portions = {value: portions}
+  plate.material.uniforms.playerFood = {value: playerFood}
+  if(DEBUG)window.playerFood=playerFood
   if(DEBUG)window.serveTest=()=>{action=serve;useMeal();return portions}
   plate.name = 'Juletallerken'
   plate.count = 1
@@ -147,13 +149,35 @@ export function mountSettings(mesh, indices, scene) {
   scene.add(settings)
 }
 export const holdingMeal = () => meal.value === 1
-let refillSeat = -1
+const playerFood = new T.Vector4(1,1,1,1)
+export const playerSeat = i => i >= 0 && i < 6 && i !== 2 && i !== 5
+export let plateScore = -1, consuming = false
+let elapsed, applyPortion, sound
+export function taste(kind, apply) {
+  if (consuming) return
+  consuming = true
+  elapsed = 0
+  sound = kind
+  applyPortion = apply
+}
+let refillSeat = -1, slot = -1
+const eat = 'Eat a bite'
 const refill = 'Refill plate'
 const take = 'Pick up dinner plate',
   serve = 'Serve all six plates',
   back = 'Put plate back'
-export function useMeal() {
-  if (!action) return
+export function useMeal(tableSound) {
+  if (!action || consuming) return
+  if (action === eat || (action === refill && slot >= 0)) {
+    const id = slot, from = playerFood.getComponent(id)
+    if (action === refill) playerFood.setComponent(id,1)
+    else {
+      tableSound(point.setFromMatrixPosition(seats[id < 2 ? id : id+1]), 'cut')
+      taste('chew', t => playerFood.setComponent(id, from - t / 8))
+    }
+    action = ''
+    return
+  }
   if (action === refill) {
     const diner = diners[refillSeat]
     if (diner && diner.food === 8 && !diner.newFood) {
@@ -180,21 +204,38 @@ export function useMeal() {
   plate.boundingSphere = null
   action = ''
 }
-export function updateMeal(camera, dt, available) {
+export function updateMeal(camera, dt, available, tableSound) {
   action = ''
+  plateScore = -1
+  if (consuming) {
+    if (elapsed < .18 && elapsed + dt >= .18) tableSound(camera.position, sound)
+    elapsed += dt
+    applyPortion(T.MathUtils.smoothstep(elapsed, .08, .55))
+    if (elapsed >= .76) {
+      consuming = false
+      applyPortion = null
+    }
+    return
+  }
   if (meal.value === 2) {
-    if (!available || !diners.length) return
+    if (!available) return
     camera.getWorldDirection(dir)
     let best = .979
-    for (let i=0;i<diners.length;i++) {
-      if (diners[i].food !== 8 || diners[i].newFood) continue
-      point.setFromMatrixPosition(seats[i*3+2]).sub(camera.position)
+    for (let i=0;i<6;i++) {
+      point.setFromMatrixPosition(seats[i]).sub(camera.position)
       if (point.lengthSq()>4.3) continue
       const score = point.normalize().dot(dir)
-      if (score>best) {
-        best=score
-        refillSeat=i
-        action=refill
+      if (score <= best) continue
+      best = score
+      plateScore = score
+      slot = -1
+      if (playerSeat(i)) {
+        slot = i < 2 ? i : i-1
+        action = playerFood.getComponent(slot) > 0 ? eat : refill
+      } else {
+        refillSeat = i === 2 ? 0 : 1
+        const diner = diners[refillSeat]
+        action = diner?.food === 8 && !diner.newFood ? refill : ''
       }
     }
     return action

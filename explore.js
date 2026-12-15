@@ -1,3 +1,4 @@
+import {tableSound} from './sound.js'
 export { guestInWay } from './family.js'
 import { advanceFamily, familyBlocks, bottleDiscarded } from './family.js'
 import { installChecklist } from './checklist.js'
@@ -163,7 +164,7 @@ const speaker = new T.Vector3(), dirA9 = new T.Vector3()
 const switchId = bowlId + 2, saunaId = switchId + 2
 function interactNearby() {
   if (interact === 1002) return useWine()
-  if (interact === 1001) return useMeal()
+  if (interact === 1001) return useMeal(tableSound)
   if (interact === 1000) return toggleVacuum()
   if (interact >= saunaId) return useSauna(interact - saunaId)
   if (interact >= switchId) return flipSwitch(interact - switchId)
@@ -456,7 +457,7 @@ export function advance(dt, t, cat) {
     interact=1000
     msg=vacuum.running?'Stop MATRIX':'Start MATRIX'
   }
-  const meal = updateMeal(camera, dt, feet<.3 && !handsBusy() && !carryingWine())
+  const meal = updateMeal(camera, dt, feet<.3 && !handsBusy() && !carryingWine(), tableSound)
   if (meal) {
     interact = 1001
     msg = meal

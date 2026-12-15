@@ -211,6 +211,7 @@ attribute vec4 surface;
 #ifdef DINNER
 varying vec3 dishPosition;
 uniform vec2 portions;
+uniform vec4 playerFood;
 attribute vec4 course;
 #endif
 uniform vec3 tapAngles;
@@ -233,7 +234,7 @@ void main(){
  #ifdef USE_INSTANCING
  #ifdef DINNER
  if(surface.w!=51.){
-   float portion=gl_InstanceID==2?portions.x:gl_InstanceID==5?portions.y:1.;
+   float portion=gl_InstanceID==2?portions.x:gl_InstanceID==5?portions.y:playerFood[gl_InstanceID<3?gl_InstanceID:gl_InstanceID-1];
    if(portion<1.){
      float scale=1.-smoothstep(course.z,course.w,8.*(1.-portion));
      vec3 pivot=vec3(course.x,10.,course.y)*.001;
