@@ -14,25 +14,42 @@ const frustum = new T.Frustum(), clip = new T.Matrix4()
 const eye = new T.Vector3(), target = new T.Vector3()
 const inverseHead = new T.Quaternion(), correction = new T.Quaternion(), axis = new T.Vector3()
 
-// Bind-space metres. The lip colour is painted into the continuous facial
-// surface. Remap that strip once, before both detail levels share positions.
-const lipX = -.012, lipY = 1.651, lift = .018, lipZ = .146
-function alignLips(pos) {
+// The scanned face and beard are one surface. Lock the facial patch to
+// Head and feather into the long beard, which still follows the coat.
+const mouthX = -.012, mouthY = 1.671, mouthZ = .144
+function anchorFace(mesh, head) {
+  const {position, skinIndex, skinWeight} = mesh.geometry.attributes
+  const joint = mesh.skeleton.bones.indexOf(head)
   const smooth = T.MathUtils.smoothstep
-  for (let i=0; i<pos.count; i++) {
-    const y = pos.getY(i)*.95+.95
-    if (y<=1.604 || y>=1.677) continue
-    const x = Math.abs(pos.getX(i)*.95-lipX), z = pos.getZ(i)*.95
-    if (x>=.041 || z<=.114) continue
-    // Lift the downturned corners along the chin slope. Keep the mapping
-    // monotone up to the fixed lower boundary of the mustache.
-    const corner = .006*smooth(x,.003,.023)
-    const seam = lipY-corner
-    const below = smooth(y,1.604,seam)
-    const above = Math.max(0,y-seam)/(1.677-seam)
-    const weight = (1-smooth(x,.018,.041))*smooth(z,.114,.135)
-    const rise = (lift+.55*corner)*weight*below*(1-above)
-    pos.setXYZ(i,pos.getX(i),(y+rise-.95)/.95,(z-rise*.41)/.95)
+  for (let i=0; i<position.count; i++) {
+    const y=position.getY(i)*.95+.95
+    if (y<=1.51) continue
+    const x=Math.abs(position.getX(i)*.95-mouthX), z=position.getZ(i)*.95
+    const blend=smooth(y,1.51,1.637)*smooth(z,-.012,.087)*(1-smooth(x,.096,.168))
+    if (!blend) continue
+    // The scan also paints a red crease into the beard. Tuck that narrow
+    // band under the mustache along the beard slope, without cutting the
+    // continuous surface. Both sides of each UV seam get the same mapping.
+    if (x<.046 && y>1.595 && y<1.68 && z>.115) {
+      const crease=1.651-.007*smooth(x,.003,.023)
+      const falloff=(1-smooth(x,.021,.046))*smooth(z,.115,.136)
+      const rise=(1.674-crease)*falloff*smooth(y,1.595,crease)*
+        Math.min(1,(1.68-y)/(1.68-crease))
+      position.setY(i,position.getY(i)+rise/.95)
+      position.setZ(i,position.getZ(i)-rise*.52/.95)
+    }
+    let slot=0
+    for (let k=0;k<4;k++) {
+      if (skinIndex.getComponent(i,k)===joint) {slot=k; break}
+      if (skinWeight.getComponent(i,k)<skinWeight.getComponent(i,slot)) slot=k
+    }
+    skinIndex.setComponent(i,slot,joint)
+    let rest=0
+    for (let k=0;k<4;k++) if (k!==slot) {
+      skinWeight.setComponent(i,k,skinWeight.getComponent(i,k)*(1-blend))
+      rest+=skinWeight.getComponent(i,k)
+    }
+    skinWeight.setComponent(i,slot,Math.max(0,1-rest))
   }
 }
 
@@ -51,32 +68,16 @@ function winterSkin(mat, voice, blink) {
     shade(s)
     s.uniforms.speech = {value:voice}
     s.uniforms.lids = blink
-    // Undo the normalized position scale in the inverse bind matrices.
-    // Masks measured on the original textured surface, before skinning.
-    s.fragmentShader = 'varying float lipOcclusion;\n' + s.fragmentShader.replace(
-      '#include <map_fragment>',
-      '#include <map_fragment>\n diffuseColor.rgb*=1.-lipOcclusion;'
-    )
-    s.vertexShader = 'varying float lipOcclusion; uniform vec4 speech; uniform float lids;\n' +
+    // Move the original lower face before skinning. No lip mesh or drawn slit.
+    s.vertexShader = 'uniform vec4 speech; uniform float lids;\n' +
       s.vertexShader.replace('#include <begin_vertex>', `
       #include <begin_vertex>
       vec3 p=position*.95+vec3(0.,.95,0.);
-      lipOcclusion=0.;
       if(p.y>1.59 && p.y<1.79 && p.z>.06){
-        vec3 d=p-vec3(${lipX},${lipY+lift},${lipZ});
-        float x=abs(d.x);
-        if(x<.029 && abs(d.y)<.023 && p.z>.122){
-          float seam=d.y+.0027*smoothstep(.003,.023,x);
-          float lip=(1.-smoothstep(.009,.029,x))*smoothstep(.122,.14,p.z)
-                   *smoothstep(-.019,-.004,seam)*(1.-smoothstep(.001,.006,seam));
-          float lower=1.-smoothstep(-.004,.001,seam);
-          float openJaw=speech.x*(1.-.16*speech.z);
-          float spread=speech.w*smoothstep(.003,.017,x);
-          transformed.y+=lip*(openJaw*(.00043-.0049*lower)+.0009*spread);
-          transformed.x+=lip*d.x*(.077*speech.w-.112*speech.z);
-          transformed.z+=lip*(.00155*speech.z-.00065*openJaw*lower);
-          lipOcclusion=lip*openJaw*.89*(1.-smoothstep(.0006,.004,abs(seam+.001)));
-        }
+        vec3 d=p-vec3(${mouthX},${mouthY},${mouthZ});
+        float jaw=(1.-smoothstep(.014,.055,abs(d.x)))*smoothstep(-.05,-.013,d.z)
+                 *smoothstep(-.078,-.024,d.y)*(1.-smoothstep(-.009,0.,d.y));
+        transformed.yz-=vec2(.0026,.00068)*jaw*speech.x;
         vec2 lid=vec2(abs(p.x+.014)-.037,p.y-1.744);
         float mask=(1.-smoothstep(.52,1.,length(lid/vec2(.028,.019))))*smoothstep(.07,.103,p.z);
         transformed.y-=mask*lids*lid.y*.82;
@@ -109,7 +110,7 @@ export async function mountSanta() {
   ])
   const mesh=model.getObjectByProperty('isSkinnedMesh',true)
   const high=mesh.geometry,low=new T.BufferGeometry()
-  alignLips(high.attributes.position)
+  anchorFace(mesh, model.getObjectByName('Head'))
   for(const [name,attr] of Object.entries(high.attributes))low.setAttribute(name,attr)
   low.setIndex(new T.BufferAttribute(new Uint32Array(indices),1))
   mesh.frustumCulled=false
@@ -130,7 +131,7 @@ export async function mountSanta() {
   g.forward=V(0,0,1).transformDirection(bind)
   g.gaze=new T.Quaternion()
   g.mouth=new T.Object3D()
-  g.mouth.position.set(lipX,lipY+lift-.95,lipZ).divideScalar(.95).applyMatrix4(bind)
+  g.mouth.position.set(mouthX,mouthY-.95,mouthZ).divideScalar(.95).applyMatrix4(bind)
   g.head.add(g.mouth)
   if(retired) { dispose(g); return }
   santa=g
@@ -221,13 +222,8 @@ export function updateSanta(dt,p,feet,active) {
   g.head.rotateX(g.turn*.027*Math.sin(t*4.2))
   // Smooth the sampled phoneme envelope with a short frame-rate independent
   // release, including the last syllable when the voice queue clears.
-  const round=g.voice.z, spread=g.voice.w
-  g.voice.z=g.voice.w=0
   const jaw=voicePose(g)
-  const blend=1-Math.exp(-step*49)
-  g.voice.x+=(jaw-g.voice.x)*blend
-  g.voice.z=round+(g.voice.z-round)*blend
-  g.voice.w=spread+(g.voice.w-spread)*blend
+  g.voice.x=T.MathUtils.damp(g.voice.x,jaw,jaw>g.voice.x?42:27,step)
   g.voice.y=Math.max(g.voice.x,g.voice.y*Math.exp(-step*6))
   g.blink.value=Math.max(0,1-Math.abs(t-g.blinkAt)/.102)
   if(t>g.blinkAt+.11)g.blinkAt=t+2.4+Math.random()*3.2
