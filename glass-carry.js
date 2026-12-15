@@ -1,7 +1,7 @@
 import { playerSeats as ids, playerSeat } from './seating.js'
 import * as T from 'three'
 import { camera, scene, V } from './main.js'
-import { world, local, C, S, transparent, obstacles } from './geo.js'
+import { world, local, C, S, surface as glassMaterial, obstacles } from './geo.js'
 import { tableSound } from './sound.js'
 import { finishSip } from './wine-vision.js'
 
@@ -49,7 +49,8 @@ export function setupGlassware(items, amounts, ml, reshape) {
     surface.setXYZW(i,1,1,1,k<7||k>=12?9:8)
   }
   geo.setAttribute('surface',surface)
-  glassMesh=new T.InstancedMesh(geo,transparent,6)
+  const crystal=glassMaterial({WINDOW:1,STEMWARE:1},{transparent:true,depthWrite:false,forceSinglePass:true})
+  glassMesh=new T.InstancedMesh(geo,crystal,6)
   const disk=new T.PlaneGeometry(.145,.145).rotateX(-Math.PI/2)
   shadows=new T.InstancedMesh(disk,new T.ShaderMaterial({
     transparent:true,depthWrite:false,

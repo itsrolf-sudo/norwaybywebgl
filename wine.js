@@ -1,3 +1,4 @@
+import { crystal } from './crystal.js'
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
@@ -56,26 +57,30 @@ export function wineRack(){
   }
   const g=mergeGeometries(parts)
   const mat=new T.ShaderMaterial({
-    uniforms:{fill:{value:-1},labels:U.wine,grain:U.schist,rooms:U.roomLights,hearth:U.fire2,clock:U.tm},
+    uniforms:{sky:U.skyRatio,probe:U.envMapLocal,fill:{value:-1},labels:U.wine,grain:U.schist,rooms:U.roomLights,hearth:U.fire2,clock:U.tm},
     vertexShader:`
     attribute vec4 finish;
     varying vec4 tint;
-    varying vec3 N,V,P;
+    varying vec3 N,V,P,W,WN;
     varying float height;
     varying vec2 st;
     void main(){
       height=dot(vec3(modelMatrix[0].y,modelMatrix[1].y,modelMatrix[2].y),position)/length(modelMatrix[1].xyz);
       P=position; N=normal; tint=finish; st=uv;
       vec4 w=modelMatrix*vec4(position,1.);
+      W=w.xyz; WN=normalize(mat3(modelMatrix)*normal);
       V=(cameraPosition-w.xyz)*mat3(modelMatrix);
       gl_Position=projectionMatrix*viewMatrix*w;
     }`,
     fragmentShader:`
+    ${crystal}
+    uniform samplerCube probe;
+    uniform vec3 sky;
     uniform sampler2D labels,grain;
     uniform vec2 rooms;
     uniform float hearth,clock,fill;
     varying vec4 tint;
-    varying vec3 N,V,P;
+    varying vec3 N,V,P,W,WN;
     varying float height;
     varying vec2 st;
     void main(){
@@ -91,11 +96,11 @@ export function wineRack(){
       float k=rooms.y,l=rooms.x;
       float fire=hearth*(1.+.08*sin(clock*12.));
       float key=max(dot(n,normalize(vec3(-.45,.8,.65))),0.);
-      vec3 light=vec3(.13,.14,.17)+vec3(1.,.66,.41)*(.11*l+.045*fire+k*(.39+.68*key))+vec3(.32,.36,.41)*key;
+      vec3 light=vec3(.13,.14,.17)*sky+vec3(1.,.66,.41)*(.11*l+.045*fire+k*(.39+.68*key))+vec3(.32,.36,.41)*sky*key;
       float window=smoothstep(.82,.99,h.z)*(1.-smoothstep(.015,.09,abs(h.y-.22)));
       float glint=pow(max(0.,dot(h,normalize(vec3(-.36,.72,.59)))),100.);
       float rim=pow(1.-clamp(dot(v,n),0.,1.),4.);
-      vec3 gloss=vec3(.85,.92,1.)*(window*.69+.14*rim+.016*max(h.y,0.))+vec3(1.,.7,.42)*k*(glint+.032*max(h.y,0.));
+      vec3 gloss=sky*vec3(.85,.92,1.)*(window*.69+.14*rim+.016*max(h.y,0.))+vec3(1.,.7,.42)*k*(glint+.032*max(h.y,0.));
       if(r>.30 && r<.35){
         float band=pow(max(0.,cos(h.x*8.+h.y*5.)),12.);
         base*=.62+.24*tex.b+.28*band;
@@ -105,9 +110,16 @@ export function wineRack(){
       if(fill>=0.){
         ao=.98;
         if(r<.13){
+          vec3 view=normalize(cameraPosition-W),normalW=normalize(WN);
+          vec3 ray=reflect(-view,normalW);
+          float F=glassF(dot(view,normalW));
+          vec3 reflected=sky*textureCube(probe,ray).rgb+cabinReflection(W,ray,rooms,sky,clock);
+          gloss=reflected*F+.31*gloss;
           float wet=1.-smoothstep(fill-.004,fill+.004,height);
           base=mix(vec3(.013,.017,.008),vec3(.023,.00045,.002),wet);
           base.r+=.04*exp(-abs(height-fill)*600.);
+          vec3 through=textureCube(probe,refract(-view,normalW,1./1.52)).rgb*sky;
+          base+=through*mix(vec3(.064,.083,.022),vec3(.039,.001,.003),wet);
           if(P.y>.153)base*=.12;
         }
       }
@@ -121,7 +133,7 @@ export function wineRack(){
   near.add(mesh)
   mesh.updateMatrix()
   shapes.forEach((shape,i)=>{
-    const material=mat.clone()
+    const material=new T.ShaderMaterial({vertexShader:mat.vertexShader,fragmentShader:mat.fragmentShader})
     material.uniforms={...mat.uniforms,fill:{value:.086}}
     const bottle=new T.Mesh(shape,material)
     bottle.name='Wine bottle '+(i+1)

@@ -1,3 +1,4 @@
+import { crystal } from './crystal.js'
 import * as T from 'three'
 import { Batch, block, world, cabinFrame, clamp, tint } from './geo.js'
 import { near, U, V } from './main.js'
@@ -264,14 +265,21 @@ export function installSauna() {
   furnishings(b, rand)
   b.emit(mat, interior)
   const glass = new T.ShaderMaterial({
+    uniforms: U,
     transparent: true,
     depthWrite: false,
     side: T.DoubleSide,
     forceSinglePass: true,
     vertexShader: `varying vec3 v; void main(){vec4 w=modelMatrix*vec4(position,1.);v=(cameraPosition-w.xyz)*mat3(modelMatrix);gl_Position=projectionMatrix*viewMatrix*w;}`,
-    fragmentShader: `varying vec3 v;void main(){vec3 r=normalize(v);float f=pow(1.-abs(r.z),4.);
-      float streak=pow(max(0.,cos(r.x*13.+.5)),65.);
-      gl_FragColor=vec4(vec3(.19,.224,.24)+streak*vec3(.43,.26,.13),.063+.39*f);}`,
+    fragmentShader: `${crystal}
+      uniform vec3 skyRatio;
+      varying vec3 v;
+      void main(){
+        vec3 r=normalize(v);
+        float streak=pow(max(0.,cos(r.x*13.+.5)),65.);
+        vec3 light=skyRatio*vec3(.15,.19,.22)+vec3(1.,.49,.17)*(.062+.48*streak);
+        gl_FragColor=vec4(light,.028+.55*glassF(abs(r.z)));
+      }`,
   })
   for (const [parent, x, y, z, w, h] of [
     [leaf, 5.715, 1.079, -10.075, 0.85, 2.14],

@@ -1,3 +1,4 @@
+import { crystal } from './crystal.js'
 import * as T from 'three'
 import { U, scene, V } from './main.js'
 import { Batch, world } from './geo.js'
@@ -49,6 +50,7 @@ void main(){
 const fragmentShader =
   common +
   `
+${crystal}
 uniform sampler2D frost;
 uniform sampler2D schist;
 varying vec3 p,w,n;
@@ -90,11 +92,12 @@ void main(){
    float lip=smoothstep(.146,.151,p.y);
    float base=1.-smoothstep(.018,.026,p.y);
    float thick=m==3?.64:max(base,lip);
-   float F=.043+.957*fres*(1.-facing);
+   float F=glassF(facing);
+   glint+=.38*cabinReflection(w,R,roomLights,skyRatio,tm);
    float ring=exp(-abs(p.y-.012)*620.)+exp(-abs(p.y-.003)*720.);
    col=glint*(.69+.86*thick)+through*(.09+.36*thick);
    col+=warm*(.006+.09*thick)+vec3(.24,.012,.005)*base*ring;
-   alpha=F+.104*thick+.22*strip+.09*window+.32*ring;
+   alpha=min(1.,F+.104*thick+.22*strip+.09*window+.32*ring);
    if(m==2){
      float u=atan(p.x,p.z)*1.27323954;
      float small=mod(floor(u+.5),2.);

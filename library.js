@@ -1,3 +1,4 @@
+import { crystal } from './crystal.js'
 import * as T from 'three'
 import { Batch, cabinFrame } from './geo.js'
 import { U, V, near, scene } from './main.js'
@@ -17,6 +18,7 @@ const fragmentShader =
   common +
   `
 uniform sampler2D joinery,schist,printMask;
+${crystal}
 uniform float fire2;
 uniform mat4 modelMatrix;
 varying vec4 a;
@@ -81,7 +83,11 @@ void main(){
    (2.8*exp(-band*60.)+.8*smoothstep(.67,.91,localR.y)+.52*exp(-abs(localR.y+.46)*14.));
  if(m==7)c=base*(studio+.21*reflection+.034*L)*ao;
  else if(m==8){
-   gl_FragColor=vec4(studio+.19*reflection+.11*L,.085+.67*fres+.24*line*led+.09*windowBand);return;
+   vec3 face=faceforward(normalize(wn),-v,wn);
+   float F=glassF(dot(face,v));
+   vec3 through=skyRatio*textureLod(envMapLocal,refract(-v,face,1./1.52),1.).rgb;
+   vec3 glint=studio+.19*reflection+.11*L+.14*through+.28*cabinReflection(w,R,roomLights,skyRatio,tm);
+   gl_FragColor=vec4(glint,min(1.,.052+.74*F+.24*line*led+.09*windowBand));return;
  }else c+=reflection*(.013+.12*fres)*(1.-rough)*ao;
  gl_FragColor=vec4(c,1.);
 }`

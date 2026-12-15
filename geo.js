@@ -1,3 +1,4 @@
+import { crystal } from './crystal.js'
 import { definitions, materials } from './finishes.js'
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
@@ -309,6 +310,7 @@ const fs =
   common +
   `
 #ifdef WINDOW
+${crystal}
 uniform vec4 focusPoint;
 uniform vec3 focusScale;
 #endif
@@ -355,7 +357,20 @@ void main(){
    float shine=pow(sat(dot(room(r),normalize(delta))),18.);
    col+=vec3(1.,.36,.083)*fire1*shine*(1.25+.15*sin(tm*12.))/(.29+dot(delta,delta));
  }
- float alpha=m>8.5?.69:.069+.31*fresnel;
+ float F=glassF(abs(dot(n,v)));
+ #ifdef STEMWARE
+ // Two thin interfaces in the bowl, a longer optical path in the rim and foot.
+ float thick=step(8.5,m);
+ vec3 reflected=ref+cabinReflection(w,r,roomLights,skyRatio,tm);
+ vec3 transmitted=skyRatio*textureLod(envMapLocal,refract(-v,n,1./1.52),1.).rgb;
+ float edge=smoothstep(.0,.66,1.-abs(dot(n,v)));
+ float alpha=mix(.091,.26,thick)+.59*F+.105*edge;
+ float clearCenter=1.-.57*skyRatio.r*(1.-.60*edge);
+ col=clearCenter*(reflected*(.63+.32*edge+.33*thick)+transmitted*vec3(.11,.14,.15)*(.64+thick));
+ #else
+ float alpha=m>8.5?.56:.036+.47*F;
+ col+=vec3(1.,.62,.35)*(.032+.14*F)*mix(roomLights.x,roomLights.y,step(p.x,-4.5));
+ #endif
  if(focusPoint.w>0.){
    vec3 u=abs(room(w-focusPoint.xyz))*focusScale;
    float edge=focusScale.x==focusScale.z ? max(length(u.xz),u.y) : max(max(u.x,u.y),u.z);

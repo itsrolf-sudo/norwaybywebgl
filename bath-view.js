@@ -1,3 +1,4 @@
+import { crystal } from './crystal.js'
 import { installSauna, saunaView, inSauna, doorOffset } from './sauna.js'
 import * as T from 'three'
 import { V, U, near, scene } from './main.js'
@@ -76,6 +77,7 @@ export function fitBath(g, material, index, trimIndex) {
   door.geometry.setAttribute('baked', light)
   // Two planes with low-iron edge tint and glancing reflections of the downlights.
   const glass = new T.ShaderMaterial({
+    uniforms: U,
     transparent: true,
     depthWrite: false,
     side: T.DoubleSide,
@@ -84,12 +86,13 @@ export function fitBath(g, material, index, trimIndex) {
    varying vec3 p,n;
    void main(){p=(modelMatrix*vec4(position,1.)).xyz;
      n=mat3(modelMatrix)*normal;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
-    fragmentShader: `
+    fragmentShader: `${crystal}
+   uniform vec3 skyRatio;
    varying vec3 p,n;
    void main(){
      vec3 v=normalize(cameraPosition-p),r=reflect(-v,n);
-     float f=pow(1.-abs(dot(n,v)),4.);
-     vec3 c=vec3(.23,.29,.294);
+     float f=glassF(abs(dot(normalize(n),v)));
+     vec3 c=vec3(.11,.084,.06)+skyRatio*vec3(.12,.206,.234);
      if(r.y>0.){
        vec3 t=p+r*((2.65-p.y)/r.y)-vec3(6.32,0.,-19.6);
        vec2 q=vec2(dot(t.xz,vec2(.924909,.380188)),dot(t.xz,vec2(-.380188,.924909)));
@@ -97,7 +100,7 @@ export function fitBath(g, material, index, trimIndex) {
        d-=clamp(round(d/vec2(1.32,1.53)),-1.,1.)*vec2(1.32,1.53);
        c+=vec3(3.,1.72,.65)*smoothstep(.114,.034,length(d));
      }
-     gl_FragColor=vec4(c,.1+.47*f);
+     gl_FragColor=vec4(c,.065+.56*f);
    }`,
   })
   for (const [x, z, w, r] of [
