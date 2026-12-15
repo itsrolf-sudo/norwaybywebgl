@@ -221,7 +221,7 @@ export async function companion(bytes) {
       }
       if (!feeding && following && clock >= nextPlan) {
         route = gap > 1.06 ? nav.path(p, player) : []
-        while (route.length && distance(route.at(-1), player) < 0.88) route.pop()
+        while (route.length && distance(route.at(-1), player) < 0.82) route.pop()
         nextPlan = clock + 0.38
       } else if (!feeding && settled === 0 && !following && !route.length && clock > rest) {
         const [x, z, y = 0] = spots[Math.floor(Math.random() * spots.length)]
@@ -229,7 +229,7 @@ export async function companion(bytes) {
         rest = clock + 2
       }
     } else if (started !== null) started += dt*1000
-    while (route.length && distance(route[0], p) < (route[0] === station ? 0.002 : 0.115)) {
+    while (route.length && distance(route[0], p) < (route[0] === station ? 0.002 : following && route.length === 1 ? .04 : .115)) {
       route.shift()
       if (!route.length) rest = clock + 3 + Math.random() * 6
     }
