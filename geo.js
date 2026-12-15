@@ -450,7 +450,9 @@ void main(){
  }
  #ifdef LODGE
  vec3 litSurface=cabin(n,p,v,m);
- #ifdef DINNER
+ #if defined(SERVABLE) && !defined(MOVED_PROP)
+ float cue=mealState==1. ? .31-.23*cos(tm*4.188790205) : 0.;
+ #elif defined(DINNER)
  float cue=m==51.?plateCue:0.;
  #else
  // The brushed shell, lid and pedal share the bin's steel finish.

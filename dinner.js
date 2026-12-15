@@ -148,7 +148,13 @@ export function mountSettings(mesh, indices, scene,mountProps) {
       point.fromBufferAttribute(geometry.attributes.position, i),
     )
   geometry.boundingSphere = box.getBoundingSphere(new T.Sphere())
-  settings = new T.Mesh(geometry, mesh.material)
+  // This batch contains only the three place settings replaced on serving.
+  const material = new T.ShaderMaterial({
+    vertexShader: mesh.material.vertexShader, fragmentShader: mesh.material.fragmentShader,
+    uniforms: mesh.material.uniforms, side: mesh.material.side,
+    defines: {...mesh.material.defines, SERVABLE: 1}
+  })
+  settings = new T.Mesh(geometry, material)
   settings.name = 'Original table settings'
   crockery=indices
   mountProps(indices,settings)
