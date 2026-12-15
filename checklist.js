@@ -54,6 +54,7 @@ export function installChecklist(sound, releaseControls, showAtStart, resumeLook
   mini.append(paper)
   const source=paper.querySelector('#noteSource')
   source.addEventListener('load',()=>{
+    if(prepared())return
     mini.hidden=false
     if(showAtStart)open()
   },{once:true})
@@ -82,7 +83,7 @@ export function installChecklist(sound, releaseControls, showAtStart, resumeLook
     })
   }
   function open(){
-    if(dialog.open || mini.hidden)return
+    if(prepared() || dialog.open || mini.hidden)return
     pulse?.cancel()
     flash?.cancel()
     releaseControls()
@@ -103,12 +104,13 @@ export function installChecklist(sound, releaseControls, showAtStart, resumeLook
       mini.append(paper)
       mini.style.opacity=''
       dialog.close()
+      if(prepared())mini.hidden=true
       dialog.classList.remove('closing')
       closing=false
     }
   }
   function toggle(){
-    if(closing||mini.hidden)return
+    if(closing||mini.hidden||prepared())return
     mini.classList.add('used')
     if(dialog.open)close()
     else open()
@@ -151,11 +153,12 @@ export function installChecklist(sound, releaseControls, showAtStart, resumeLook
     }
     sound(done===127)
     if(done===127){
-      if(dialog.open)setTimeout(close,500)
+      if(dialog.open)setTimeout(close,620)
+      else flash.onfinish=()=>{mini.hidden=true;badge.hidden=true}
       setTimeout(()=>{
         notice.hidden=false
         notice.animate([{opacity:0},{opacity:1,offset:.12},{opacity:1,offset:.82},{opacity:0}],3200).onfinish=()=>{notice.hidden=true}
-      },dialog.open?800:620)
+      },dialog.open?900:620)
     }
   }
   if(DEBUG)window.checkTask=complete
