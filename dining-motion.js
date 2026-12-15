@@ -19,7 +19,7 @@ const menu = [
   [-0.074, 0.024, 0xdbab6c],
 ]
 const bites = 8,
-  sips = 4
+  sips = 4, gestureDuration = 6.1
 
 // Transform only the small ranges in the original batches, always from rest.
 function move(parts, matrix) {
@@ -85,6 +85,10 @@ export function startDining(g) {
     arms,
     lips,
     morsel,
+    get progress() {
+      const gesture = Math.min(1, Math.max(0, this.t / gestureDuration))
+      return this.done ? 1 : (this.food + this.wine + gesture) / (bites + sips)
+    },
     food: 0,
     wine: 0,
     nextSip: 1 + Math.round(Math.random()),
@@ -313,7 +317,7 @@ export function dine(g, dt, plant) {
     event(4.35, 'chew')
     event(4.96, 'cut')
   }
-  if (t >= 6.1) {
+  if (t >= gestureDuration) {
     if (sip) {
       m.wine = Math.min(sips, m.wine + 1)
       m.nextSip += 2 + Math.floor(Math.random() * 2)

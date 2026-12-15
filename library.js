@@ -65,11 +65,11 @@ void main(){
  float sun=lightAt(w+wn*.021)*sunlit(w)*sat(dot(wn,solar));
  float fire=fire2*(.91+.09*sin(tm*6.1)+.04*sin(tm*13.))/(1.+p.x*p.x);
  float strip=exp(-6.4*length(vec2(p.z-.25,ceiling-y)));
- vec3 L=vec3(.14,.16,.21)*(.62+.5*N.z)+vec3(1.,.54,.22)*led*(.21+.23*N.z+strip*(1.96+1.24*N.y));
+ vec3 L=skyRatio*vec3(.14,.16,.21)*(.62+.5*N.z)+vec3(1.,.54,.22)*led*(.21+.23*N.z+strip*(1.96+1.24*N.y));
  L+=vec3(.53,.155,.035)*fire*(1.-.67*N.x);
  vec3 c=base*(L*ao+sunTint*3.36*sun);
  float fres=pow(1.-sat(dot(v,wn)),4.);
- vec3 mirror=textureCube(envMapLocal,R).rgb;
+ vec3 mirror=skyRatio*textureCube(envMapLocal,R).rgb;
  vec3 localR=R*mat3(modelMatrix);
  float line=pow(max(0.,localR.y),38.)+pow(max(0.,localR.x),80.);
  vec3 reflection=mirror*(.2+.8*smoothstep(-.2,.3,localR.z))

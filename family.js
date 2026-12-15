@@ -1,4 +1,5 @@
 import { television } from './lodge.js'
+import { advanceEvening } from './evening.js'
 import { startDining, dine } from './dining-motion.js'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -764,6 +765,7 @@ export function advanceFamily(dt, player, h, slide, cat, robot) {
     Promise.resolve(exchange(guests, 2)).then(() => guests.slice(0,2).forEach(startDining))
   }
   const [man,woman,boy] = guests
+  advanceEvening(man,woman,dt)
   const meal = man.meal
   if (meal?.binCue && !meal.binPlayed) tryBinComment(man)
   if (meal?.paused === 'second' && !meal.secondBitePlayed) {

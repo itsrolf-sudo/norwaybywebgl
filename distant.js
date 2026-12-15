@@ -127,7 +127,15 @@ export function woodland(heights) {
   houses.setAttribute('position', new T.Float32BufferAttribute(vertices, 3))
   houses.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
   distant.add(
-    new T.Mesh(houses, new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide })),
+    new T.Mesh(houses, mat(
+      `attribute vec3 color; varying vec3 radiance; uniform vec3 skyRatio;
+       void main(){
+         radiance=color.r>1.?color:color*skyRatio;
+         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+       }`,
+      `varying vec3 radiance; void main(){gl_FragColor=vec4(radiance,1.);}`,
+      {side:T.DoubleSide},
+    )),
   )
 
   // Preserve the integrated light of windows smaller than a screen pixel.

@@ -58,11 +58,11 @@ void main(){
  float facing=sat(dot(N,V)),fres=pow(1.-facing,4.);
  vec3 R=reflect(-V,N);
  vec3 warm=vec3(1.,.55,.28)*(.24+.63*roomLights.x+.13*roomLights.y);
- vec3 ambient=vec3(.29,.35,.45)+warm*(.74+.48*N.y);
+ vec3 ambient=skyRatio*vec3(.29,.35,.45)+warm*(.74+.48*N.y);
  float sun=lightAt(w+N*.005)*sunlit(w)*sat(dot(N,solar));
  vec3 L=ambient+sunTint*2.7*sun;
  float window=pow(sat(dot(R,normalize(vec3(.36,.27,-.93)))),16.);
- vec3 glint=textureCube(envMapLocal,R).rgb*.48+vec3(.87,.91,1.)*window*2.
+ vec3 glint=skyRatio*textureCube(envMapLocal,R).rgb*.48+skyRatio*vec3(.87,.91,1.)*window*2.
     +warm*(2.8*pow(sat(R.y),27.)+1.8*pow(sat(dot(R,normalize(vec3(-.8,.52,.1)))),45.));
  int m=int(a.w+.5);
  float alpha=1.;
@@ -70,7 +70,7 @@ void main(){
  // Narrow mullion reflections from the bedroom glazing, softened at grazing angles.
  float pane=abs(R.x+.36*R.z);
  float strip=(1.-smoothstep(.018,.081,abs(pane-.37)))*smoothstep(-.42,.15,R.y);
- glint+=vec3(.88,.94,1.)*strip*(.24+.56*ambient.b);
+ glint+=skyRatio*vec3(.88,.94,1.)*strip*(.24+.56*ambient.b);
  if(m==1){
    // Beer-Lambert attenuation over the approximate chord through the tapered bowl.
    float side=1.-smoothstep(.25,.85,N.y);
@@ -86,7 +86,7 @@ void main(){
  }else if(m==2 || m==3){
    // Air to soda-lime glass. Use the existing reflection probe for transmitted rays.
    vec3 T=refract(-V,N,1./1.52);
-   vec3 through=textureCube(envMapLocal,T).rgb;
+   vec3 through=skyRatio*textureCube(envMapLocal,T).rgb;
    float lip=smoothstep(.146,.151,p.y);
    float base=1.-smoothstep(.018,.026,p.y);
    float thick=m==3?.64:max(base,lip);

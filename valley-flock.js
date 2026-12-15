@@ -84,8 +84,8 @@ varying vec3 w;
 void main(){
   vec3 n=normalize(cross(dFdx(w),dFdy(w)));
   float sun=sunlit(w);
-  vec3 c=vec3(.012,.016,.026)*(.7+.38*n.y);
-  c+=vec3(.094,.052,.027)*sun*max(0.,dot(n,solar));
+  vec3 c=skyRatio*vec3(.012,.016,.026)*(.7+.38*n.y);
+  c+=sunTint*vec3(.094,.122,.144)*sun*max(0.,dot(n,solar));
   gl_FragColor=vec4(c,1.);
 }`
 

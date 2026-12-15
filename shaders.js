@@ -1,3 +1,21 @@
+// Both shadow projections share one sampler, including on devices with
+// only 16 fragment texture units. Never read a tile until it has been cast.
+export const keyVisibility = `
+uniform mat4 smat,priorMatrix;
+uniform highp sampler2DShadow shadowTex;
+uniform vec2 shadowPair;
+float projectedKey(mat4 projection,vec3 p,float tile){
+ vec3 uv=(projection*vec4(p,1.)).xyz*.5+.5;
+ if(max(abs(uv.x-.5),abs(uv.y-.5))>.495)return 1.;
+ uv.y=(uv.y+tile)*.5;
+ return texture(shadowTex,uv-vec3(0,0,.00009));
+}
+float lightAt(vec3 p){
+ float s=projectedKey(smat,p,shadowPair.x);
+ if(shadowPair.y>=1.)return s;
+ return mix(projectedKey(priorMatrix,p,1.-shadowPair.x),s,shadowPair.y);
+}
+`
 export const common = `
 precision highp sampler3D;
 precision highp sampler2DShadow;
@@ -11,24 +29,32 @@ vec2 atlas(vec2 p){
 uniform float tm,exterior;
 uniform vec2 roomLights;
 uniform vec3 solar,eye;
-uniform mat4 smat;
-uniform sampler2DShadow shadowTex;
+${keyVisibility}
 uniform samplerCube envMapLocal;
-const vec3 sunTint=vec3(1.,.425,.187);
-const vec3 cold=vec3(.154,.195,.333);
+uniform vec3 sunTint,skyRatio,zenith,horizonLight,afterglow,diskDir,moonDir;
+uniform float dusk,sunPower,penumbra;
+#define cold (vec3(.154,.195,.333)*skyRatio)
+// Fixed weather coordinates keep clouds anchored to the valley, including
+// when the sun crosses the horizon. Lighting uses the moving key.
+const vec3 cloudAxis=vec3(-.52,.322,-1.);
 float sat(float x){return clamp(x,0.,1.);}
 float sq(float x){return x*x;}
 float noise(vec3 p){return texture(noise3,p).r;}
 float hash(vec2 st){return fract(52.982 * fract(dot(st,vec2(.06711056,.00583715))));}
 float sunlit(vec3 p){
- vec2 coord=(p.xz-p.y*solar.xz/solar.y)/5600.;
+ vec2 coord=(p.xz-p.y*cloudAxis.xz/cloudAxis.y)/5600.;
  float edge=smoothstep(.38,.495,max(abs(coord.x),abs(coord.y)));
  return mix(texture(weather,coord+.5).r,.4,edge);
 }
-float lightAt(vec3 p){
- vec3 uv=(smat*vec4(p,1.)).xyz*.5+.5;
- if(max(abs(uv.x-.5),abs(uv.y-.5))>.495)return 1.;
- return texture(shadowTex,uv-vec3(0,0,.00009));
+// Offset taps along the receiver plane so increasing the filter radius
+// does not introduce false self-shadowing on floors or wall panelling.
+float surfaceShadow(vec3 p,vec3 n){
+ float s=lightAt(p);
+ if(penumbra<.001 || dot(p-eye,p-eye)>324. || (dusk>=.36 && dusk<.56))return s;
+ vec3 tangent=cross(n,solar)*(.053*penumbra);
+ vec3 side=cross(tangent,n)*1.25;
+ if(dusk<.36)return .5*(lightAt(p+side)+lightAt(p-side));
+ return .4*s+.2*(lightAt(p+side)+lightAt(p-.5*side+tangent)+lightAt(p-.5*side-tangent));
 }
 `
 const screen =
@@ -77,7 +103,7 @@ float fringe(vec2 g){
 }
 // Every point on one solar ray has the same projected weather coordinates.
 float erosionAt(vec3 p){
- vec2 delta=p.xz-p.y*solar.xz/solar.y;
+ vec2 delta=p.xz-p.y*cloudAxis.xz/cloudAxis.y;
  float aperture=(1.-smoothstep(18.,243.,length((delta-vec2(sin(tm*.043)*48.,.0))*vec2(1.,.62))))*(.799+.201*cos(tm*.081));
  float cut=.388*aperture;
  if(delta.y<50.&&delta.y> -2230.&&abs(delta.x)<1250.)cut+=.482*broken(delta);
@@ -90,7 +116,7 @@ float cloud(vec3 p,float cut){
  vec3 u=(p-wind)/2360.;
  float thick=noise(u*vec3(1.,1.36,1.)+vec3(.7,.23,.65));
  float n=noise(u*5.46+vec3(.25,0.,.17))* .34+noise((p-wind*1.18)/171.)*.148;
- float body=thick+n-.675-.331*height*height-cut;
+ float body=thick+n-.675-.153*smoothstep(.44,.95,dusk)-.331*height*height-cut;
  return smoothstep(-.044,.131,body)*sat(7.*(1.-abs(height)));
 }
 `
@@ -99,13 +125,13 @@ export const cloudmap =
   layer +
   `
 void main(){
- vec3 p=vec3((st.x-.5)*5600.,921.,(st.y-.5)*5600.)+vec3(solar.x,0,solar.z)*921./solar.y;
+ vec3 p=vec3((st.x-.5)*5600.,921.,(st.y-.5)*5600.)+vec3(cloudAxis.x,0,cloudAxis.z)*921./cloudAxis.y;
  float density=0.;
  float cut=erosionAt(p);
  for(int i=0;i<28;i++){
   density+=cloud(p,cut);
   if(density>7.6)break;
-  p+=solar*(25./solar.y);
+  p+=cloudAxis*(25./cloudAxis.y);
  }
  float tr=exp(-density*.874-fringe((st-.5)*5600.)*10.2);
  gl_FragColor=vec4(tr,cut,0.,1.);
@@ -121,26 +147,29 @@ void main(){
  vec2 dx=vec2(1.2,1.2)/res;
  float horizonDepth=max(max(texture(zbuf,st+dx).r,texture(zbuf,st-dx).r),
               max(texture(zbuf,st+vec2(dx.x,-dx.y)).r,texture(zbuf,st+vec2(-dx.x,dx.y)).r));
- if(max(horizonDepth,texture(zbuf,st).r)<.99999986){gl_FragColor=vec4(.32,.275,.37,1.);return;}
- if(rd.y<0.){gl_FragColor=vec4(.8,.47,.35,1.);return;}
- float mu=length(rd-solar);
+ if(max(horizonDepth,texture(zbuf,st).r)<.99999986){gl_FragColor=vec4(vec3(.32,.275,.37)*skyRatio,0.);return;}
+ if(rd.y<0.){gl_FragColor=vec4(horizonLight,0.);return;}
+ float mu=length(rd-diskDir);
  float tMin=918./max(.025,rd.y),tMax=1622./max(.025,rd.y);
  float len=(tMax-tMin)/float(skySteps);
- vec3 horizon=vec3(.788,.412,.345);
- vec3 base=mix(horizon,vec3(.124,.208,.432),smoothstep(0.,.56,rd.y));
+ vec3 horizon=horizonLight;
+ vec3 base=mix(horizon,zenith,smoothstep(0.,mix(.56,.35,dusk),rd.y));
  float upper=noise(rd*1.5+vec3(-tm*.00047,.1,.75))+.32*noise(rd*5.2-tm*.00082);
- base=mix(base,vec3(.68,.502,.52),.64*smoothstep(.61,.93,upper));
- vec3 direct=vec3(1.,.501,.168);
+ float veil=.64*smoothstep(.61,.93,upper);
+ base=mix(base,mix(vec3(.68,.502,.52)*skyRatio,zenith*1.65,dusk),veil);
+ vec3 direct=afterglow*vec3(1.,1.068,.774);
  base+=direct*(.049/(.086+mu*2.6)+.0021/(.0028+mu*mu));
  vec3 acc=vec3(0);
  float T=1.;
  float jitter=hash(gl_FragCoord.xy);
+ float moonGap=.19*smoothstep(.61,.97,dusk)*exp(-48.*sq(length(rd-moonDir)));
  for(int i=0;i<68;i++){
   if(i>=skySteps||T<.008)break;
   vec3 p=eye+rd*(tMin+(float(i)+.23+.5*jitter)*len);
-  vec2 foot=(p.xz-p.y*solar.xz/solar.y)/5600.;
+  vec2 foot=(p.xz-p.y*cloudAxis.xz/cloudAxis.y)/5600.;
   float cut=textureLod(weather,foot+.5,0.).g;
   if(max(abs(foot.x),abs(foot.y))>.5)cut=0.;
+  cut+=moonGap;
   float den=cloud(p,cut);
   if(den<.0001)continue;
   float od=0.;
@@ -154,19 +183,20 @@ void main(){
   float absorption=1.-exp(-den*len*.016);
   float transmit=.81*exp(-od*.012)+.19*exp(-od*.0028);
   float ambient=smoothstep(929.,1510.,p.y);
-  vec3 scattered=mix(vec3(.047,.06,.116),vec3(.246,.249,.372),ambient);
-  scattered+=vec3(1.,.469,.217)*(.024/(.26+mu*2.)+transmit*(.84+1.55/(.142+mu*6.4)));
+  vec3 scattered=mix(vec3(.047,.06,.116),vec3(.246,.249,.372),ambient)*skyRatio;
+  scattered+=smoothstep(.62,.99,dusk)*vec3(.008,.014,.031)*transmit;
+  scattered+=afterglow*(.024/(.26+mu*2.)+transmit*(.84+1.55/(.142+mu*6.4)));
   acc+=T*absorption*scattered;
   T*=1.-absorption;
  }
  vec3 color=base*T+acc;
  vec3 stratus=eye+rd*(895./max(.03,rd.y));
- float detailD=fringe(stratus.xz-stratus.y*solar.xz/solar.y);
- float tau=exp(-detailD*1.73);
- vec3 rim=vec3(.113,.104,.168)+sunTint*(.018+.0077/(mu*mu+.012))*(.28+.72*tau);
+ float detailD=fringe(stratus.xz-stratus.y*cloudAxis.xz/cloudAxis.y);
+ float tau=exp(-detailD*(1.73-1.17*dusk));
+ vec3 rim=vec3(.113,.104,.168)*skyRatio+afterglow*(.018+.0077/(mu*mu+.012))*(.28+.72*tau);
  color=mix(rim,color,.48+.52*tau);
- color+=sunTint*(.00032/(mu*mu+.00084))*(.082+.91*T);
- T*=tau;
+ color+=afterglow*(.00032/(mu*mu+.00084))*(.082+.91*T);
+ T*=tau*(1.-veil*.72);
  gl_FragColor=vec4(mix(horizon,color,smoothstep(.013,.18,rd.y)),T);
 }
 `
@@ -195,7 +225,10 @@ void main(){
  vec3 col=(coldLight*(.042+1.04*base)+vec3(.009,.012,.019))*(.987+1.69*erosion);
  float direct=lit*(2.35+2.13*sunlit(w))*(.774+.442*deposit);
  direct*=smoothstep(.014,.286,lit)+.27;
- col+=vec3(1.,.462,.172)*direct*max(.1,1.+1.42*erosion);
+ col*=skyRatio;
+ // Peaks retain a narrow band of alpenglow after the valley is in shade.
+ col+=(sunTint*vec3(1.,1.087,.92)+afterglow*.36*smoothstep(.23,.39,dusk)
+       *smoothstep(30.,710.,w.y))*direct*max(.1,1.+1.42*erosion);
  float village=fine.b*smoothstep(-185.,-290.,w.y)*smoothstep(-302.,-280.,w.y);
  col+=vec3(2.7,1.1,.36)*smoothstep(.693,.83,village);
  gl_FragColor=vec4(col,1.);
@@ -208,7 +241,7 @@ uniform sampler2D shoreMap;
 uniform mat4 shoreVP;
 void main(){
  vec3 rd=normalize(w-eye);
- vec2 axis=normalize(solar.xz), across=vec2(-axis.y,axis.x);
+ vec2 axis=normalize(cloudAxis.xz), across=vec2(-axis.y,axis.x);
  vec2 p=vec2(dot(w.xz,across),dot(w.xz,axis));
  vec2 flow=p*vec2(.00066,.0031);
  float wind=noise(vec3(p*.0012,tm*.003));
@@ -226,6 +259,8 @@ void main(){
  vec3 ref=texture(shoreMap,tap).rgb*.5+
      .25*(texture(shoreMap,tap+vec2(0,.006)).rgb+texture(shoreMap,tap-vec2(0,.006)).rgb);
  ref=mix(vec3(.069,.092,.143),ref,valid);
+ axis=normalize(solar.xz);
+ across=vec2(-axis.y,axis.x);
  float facing=dot(normalize(rd.xz),axis);
  float az=dot(normalize(rd.xz),across);
  float glancing=pow(1.-abs(rd.y),4.);
@@ -236,8 +271,9 @@ void main(){
  float spark=exp(-sq((rd.y+solar.y+2.*slope.y)/.077));
  float halo=exp(-abs(offset)*10.);
  float power=(.28+1.2*sunlit(w))*smoothstep(.8,.98,facing);
- v+=power*(vec3(.56,.225,.084)*halo*(.32+chop)+
-   vec3(1.,.402,.087)*gloss*(.72+spark*7.9)*clamp(.92+waves.y*4.8+1.55*(textureLod(detail,flow*4.+tm*.003,1.).b-.5),.06,2.4));
+ v*=skyRatio;
+ v+=power*sunTint*(vec3(.56,.529,.449)*halo*(.32+chop)+
+   vec3(1.,.946,.465)*gloss*(.72+spark*7.9)*clamp(.92+waves.y*4.8+1.55*(textureLod(detail,flow*4.+tm*.003,1.).b-.5),.06,2.4));
  gl_FragColor=vec4(v,1.);
 }`
 export const air =
@@ -247,9 +283,10 @@ uniform int fogSteps;
 void main(){
  vec3 dir=ray(st);
  float maxT=min(5210.,length(project(st)-eye));
- float phase=length(dir-solar),jitter=hash(gl_FragCoord.xy);
+ float jitter=hash(gl_FragCoord.xy);
  float rayL=0.,fog=0.,local=0.;
  if(maxT<145.){
+  if(sunPower==0.){gl_FragColor=vec4(0.,0.,maxT,1.);return;}
   float ds=min(maxT,66.)/11.;
   for(int i=0;i<11;i++){
    vec3 p=eye+dir*((float(i)+jitter)*ds);
@@ -261,7 +298,9 @@ void main(){
  for(int i=0;i<64;i++){
   if(i>=fogSteps) break;
   vec3 p=eye+dir*(ds*(float(i)+jitter));
-  float sun=sunlit(p);
+  // Project shafts along the setting sun, independently of the fixed
+  // density atlas. The direct term is gone before grazing incidence.
+  float sun=sunPower>0.?sunlit(vec3(p.xz-p.y*solar.xz/solar.y,0.).xzy):0.;
   float a=(1.-smoothstep(665.,1280.,p.y))*smoothstep(60.,552.,length(p-eye));
   float bank=exp(-sq((p.y-93.+.048*p.x)/89.))+.88*exp(-sq((p.y-388.-.24*p.x)/76.));
   // Thin inversion layers following the lower slopes and inlets.
@@ -276,7 +315,7 @@ void main(){
   fog+=f*ds;
   rayL+=sun*a*ds*(1.+2.85*f);
  }
- gl_FragColor=vec4(rayL*.000583,fog*.0046,maxT,1.);
+ gl_FragColor=vec4(rayL*.000583,fog*(.0046-.0018*dusk),maxT,1.);
 }`
 export const blur =
   screen +
@@ -299,6 +338,23 @@ uniform vec3 bowl;
 uniform vec4 saunaPlume;
 uniform vec4 wineVision, wineOptics;
 uniform float fire1;
+// An isotropic shell of jittered star cells. Evaluate at full resolution
+// only on sky pixels. A finite pixel footprint suppresses subpixel sparkle.
+vec3 stars(vec3 dir){
+ vec3 s=dir*65.;
+ vec3 id=floor(s);
+ vec3 h=fract(id*vec3(.1031,.1030,.0973));
+ h+=dot(h,h.yxz+33.33);
+ vec3 j=fract((h.xxy+h.yxx)*h.zyx);
+ vec3 offset=fract(s)-.19-.62*j;
+ float luminosity=fract(dot(j,vec3(23.41,17.67,31.13)));
+ float core=luminosity*luminosity;
+ float radius=.027+.029*core;
+ float width=clamp(32./res.y,.019,.133);
+ float variance=radius*radius+width*width;
+ float flux=exp(-dot(offset,offset)/variance)*radius*radius/variance;
+ return mix(vec3(.59,.75,1.),vec3(1.,.84,.63),j.z)*flux*(.28+4.5*core*core);
+}
 vec3 film(vec3 v){
  return (v*(1.94*v+.18))/(v*(1.87*v+1.08)+.215);
 }
@@ -355,7 +411,7 @@ void main(){
  vec3 p=project(st);
  vec3 rd=ray(st);
  float d=length(p-eye);
- float mu=length(rd-solar);
+ float mu=length(rd-diskDir);
  // Refract only behind the rising hot air, using the current HDR pass.
  vec2 sampleUV=st;
  vec3 plume=bowl+vec3(.14,.93,0.)-eye;
@@ -382,7 +438,21 @@ void main(){
  vec4 sky=texture(skymap,st);
  if(isSky){
   c=sky.rgb;
-  c+=smoothstep(.0198,.0181,mu)*vec3(15.,13.,10.)*(.006+sky.a);
+  c+=(1.-smoothstep(.0181,.0198,mu))*vec3(15.,13.,10.)*(.006+sky.a)
+     *afterglow*vec3(1.,2.132,4.608)*smoothstep(-.02,.068,diskDir.y);
+  if(dusk>.5 && rd.y>.025){
+    float moon=length(rd-moonDir);
+    float night=smoothstep(.5,.94,dusk);
+    float clearSky=sky.a*smoothstep(.025,.23,rd.y);
+    c+=clearSky*night*stars(rd);
+    float disk=1.-smoothstep(.014,.0165,moon);
+    if(disk>0.){
+      float maria=noise(rd*92.)+.44*noise(rd*262.);
+      disk*=mix(.49,1.,smoothstep(.45,.9,maria))*(1.-.26*sq(moon/.0165));
+    }
+    c+=night*vec3(.55,.74,1.)*(clearSky*2.45*disk
+      +(.14+.86*clearSky)*.00045/(.003+moon*moon));
+  }
  }else if(d<62.){
   vec3 dx=dFdx(p),dy=dFdy(p);
   vec3 normal=normalize(cross(dx,dy));
@@ -401,8 +471,9 @@ void main(){
  if(abs(a.z-min(d,5210.))>max(5.,d*.18))a.xy*=sat(d/max(.1,a.z));
  float phase=.014+.407/(.075+mu*2.22);
  vec3 haze=mix(vec3(.167,.211,.332),vec3(.548,.306,.194),exp(-mu*9.8));
+ haze=mix(haze*skyRatio,horizonLight*.72,smoothstep(.16,.78,dusk));
  if(!isSky)c=mix(c,haze,1.-exp(-.000049*d));
- c=mix(c,vec3(.661,.498,.515),.864*(1.-exp(-a.y)));
- c+=vec3(1.,.435,.157)*phase*a.x;
+ c=mix(c,mix(vec3(.661,.498,.515)*skyRatio,horizonLight*.76,dusk),.864*(1.-exp(-a.y)));
+ c+=vec3(1.,1.024,.84)*sunTint*phase*a.x;
  gl_FragColor=vec4(c,1.);
 }`

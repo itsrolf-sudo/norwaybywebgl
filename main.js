@@ -1,3 +1,4 @@
+import { evening, illuminate, sunDirection } from './evening.js'
 import { updateVision } from './wine-vision.js'
 import { restoreCounterLight } from './counter-light.js'
 import { restoreLoftLight } from './loft-light.js'
@@ -54,7 +55,13 @@ function target(w, h, z = false, type = format) {
   if (z) t.depthTexture = new T.DepthTexture(w, h, T.UnsignedIntType)
   return t
 }
-const shadows = target(software ? 1536 : 3072, software ? 1536 : 3072, true, T.UnsignedByteType)
+// Two rolling R8 + D16 tiles fit inside the original RGBA8 + D24/32
+// allocation. D16 over 187 m resolves 2.86 mm, well below the 17 mm bias.
+const shadowSize = Math.min(software ? 1536 : 3072, gl.capabilities.maxTextureSize >> 1)
+const shadows = new T.WebGLRenderTarget(shadowSize, 2*shadowSize, {
+  format: T.RedFormat, depthTexture: new T.DepthTexture(shadowSize, 2*shadowSize, T.UnsignedShortType),
+})
+shadows.scissorTest = true
 shadows.depthTexture.compareFunction = T.LessEqualCompare
 shadows.depthTexture.minFilter = shadows.depthTexture.magFilter = T.LinearFilter
 const img = target(1, 1, true),
@@ -78,6 +85,9 @@ add({
   roomLights: new T.Vector2(1, 1), // Living room, kitchen
   tapAngles: V(0,0,0),
   solar: sun,
+  diskDir: V(), moonDir: V(-.381,.373,-1).normalize(),
+  skyRatio: V(), zenith: V(), horizonLight: V(), afterglow: V(),
+  sunTint: V(), dusk: 0, sunPower: 1, penumbra: 0,
   catJoints: Array.from({ length: 6 }, () => V(0, -100, 0)),
   inv: new T.Matrix4(),
   eye: camera.position,
@@ -87,6 +97,7 @@ add({
   chart: null,
   weather: weather.texture,
   smat: new T.Matrix4().multiplyMatrices(light.projectionMatrix, light.matrixWorldInverse),
+  priorMatrix: new T.Matrix4(), shadowPair: new T.Vector2(0,1),
   shadowTex: shadows.depthTexture,
   stagDepth: shadows.depthTexture,
   stagMatrix: new T.Matrix4().makeTranslation(10, 0, 0).multiply(new T.Matrix4().makeScale(0,0,0)),
@@ -103,6 +114,7 @@ add({
   expGain: 1,
   exterior: 1,
 })
+illuminate(U,0)
 export function mat(vert, frag, extra = {}) {
   return new T.ShaderMaterial({ vertexShader: vert, fragmentShader: frag, uniforms: U, ...extra })
 }
@@ -234,6 +246,9 @@ export function updateShadow() {
   lodge.bedroomVisibility()
   shadowScene.add(near)
   shadowScene.overrideMaterial = cast
+  const y = shadowSize * U.shadowPair.value.x
+  shadows.viewport.set(0,y,shadowSize,shadowSize)
+  shadows.scissor.copy(shadows.viewport)
   gl.setRenderTarget(shadows)
   try {
     gl.render(shadowScene, light)
@@ -242,12 +257,13 @@ export function updateShadow() {
   }
 }
 let updateChristmas, updateFlock, updateDrinks, updateDeer
-function draw(t) {
+function draw(t, previewPhase = false) {
   if (paused()) return
   if (pendingSize || innerWidth !== viewportWidth || innerHeight !== viewportHeight) {
     prepareSize()
     pendingSize = false
   }
+  if (!(DEBUG && previewPhase) && evening !== U.dusk.value) setLightPhase(evening)
   if (recovering) {
     rebuildCaptures()
     cacheTime = -1
@@ -341,13 +357,44 @@ function tick(ms) {
   }
 }
 const shadowCenter = V(3, 0, -15)
+const shadowAxis = sun.clone()
+let startPhase = 0, endPhase = 0
+function setLightPhase(x) {
+  illuminate(U,x)
+  const pair = U.shadowPair.value
+  // Sample one projection ahead, then interpolate continuously in meal
+  // space. No new casts for a stalled dinner or after moonrise.
+  if (x >= .36) {
+    pair.y = 1
+    if (x >= .56 && endPhase !== 1) projectShadows()
+    return
+  }
+  if (x < startPhase || x-endPhase > .012) projectShadows()
+  if (x > endPhase) {
+    startPhase = endPhase
+    endPhase = Math.min(.36,x+.004+.003*U.penumbra.value)
+    U.priorMatrix.value.copy(U.smat.value)
+    pair.x = 1-pair.x
+    castDirection(sunDirection(shadowAxis,endPhase))
+  }
+  pair.y = endPhase > startPhase ? (x-startPhase)/(endPhase-startPhase) : 1
+}
 function refreshLighting() {
   shadowCenter.set(
     Math.round(camera.position.x / 10) * 10,
     Math.round(camera.position.y / 10) * 10,
     Math.round(camera.position.z / 10) * 10,
   )
-  light.position.copy(sun).multiplyScalar(95).add(shadowCenter)
+  projectShadows()
+}
+function projectShadows() {
+  const phase = U.dusk.value
+  startPhase = endPhase = phase >= .56 ? 1 : phase
+  U.shadowPair.value.y = 1
+  castDirection(sun)
+}
+function castDirection(direction) {
+  light.position.copy(direction).multiplyScalar(95).add(shadowCenter)
   light.lookAt(shadowCenter)
   light.updateMatrixWorld()
   U.smat.value.multiplyMatrices(light.projectionMatrix, light.matrixWorldInverse)
@@ -633,8 +680,13 @@ async function init() {
   }), desktop)
   rebuildCaptures = () => {
     screen(cm, weather)
+    // Both reflection caches store neutral afternoon radiance. Restore
+    // that basis after context loss, then reapply the current grading.
+    const phase = U.dusk.value
+    illuminate(U,0)
     captureEnvironment()
     captureShore()
+    illuminate(U,phase)
     refreshLighting()
     captureTV()
     captureDesk()
@@ -692,6 +744,12 @@ async function init() {
   if (DEBUG)
     Object.assign(window, {
       draw,
+      eveningPhase: () => evening,
+      drawEvening: (phase,t) => {
+        setLightPhase(phase)
+        cacheTime = -1
+        draw(t, true)
+      },
       setTestScale: value => { scale = value; resize() },
       countFrame: () => ++frameIndex,
       camera,

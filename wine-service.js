@@ -75,9 +75,9 @@ function init() {
      vec3 N=normalize(n)*(gl_FrontFacing?1.:-1.),v=normalize(eye-w);
      vec3 r=reflect(-v,N);
      float f=pow(1.-sat(dot(v,N)),4.);
-     float sun=lightAt(w+N*.004)*sunlit(w);
-     vec3 ref=textureCube(envMapLocal,r).rgb;
-     vec3 through=textureCube(envMapLocal,refract(-v,N,.74)).rgb;
+     float sun=sunTint.r*lightAt(w+N*.004)*sunlit(w);
+     vec3 ref=skyRatio*textureCube(envMapLocal,r).rgb;
+     vec3 through=skyRatio*textureCube(envMapLocal,refract(-v,N,.74)).rgb;
      float key=mix(roomLights.x,roomLights.y,smoothstep(3.,5.,-dot(w.xz-vec2(6.32,-19.6),vec2(.92491,.38019))));
      float glow=pow(sat(dot(r,normalize(vec3(.27,.89,-.34)))),42.);
      vec3 body=vec3(.073,.00055,.004)*(.43+.69*key+.15*roomLights.x+sun*.81);

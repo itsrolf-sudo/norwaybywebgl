@@ -1214,6 +1214,7 @@ export function loftScreen(renderer, target) {
   television.position = probe.position.clone()
   const glassPanel = new T.ShaderMaterial({
     uniforms: {
+      skyRatio: U.skyRatio,
       movie: television.frame,
       playing: television.visible,
       roomImage: { value: target.texture },
@@ -1231,7 +1232,7 @@ export function loftScreen(renderer, target) {
         gl_Position=projectionMatrix*viewMatrix*wp;
       }`,
     fragmentShader: `
-      uniform sampler2D roomImage, movie;
+      uniform sampler2D roomImage, movie; uniform vec3 skyRatio;
       uniform bool playing;
       uniform vec2 projectionScale;
       varying vec3 toEye;
@@ -1242,7 +1243,7 @@ export function loftScreen(renderer, target) {
         vec2 uv=.5+.5*vec2(-1.,1.)*projectionScale*ray;
         vec2 edge=min(uv,1.-uv);
         float coverage=smoothstep(.0,.085,min(edge.x,edge.y));
-        vec3 room=textureLod(roomImage,uv,1.32).rgb;
+        vec3 room=mix(skyRatio,vec3(1.),.58)*textureLod(roomImage,uv,1.32).rgb;
         float fresnel=pow(1.-clamp(v.z,0.,1.),4.);
         vec3 coated=vec3(.0024,.0027,.0036)+fresnel*vec3(.019,.021,.027);
         vec3 reflected=room/(1.+room*.52)*(.062+.26*fresnel);

@@ -135,7 +135,7 @@ void main(){
 }`
 const fragmentShader=`
 uniform sampler2D vaneMap;
-uniform vec3 solar;
+uniform vec3 solar,sunTint,skyRatio;
 varying vec3 tint,n;
 varying vec2 tex;
 varying float feather;
@@ -145,9 +145,9 @@ void main(){
   if(feather>.5&&N.y<0.)N=-N;
   N=normalize(N+vec3(vane.rg-.5,0.)*.31);
   float sun=max(dot(N,solar),0.);
-  vec3 light=vec3(.56,.63,.79)*(.97+.28*N.y)+vec3(2.3,1.42,.77)*sun;
+  vec3 light=skyRatio*vec3(.56,.63,.79)*(.97+.28*N.y)+sunTint*vec3(2.3,3.34,4.12)*sun;
   vec3 c=tint*light*(.78+.31*vane.a);
-  if(feather>.5)c+=vec3(.19,.13,.09)*vane.a*abs(dot(N,solar));
+  if(feather>.5)c+=skyRatio*vec3(.19,.13,.09)*vane.a*abs(dot(N,solar));
   gl_FragColor=vec4(c,1.);
 }`
 
@@ -164,7 +164,7 @@ function prepare(){
   flock.matrix.copy(cabinFrame)
   for(const row of flight){
     const mat=new T.ShaderMaterial({vertexShader,fragmentShader,side:T.DoubleSide,
-      uniforms:{solar:U.solar,vaneMap:{value:map},stroke:{value:new T.Vector2()}}})
+      uniforms:{solar:U.solar,skyRatio:U.skyRatio,sunTint:U.sunTint,vaneMap:{value:map},stroke:{value:new T.Vector2()}}})
     const bird=new T.Mesh(shapes[+row[5]],mat)
     bird.scale.setScalar(row[5]?.00091:.00105)
     flock.add(bird)

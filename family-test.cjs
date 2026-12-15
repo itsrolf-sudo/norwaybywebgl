@@ -21,6 +21,7 @@ const { chromium } = require('playwright-core')
     await p.waitForFunction(() => window.ready, null, { timeout: 90000 })
     await p.keyboard.press('w')
     await p.evaluate(() => {
+      if (eveningPhase() !== 0) throw Error('Early sunset')
       go(5)
       ;['cat', 'food', 'wine', 'vacuum', 'music', 'groceries', 'lights'].forEach((x) => checkTask(x))
     })
@@ -37,7 +38,8 @@ const { chromium } = require('playwright-core')
       }
       if (family.some((g) => g.settle !== 1 || !Number.isFinite(g.legs[0][0].quaternion.w)))
         throw Error(JSON.stringify(family.map((g) => [g.p, g.settle])))
-      console.log('All seated')
+      console.log('All seated', eveningPhase())
+      if (!(eveningPhase() > .15 && eveningPhase() < .24)) throw Error('Arrival lighting')
       if (family.some((g) => g.meal)) throw Error('Meal started before dialogue')
       window.portion = serveTest()
       wineState.fillTest()
@@ -115,6 +117,8 @@ const { chromium } = require('playwright-core')
         advanceFamily(0.04, { x: 0, z: 0 }, 0, 0)
         if (family[1].meal.conversing) break
       }
+      console.log('Midpoint', eveningPhase())
+      if (!(eveningPhase() > .48 && eveningPhase() < .71)) throw Error('Twilight timing')
       window.midState = family.slice(0,2).map(({meal:m}) => {
         if (!m.paused || m.food !== 4 || m.t >= 0 || m.morsel.visible) throw Error('Unsafe pause')
         return [m.wine,m.t]
@@ -131,6 +135,7 @@ const { chromium } = require('playwright-core')
       for (let j = 0; j < 3500; j++) {
         advanceFamily(0.04, { x: 0, z: 0 }, 0, 0)
         if (adults.every((g) => g.meal.done)) break
+        if (!(eveningPhase()<1)) throw Error('Night arrived early')
       }
       if (
         family[2].meal ||
@@ -142,6 +147,9 @@ const { chromium } = require('playwright-core')
         )
       )
         throw Error('Invalid dinner completion or pose')
+      if (eveningPhase() !== 1) throw Error('First dinner did not reach night')
+      draw(185)
+      if (U.sunPower.value !== 0 || U.diskDir.value.y >= 0) throw Error('Sun still up')
       if (portion.lengthSq() !== 0 || wineState.levels.join() !== '125,125,0,125,125,0')
         throw Error('Incorrect portions or glass levels')
     })
@@ -189,6 +197,7 @@ const { chromium } = require('playwright-core')
         wineState.levels.join() !== '125,125,0,125,125,0'
       )
         throw Error('Second meal failed')
+      if (eveningPhase() !== 1) throw Error('Refills reset night')
       console.log('Second meal complete')
     })
   } finally {

@@ -21,8 +21,8 @@ function winterSkin(mat, voice, blink) {
     vec3 nw=inverseTransformDirection(normal,viewMatrix);
     vec3 sky=mix(vec3(.29,.24,.28),vec3(.26,.32,.49),nw.y*.5+.5);
     float rim=pow(1.-abs(dot(normal,normalize(vViewPosition))),3.);
-    outgoingLight=diffuseColor.rgb*(sky+vec3(3.36,1.43,.63)*sun*(max(0.,dot(nw,solar))+.13*rim))
-      +reflectedLight.indirectSpecular;`)
+    outgoingLight=diffuseColor.rgb*(sky*skyRatio+3.36*sunTint*sun*(max(0.,dot(nw,solar))+.13*rim))
+      +skyRatio*reflectedLight.indirectSpecular;`)
   const shade = mat.onBeforeCompile
   mat.customProgramCacheKey = () => 'santa-winter'
   mat.onBeforeCompile = s => {

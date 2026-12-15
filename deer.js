@@ -125,8 +125,8 @@ export async function mountDeer() {
        vec3 sky=mix(vec3(.22,.20,.25),vec3(.19,.24,.38),nw.y*.5+.5);
        float ndl=max(0.,dot(nw,solar));
        float rim=pow(1.-abs(dot(normal,normalize(vViewPosition))),3.);
-       outgoingLight=diffuseColor.rgb*(sky+vec3(3.36,1.43,.63)*sun*(ndl+.15*rim))
-         +reflectedLight.indirectSpecular;`,
+       outgoingLight=diffuseColor.rgb*(sky*skyRatio+3.36*sunTint*sun*(ndl+.15*rim))
+         +skyRatio*reflectedLight.indirectSpecular;`,
   )
   const shade = mat.onBeforeCompile
   mat.onBeforeCompile = (s) => {
@@ -180,6 +180,9 @@ export async function mountDeer() {
   function cast(t) {
     const prev = gl.getRenderTarget(),
       geometry = mesh.geometry
+    sunCam.position.copy(center).addScaledVector(U.solar.value, 5)
+    sunCam.lookAt(center)
+    sunCam.updateMatrixWorld()
     castScene.add(model)
     mesh.geometry = low
     try {

@@ -4,6 +4,7 @@ import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { obstacles, local, world, cabinFrame } from './geo.js'
+import { keyVisibility } from './shaders.js'
 import { camera, scene, U } from './main.js'
 
 const { abs, max, min, hypot, atan2, sin, cos } = Math
@@ -296,8 +297,10 @@ export async function companion(bytes) {
     const lamps = U.roomLights.value
     const t = clamp((p.x + 6.1) / 3, 0, 1)
     const circuit = p.y > 3 || p.z < -10 ? 1 : lamps.y + t * (lamps.x - lamps.y)
-    fill.intensity = .65 + .8 * circuit
-    key.intensity = .46 + .46 * circuit + 0.56 * max(0, 1 + min(p.z, 0) / 6)
+    const day = U.skyRatio.value.y
+    fill.intensity = .29 + .36 * day + .8 * circuit
+    key.position.copy(U.solar.value)
+    key.intensity = .24 + .22 * day + .46 * circuit + 0.56 * day * max(0, 1 + min(p.z, 0) / 6)
     bounds.center.copy(body.position).applyMatrix4(cabinFrame).y += 0.18 * size
     camera.updateMatrixWorld()
     clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
@@ -307,9 +310,9 @@ export async function companion(bytes) {
   return { update, p, nav, model, rig }
 }
 
-export function cabinSkin(material, lighting = 'outgoingLight+=diffuseColor.rgb*vec3(2.5,1.16,.5)*sun*max(0.,dot(normal,mat3(viewMatrix)*solar));'){
+export function cabinSkin(material, lighting = 'outgoingLight+=diffuseColor.rgb*sunTint*vec3(2.5,2.73,2.67)*sun*max(0.,dot(normal,mat3(viewMatrix)*solar));'){
   material.onBeforeCompile = (s) => {
-    for (const name of ['weather', 'solar', 'smat', 'shadowTex']) s.uniforms[name] = U[name]
+    for (const name of ['weather', 'solar', 'skyRatio', 'sunTint', 'smat', 'priorMatrix', 'shadowPair', 'shadowTex']) s.uniforms[name] = U[name]
     s.vertexShader =
     'varying vec3 catWorld;\n' +
     s.vertexShader.replace(
@@ -317,12 +320,11 @@ export function cabinSkin(material, lighting = 'outgoingLight+=diffuseColor.rgb*
       '#include <project_vertex>\ncatWorld=(modelMatrix*vec4(transformed,1.)).xyz;',
     )
     s.fragmentShader =
-    `varying vec3 catWorld;uniform vec3 solar;uniform mat4 smat;uniform highp sampler2DShadow shadowTex;uniform sampler2D weather;\n` +
+    `varying vec3 catWorld;uniform vec3 solar,skyRatio,sunTint;${keyVisibility}uniform sampler2D weather;\n` +
     s.fragmentShader.replace(
       '#include <opaque_fragment>',
       `
-     vec3 sc=(smat*vec4(catWorld,1.)).xyz*.5+.5;
-     float sun=texture(shadowTex,sc-vec3(0,0,.00009))*texture2D(weather,(catWorld.xz-catWorld.y*solar.xz/solar.y)/5600.+.5).r;
+     float sun=lightAt(catWorld)*texture2D(weather,(catWorld.xz-catWorld.y*vec2(-.52,-1.)/.322)/5600.+.5).r;
      ${lighting}
      #include <opaque_fragment>`,
     )

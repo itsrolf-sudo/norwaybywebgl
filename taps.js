@@ -35,7 +35,7 @@ function buildWater(tap,id) {
     geometry.boundingSphere=new T.Sphere(V(0,.18,0),.41)
   }
   const material=new T.ShaderMaterial({
-    uniforms:{tm:U.tm,env:U.envMapLocal,solar:U.solar,flow:{value:0},
+    uniforms:{tm:U.tm,env:U.envMapLocal,solar:U.solar,skyRatio:U.skyRatio,sunTint:U.sunTint,flow:{value:0},
       start:{value:tap.head.clone().sub(tap.drain)},bath:{value:id?1:0}},
     transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
     vertexShader:`
@@ -75,7 +75,7 @@ function buildWater(tap,id) {
       }`,
     fragmentShader:`
       uniform samplerCube env;
-      uniform vec3 solar;
+      uniform vec3 solar,skyRatio,sunTint;
       uniform float tm,flow,bath;
       varying vec3 norm,view;
       varying vec2 data;
@@ -84,12 +84,12 @@ function buildWater(tap,id) {
         if(dot(n,v)<0.)n=-n;
         vec3 r=reflect(-v,n);
         float f=pow(1.-abs(dot(n,v)),3.);
-        vec3 sky=textureLod(env,r,2.).rgb;
-        vec3 transmitted=textureLod(env,refract(-v,n,.75),3.).rgb;
+        vec3 sky=skyRatio*textureLod(env,r,2.).rgb;
+        vec3 transmitted=skyRatio*textureLod(env,refract(-v,n,.75),3.).rgb;
         float strip=pow(max(0.,dot(r,normalize(vec3(.2,.87,-.47)))),24.);
         float sun=pow(max(0.,dot(r,solar)),32.);
         vec3 col=vec3(.22,.27,.3)+.18*transmitted+(.24+.52*f)*sky+
-          vec3(1.,.75,.44)*(strip*2.1+sun*.68)+f*.42;
+          vec3(1.,.75,.44)*(strip*2.1+sunTint*sun*.68)+f*.42;
         // Narrow room reflections travel down the stream with its corrugations.
         float side=dot(n,normalize(cross(v,vec3(0.,1.,.0001))));
         float streak=sin(data.x*39.-tm*32.);

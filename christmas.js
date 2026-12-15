@@ -105,14 +105,14 @@ void main(){
  }
  if(m==5.||m==6.||m==8.)base*=.86+.25*hash(floor((p.xy+p.z*.67)*1250.));
  float direct=lightAt(w+n*.006)*(.17+.83*sunlit(w));
- vec3 fill=vec3(.05,.062,.08)+vec3(.164,.106,.07)*lamps+cold*max(0.,n.z);
+ vec3 fill=skyRatio*vec3(.05,.062,.08)+vec3(.164,.106,.07)*lamps+cold*max(0.,n.z);
  vec3 lit=fill+vec3(.58,.47,.34)*roomLights.x*sat(dot(n,key));
  lit+=honey*(fire*.64*sat(dot(n,fromFire))+spill*.85*sat(dot(n,kitchen))+glow*(.53+.81*sat(dot(n,normalize(delta)))));
  lit+=sunTint*direct*2.8*sat(dot(n,solar));
  vec3 r=reflect(-v,n);
- vec3 ref=textureLod(envMapLocal,r,rough*6.).rgb;
+ vec3 ref=skyRatio*textureLod(envMapLocal,r,rough*6.).rgb;
  float pane=smoothstep(.53,.85,r.z)*(1.-smoothstep(.3,.56,abs(r.y)));
- ref=ref*(.21+pane)+pane*vec3(.52,.46,.42)*smoothstep(.04,.12,abs(fract(r.x*3.4)-.5));
+ ref=ref*(.21+pane)+pane*skyRatio*vec3(.52,.46,.42)*smoothstep(.04,.12,abs(fract(r.x*3.4)-.5));
  float power=2./(rough*rough);
  ref+=honey*(spill*3.*pow(sat(dot(r,kitchen)),power)+3.*fire*pow(sat(dot(r,fromFire)),power)+roomLights.x*8.*pow(sat(dot(r,key)),power)+roomLights.x*13.*pow(sat(dot(r,normalize(delta))),power*2.));
  float fres=.056+.85*pow(1.-sat(dot(n,v)),5.);

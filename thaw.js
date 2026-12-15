@@ -106,7 +106,7 @@ export function terraceSnow(){
       light+=vec3(1.,.43,.142)*warmth;
       float rough=mix(.105,.59,snow)+.109*(g.b-.5);
       vec3 r=reflect(-v,n);
-      vec3 sky=textureLod(envMapLocal,r,rough*6.).rgb;
+      vec3 sky=skyRatio*textureLod(envMapLocal,r,rough*6.).rgb;
       float fres=.034+.86*pow(1.-sat(dot(v,n)),4.);
       float spec=pow(sat(dot(r,solar)),mix(330.,24.,rough))*occ;
       float crystals=smoothstep(.61,.84,fine.b)*smoothstep(.42,.70,g.b);

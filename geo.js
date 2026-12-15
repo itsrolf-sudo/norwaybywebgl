@@ -343,9 +343,9 @@ void main(){
  float fresnel=pow(1.-abs(dot(n,v)),4.);
  float m=floor(a.w+.1);
  #ifdef WINDOW
- vec3 ref=textureLod(envMapLocal,r,1.35).rgb;
- ref+=vec3(1.,.64,.36)*pow(sat(dot(solar,r)),156.)*1.3;
- vec3 col=ref*.325+vec3(.025,.035,.061);
+ vec3 ref=skyRatio*textureLod(envMapLocal,r,1.35).rgb;
+ ref+=sunTint*vec3(1.,1.506,1.925)*pow(sat(dot(solar,r)),156.)*1.3;
+ vec3 col=ref*.325+skyRatio*vec3(.025,.035,.061);
  if(p.z>1.){
    vec3 delta=vec3(-5.,.84,2.68)-p;
    float shine=pow(sat(dot(room(r),normalize(delta))),18.);
@@ -364,7 +364,7 @@ void main(){
  float grit=frost.b-.48;
  n=normalize(n+(frost.rbg-.5)*.39);
  float ndl=sat(dot(n,solar)+.132);
- vec3 fill=mix(vec3(.104,.118,.168),cold,.48+.52*n.y);
+ vec3 fill=mix(skyRatio*vec3(.104,.118,.168),cold,.48+.52*n.y);
  float scattering=.629*back*back*(.3+fres)*(.44+.56*vis);
  vec3 skySnow=fill+(sunTint*(.053+ndl*2.97)*vis);
  vec3 branches=a.rgb*(skySnow*(.953+grit*.5)+sunTint*scattering*powderCap);
@@ -402,7 +402,7 @@ void main(){
    albedo*=.15+.87*f+.28*noiseA.b;
    n=normalize(n+.873*(noiseA.zxy-.5));
  }else if(m==3.){
-  rough=.29;sheen=.22;albedo+=textureCube(envMapLocal,r,3.).rgb*(.085+.25*fresnel);
+  rough=.29;sheen=.22;albedo+=skyRatio*textureCube(envMapLocal,r,3.).rgb*(.085+.25*fresnel);
  }else if(m==4.){
   albedo*=.75+noiseA.b*.39+.24*fresnel;
   sheen=.048;
@@ -452,16 +452,16 @@ void main(){
    rough=.32+.22*grainMap.b+.22*dust;
    sheen=.16;
    n=normalize(n+.062*(grainMap.rbg-.5));
-   albedo+=textureLod(envMapLocal,r,2.7).rgb*(.021+.24*fresnel);
+   albedo+=skyRatio*textureLod(envMapLocal,r,2.7).rgb*(.021+.24*fresnel);
  }
  if(m==3.){
-   albedo+=textureLod(envMapLocal,r,1.8).rgb*(.37+.33*fresnel);
+   albedo+=skyRatio*textureLod(envMapLocal,r,1.8).rgb*(.37+.33*fresnel);
    sheen=.56;
  }
  #endif
  float occ=lightAt(w+n*.027);
  if(dist<25.){
-  vec3 shift=w+n*.035;float rad=.047;
+  vec3 shift=w+n*.035;float rad=.047+.048*penumbra;
   occ=(occ+lightAt(shift+vec3(rad,0,0))+lightAt(shift-vec3(rad,0,0))+lightAt(shift+vec3(0,0,rad))+lightAt(shift-vec3(0,0,rad)))*.2;
  }
  #ifdef GROUND
@@ -481,13 +481,13 @@ void main(){
  float shade=sat((dot(n,solar)+sss)/(1.+sss));
  float inner=smoothstep(.32,-.36,p.z)*smoothstep(5.2,4.57,p.x)*smoothstep(-9.65,-8.97,p.x)*smoothstep(-10.55,-9.9,p.z)*smoothstep(6.85,6.36,w.y+.5*abs(p.x));
  if(p.x<-4.9)inner*=smoothstep(3.55,3.14,w.y)*smoothstep(-.56,-1.2,p.z);
- vec3 ambient=mix(vec3(.089,.091,.151),cold,.42+.57*n.y);
- ambient=mix(ambient,vec3(.207,.123,.074)*(.84+.23*n.y)+vec3(.052,.061,.103)*exp(min(0.,p.z)*.37),inner);
+ vec3 ambient=mix(skyRatio*vec3(.089,.091,.151),cold,.42+.57*n.y);
+ ambient=mix(ambient,vec3(.207,.123,.074)*(.84+.23*n.y)+skyRatio*vec3(.052,.061,.103)*exp(min(0.,p.z)*.37),inner);
  vec3 direct=sunTint*(3.36*shade+.036)*exposure;
  if(m==5.){
     float scatter=sat(dot(-v,solar));
     ambient*=mix(vec3(.745,.792,.914),vec3(1.075,1.014,1.),occ);
-    direct+=vec3(1.,.526,.261)*(.336*occ+.044)*scatter*scatter*scatter*(.36+.64*trans);
+    direct+=sunTint*vec3(1.,1.238,1.396)*(.336*occ+.044)*scatter*scatter*scatter*(.36+.64*trans);
  }
  vec3 artificial=vec3(0.);
  if(dot(p,p)<224.&&p.z<8.6){
@@ -515,7 +515,7 @@ void main(){
  float spec=pow(sat(dot(reflect(-v,n),solar)),6./sq(rough));
  vec3 color=albedo*(ambient+direct+artificial)+sunTint*(spec*sheen+.9*sparkle)*exposure;
  color+=sheen*artificial*.091;
- if(m==5.)color+=albedo*vec3(.061,.034,.035)*pow(sat(dot(solar,-v)),5.)*(1.-shade);
+ if(m==5.)color+=albedo*skyRatio*vec3(.061,.034,.035)*pow(sat(dot(solar,-v)),5.)*(1.-shade);
  gl_FragColor=vec4(color,1.);
  #endif
 }`

@@ -87,7 +87,7 @@ export function effects() {
   const particle = `
  attribute vec4 prm;
  uniform float smokeHistory[20];
- uniform vec3 solar;
+ uniform vec3 sunTint,skyRatio;
  uniform sampler2D weather;
  varying float puff;
  uniform float tm,fire1,fire2;
@@ -114,7 +114,7 @@ export function effects() {
    if(r.x>4.9&&r.x<9.6&&r.y< -10.&&r.y> -15.4&&p.y<3.35)size=0.;
    // Cabin-local sauna envelope including the sliding threshold and sprite radius.
    if(r.x>4.97 && r.x<7.91 && r.y> -10.56 && r.y< -7.18 && p.y<3.15 && p.y>-.3)size=0.;
-   c=vec4(.88,.82,.83,(.12+j*.62)*edge);
+   c=vec4(vec3(.88,.82,.83)*skyRatio,(.12+j*.62)*edge);
   }else if(k<2.){
    // Rise by convection, then bend into the same downwind direction as the clouds.
    t=fract(u+tm*.132);
@@ -128,9 +128,9 @@ export function effects() {
    float drift=.71*smoothstep(0.,.085,t)+.92*t+6.3*t*t+.52*t*swell;
    p=flue+vec3(drift+(j-.5)*spread,6.3*t+.41*t*swell,
                .28*drift+(v-.5)*spread+.29*t*sin(t*13.-tm));
-   float sun=textureLod(weather,(p.xz-p.y*solar.xz/solar.y)/5600.+.5,0.).r;
-   vec3 tint=mix(vec3(.34,.374,.46),vec3(.71,.70,.74),smoothstep(.0,.38,t));
-   tint+=vec3(.92,.49,.22)*sun*(.54+.46*v);
+   float sun=textureLod(weather,(p.xz-p.y*vec2(-.52,-1.)/.322)/5600.+.5,0.).r;
+   vec3 tint=skyRatio*mix(vec3(.34,.374,.46),vec3(.71,.70,.74),smoothstep(.0,.38,t));
+   tint+=sunTint*vec3(.92,1.15,1.18)*sun*(.54+.46*v);
    size=(.76+3.98*t)*(.82+.4*v);
    c=vec4(tint,.39*fuel*smoothstep(0.,.046,t)*pow(1.-t,1.48));
   }else{
@@ -230,10 +230,10 @@ export function spindrift(ground, local) {
   gl_Position=projectionMatrix*v;
   gl_PointSize=clamp(res.y*.641/(-v.z),1.,82.);
  }`,
-    `varying float alpha;
+    `varying float alpha;uniform vec3 skyRatio;
  void main(){
   vec2 v=(gl_PointCoord-.5)*vec2(2.,6.);
-  gl_FragColor=vec4(.66,.636,.719,alpha*smoothstep(1.,0.,length(v)));
+  gl_FragColor=vec4(skyRatio*vec3(.66,.636,.719),alpha*smoothstep(1.,0.,length(v)));
  }`,
     { transparent: true, depthWrite: false },
   )

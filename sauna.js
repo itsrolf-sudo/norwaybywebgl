@@ -87,7 +87,7 @@ const fragmentShader = `
 varying vec4 a;
 varying vec3 p,n,v;
 uniform sampler2D joinery,schist,twill;
-uniform vec3 solar;
+uniform vec3 solar,sunTint,skyRatio;
 uniform mat4 modelMatrix;
 uniform vec4 saunaPlume;
 
@@ -139,7 +139,7 @@ void main(){
  float light=exp(-5.6*length(b-vec2(7.52,1.37)))+exp(-5.*length(b-vec2(7.13,.73)))+
              .5*exp(-6.*length(b-vec2(7.53,1.61)));
  light*=smoothstep(-10.14,-9.84,p.z)*(1.-smoothstep(-7.68,-7.34,p.z));
- vec3 day=vec3(.59,.72,.97)*(.64+max(0.,solar.y));
+ vec3 day=skyRatio*vec3(.59,.72,.97)*(.64+max(0.,solar.y));
  vec3 L=vec3(1.,.45,.175)*(.29+4.4*light);
  vec3 win=vec3(6.,1.56,-7.4)-p;
  L+=day*(.19+max(0.,dot(N,normalize(win))))/(.56+dot(win,win));
@@ -162,7 +162,7 @@ void main(){
  if(m==3)c+=vec3(.49,.065,.009)*heat*heat*max(0.,1.-length(p.xz-vec2(5.72,-7.98))*5.2);
  if(m==7)c+=vec3(4.,1.32,.21);
  if(m==8 || p.x>7.76 || p.z> -7.30 || p.y<-.04){
-   c=base*(day*.53+vec3(1.9,1.26,.76)*max(0.,dot(mat3(modelMatrix)*N,solar)));
+   c=base*(day*.53+sunTint*vec3(1.9,2.96,4.06)*max(0.,dot(mat3(modelMatrix)*N,solar)));
  }
  gl_FragColor=vec4(c,1.);
 }`
@@ -483,7 +483,7 @@ function steam() {
     fragmentShader: `uniform highp sampler3D noise3;uniform float tm;uniform vec4 saunaPlume;
     varying vec2 st;
     varying float fade;
-    uniform vec3 solar;
+    uniform vec3 solar,sunTint,skyRatio;
     void main(){
       float y=st.y,x=st.x-.5;
       vec3 q=vec3(st.x*.23,y*.41-tm*.105,tm*.064);
@@ -492,7 +492,7 @@ function steam() {
       float density=smoothstep(.32,.74,texture(noise3,q+f*.057).r*.74+.26*texture(noise3,q*2.37).r);
       float plume=exp(-x*x/(.009+y*.047))*smoothstep(0.,.12,y)*(1.-smoothstep(.27,1.,y));
       float pulse=.63+.37*sin(tm*1.51-y*5.+sin(tm*.83));
-      vec3 lit=vec3(.85,.59,.39)+vec3(.35,.46,.64)*(.34+max(0.,solar.y));
+      vec3 lit=vec3(.85,.59,.39)+skyRatio*vec3(.35,.46,.64)*(.34+max(0.,solar.y));
       float edge=1.-smoothstep(.29,.5,abs(st.x-.5));
       gl_FragColor=vec4(lit,.41*fade*edge*plume*density*(.56+pulse)*smoothstep(.29,.95,saunaPlume.w));}`,
   })

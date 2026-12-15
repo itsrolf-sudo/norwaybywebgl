@@ -36,19 +36,19 @@ export function workstation(renderer, target, wallpaper) {
       gl_Position=projectionMatrix*viewMatrix*wp;
     }`
   const glass = new T.ShaderMaterial({
-    uniforms: { wallpaper: { value: wallpaper }, reflection: { value: target.texture } },
+    uniforms: { skyRatio: U.skyRatio, wallpaper: { value: wallpaper }, reflection: { value: target.texture } },
     vertexShader,
     fragmentShader: `
       varying vec2 st;
       varying vec3 look;
-      uniform sampler2D wallpaper,reflection;
+      uniform sampler2D wallpaper,reflection;uniform vec3 skyRatio;
       void main(){
         vec3 dir=normalize(look);
         vec2 ray=(st-.5)*vec2(.384,.216)-dir.xy/max(.01,dir.z);
         vec2 p=.5+vec2(.156,.312)*ray;
         vec2 edge=min(p,1.-p);
         float fade=smoothstep(0.,.09,min(edge.x,edge.y));
-        vec3 reflected=textureLod(reflection,p,1.).rgb;
+        vec3 reflected=mix(skyRatio,vec3(1.),.6)*textureLod(reflection,p,1.).rgb;
         vec3 rgb=texture(wallpaper,vec2(st.x,1.-st.y)).rgb;
         float border=min(min(st.x,1.-st.x)*1.778,min(st.y,1.-st.y));
         rgb*=.91+.09*smoothstep(0.,.009,border);

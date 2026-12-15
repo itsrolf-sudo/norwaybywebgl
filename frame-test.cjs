@@ -44,7 +44,12 @@ const { chromium } = require('playwright-core')
         camera.rotation.y += i * 0.21
         camera.position.x += i * 0.07
         U.roomLights.value.set(i % 2, i % 3 ? 0 : 1)
-        draw(i * 0.15)
+        const phase = [0, .002, .208, .61, 1][i]
+        const lights = U.roomLights.value.clone()
+        drawEvening(phase, i * .15)
+        if (phase !== U.dusk.value || !U.roomLights.value.equals(lights)) throw Error('Light state changed')
+        if (i === 1 && !(U.shadowPair.value.y > 0 && U.shadowPair.value.y < 1))
+          throw Error('Expected a shadow interpolation')
         const before = sample()
         setTestScale([0.915, 0.83, 0.745, 0.66, 1][i])
         dispatchEvent(new Event('resize'))
@@ -70,14 +75,15 @@ const { chromium } = require('playwright-core')
             setTimeout(() => fail(Error('restore timeout')), 15000),
           ),
         ])
-        draw(1)
+        drawEvening(1, 1)
+        if (U.sunPower.value || U.dusk.value !== 1) throw Error('Night lost during restoration')
         console.log('restored', sample())
         if (g.getError()) throw Error('restore GL error')
       }
     })
     await p.setViewportSize({ width: 245, height: 385 })
     await p.evaluate(() => {
-      draw(2)
+      drawEvening(1, 2)
       if (gl.domElement.width !== 245 || gl.domElement.height !== 385)
         throw Error(`portrait resize ${innerWidth}x${innerHeight} -> ${gl.domElement.width}x${gl.domElement.height}`)
     })

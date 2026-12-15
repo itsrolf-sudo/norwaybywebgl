@@ -55,7 +55,7 @@ export function riskrem(){
     piece(g,3)
   }
   const mat=new T.ShaderMaterial({
-    uniforms:{atlas:U.riskremMap,solar:U.solar},
+    uniforms:{atlas:U.riskremMap,solar:U.solar,skyRatio:U.skyRatio,sunTint:U.sunTint},
     vertexShader:`
       attribute float kind;
       varying float m;
@@ -70,7 +70,7 @@ export function riskrem(){
         gl_Position=projectionMatrix*viewMatrix*w;
       }`,
     fragmentShader:`
-      uniform sampler2D atlas;
+      uniform sampler2D atlas;uniform vec3 skyRatio,sunTint;
       varying float m;
       varying vec3 P,N,V,S;
       varying vec2 st;
@@ -93,10 +93,10 @@ export function riskrem(){
         vec3 h=reflect(-v,n);
         vec3 lamp=normalize(vec3(.05,1.,.055)),candle=normalize(vec3(-.168,.10,-.184));
         vec3 light=vec3(.18,.18,.215)+vec3(.56,.36,.21)*max(0.,dot(n,lamp))+
-          vec3(.26,.31,.37)*max(0.,-n.z)+vec3(.21,.121,.068)*max(0.,dot(n,S))+
+          skyRatio*vec3(.26,.31,.37)*max(0.,-n.z)+sunTint*vec3(.21,.285,.364)*max(0.,dot(n,S))+
           vec3(.21,.084,.027)*max(0.,dot(n,candle));
         float window=smoothstep(.74,.98,-h.z)*smoothstep(-.25,.12,h.y);
-        vec3 highlight=vec3(.78,.87,1.)*window+vec3(1.,.68,.4)*(pow(max(0.,dot(h,lamp)),76.)+pow(max(0.,dot(h,candle)),125.));
+        vec3 highlight=skyRatio*vec3(.78,.87,1.)*window+vec3(1.,.68,.4)*(pow(max(0.,dot(h,lamp)),76.)+pow(max(0.,dot(h,candle)),125.));
         gl_FragColor=vec4(ao*(base*light+gloss*highlight),1.);
       }`
   })
