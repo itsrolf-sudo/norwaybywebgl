@@ -61,11 +61,11 @@ void main(){
  vec3 v=normalize(eye-w),n=normalize(N);
  if(!gl_FrontFacing)n=-n;
  vec3 delta=lightPos-w;
- float glow=roomLights.x*.0018/(.00072+dot(delta,delta));
+ float glow=.0018/(.00072+dot(delta,delta));
  float radial=length(d.xz)/max(.08,.81-.365*d.y);
  float ao=.084+.916*smoothstep(.12,1.,radial);
  float fire=fire2*(1.+.084*sin(tm*11.)+.049*sin(tm*23.4));
- // Lamp spill crosses the stair opening. Only the living switch powers bulbs.
+ // Room switches affect incident light only. The string is independently powered.
  vec3 hearth=vec3(2.152,1.05,.499)-d;
  vec3 fromFire=normalize(hearth);
  fire*=5.2/(1.8+dot(hearth,hearth));
@@ -84,7 +84,7 @@ void main(){
  gl_FragColor=vec4(rgb,1.);
  #else
  float m=round(pigment.w);
- if(m==7.){gl_FragColor=vec4(mix(vec3(.05),vec3(22.,10.,2.4),roomLights.x),1.);return;}
+ if(m==7.){gl_FragColor=vec4(22.,10.,2.4,1.);return;}
  vec3 base=pigment.rgb;
  float rough=.74;
  if(m==2.)rough=.24;
@@ -114,14 +114,14 @@ void main(){
  float pane=smoothstep(.53,.85,r.z)*(1.-smoothstep(.3,.56,abs(r.y)));
  ref=ref*(.21+pane)+pane*skyRatio*vec3(.52,.46,.42)*smoothstep(.04,.12,abs(fract(r.x*3.4)-.5));
  float power=2./(rough*rough);
- ref+=honey*(spill*3.*pow(sat(dot(r,kitchen)),power)+3.*fire*pow(sat(dot(r,fromFire)),power)+roomLights.x*8.*pow(sat(dot(r,key)),power)+roomLights.x*13.*pow(sat(dot(r,normalize(delta))),power*2.));
+ ref+=honey*(spill*3.*pow(sat(dot(r,kitchen)),power)+3.*fire*pow(sat(dot(r,fromFire)),power)+roomLights.x*8.*pow(sat(dot(r,key)),power)+13.*pow(sat(dot(r,normalize(delta))),power*2.));
  float fres=.056+.85*pow(1.-sat(dot(n,v)),5.);
  vec3 color=base*lit+ref*fres*(1.-rough);
  if(m==2.)color=base*(lit*.75+ref*.65+vec3(.24,.16,.07)*lamps);
  if(m==3.){
    color=color*vec3(.52,.27,.26)+ref*vec3(.23,.104,.091);
    vec2 glint=fract(r.xy*vec2(2.4,2.)+.5)-.5;
-   color+=honey*roomLights.x*exp(-dot(glint,glint)*560.)*.8;
+   color+=honey*exp(-dot(glint,glint)*560.)*.8;
  }
  if(m==1.)color+=vec3(.064,.047,.034)*lamps*pow(sat(dot(n,key)),8.);
  if(m==5.||m==6.)color*=.71;
@@ -143,13 +143,12 @@ function halos(root, points) {
    gl_Position=projectionMatrix*center;
  }`,
     `
- uniform vec2 roomLights;
  varying vec2 q;
  void main(){
     float r=length(q);
     float ray=exp(-45.*min(abs(q.x+.29*q.y),abs(q.y-.29*q.x)));
     float strength=exp(-5.7*r)*(1.36+ray*3.2)*(1.-smoothstep(.55,1.,r));
-    gl_FragColor=vec4(vec3(1.,.385,.045)*strength*roomLights.x,1.);
+    gl_FragColor=vec4(vec3(1.,.385,.045)*strength,1.);
  }`,
     { transparent: true, depthWrite: false, blending: T.AdditiveBlending },
   )
@@ -338,6 +337,6 @@ export function christmasTree(tips) {
       for (const child of detail) child.visible = !far
       card.setDrawRange(0, far ? 6 : 12)
     }
-    aura.visible = dist < 310 && U.roomLights.value.x > 0
+    aura.visible = dist < 310
   }
 }

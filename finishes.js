@@ -992,12 +992,17 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
      }
    }
  }
- // Soft falloff from the distributed string lights and basket contact.
+ // The always-on string shares one falloff for diffuse spill and reflections.
+ vec3 treeReflection=vec3(0.);
  if(abs(p.x+2.13)<1.83 && abs(p.z+5.11)<1.83 && p.y<2.96){
    vec3 offset=vec3(-2.13,clamp(p.y,.55,1.61),-5.11)-p;
    float rad=length(offset.xz);
    float fall=1.-smoothstep(.34,1.82,length(offset));
-   light+=vec3(1.,.414,.084)*(roomLights.x*.29*fall*fall)*(.25+.75*sat(dot(nl,normalize(offset))));
+   vec3 toTree=offset*inversesqrt(max(.0001,dot(offset,offset)));
+   vec3 spill=vec3(1.,.414,.084)*(.29*fall*fall);
+   light+=spill*(.25+.75*sat(dot(nl,toTree)));
+   float glint=sq(sq(sat(dot(refl,toTree))));
+   treeReflection=spill*glint*glint*(1.-rough);
    if(p.y<.04)light*=smoothstep(.185,.279,rad)*(.51+.49*smoothstep(.24,.83,rad));
  }
  // Shared bounce for foreground props. Preserve daylight and baked lamp shadows.
@@ -1050,7 +1055,7 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  vec3 color=base*light*(1.+fr*fuzz);
  float gloss=highlight(vl,nl,toKey,rough);
  float glow=highlight(vl,nl,toFire,rough);
- vec3 specular=warm*gloss*min(1.,bake.r*17.)+orange*glow*burn*min(1.,bake.g*22.)+sunTint*highlight(v,n,solar,rough)*occ*2.;
+ vec3 specular=treeReflection+warm*gloss*min(1.,bake.r*17.)+orange*glow*burn*min(1.,bake.g*22.)+sunTint*highlight(v,n,solar,rough)*occ*2.;
  vec3 sky=skyRatio*textureLod(envMapLocal,reflect(-v,n),rough*6.).rgb;
  vec3 hit=p+refl*(.02-p.z)/max(.001,refl.z);
  float pane=smoothstep(5.33,4.34,abs(hit.x))*smoothstep(-.52,.32,hit.y)*smoothstep(7.,6.1,hit.y+.49*abs(hit.x))*step(.0,refl.z);
