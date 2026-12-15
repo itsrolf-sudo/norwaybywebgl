@@ -63,19 +63,21 @@ section .list button:hover{color:#ffcf96}
 .paper .strike{stroke:#100f16;stroke-width:2.35;stroke-dasharray:1;stroke-dashoffset:1}
 .paper .done .strike{stroke-dashoffset:0}
 #tasks{position:fixed;inset:0;margin:auto;padding:0;background:transparent;overflow:visible;border:0;width:min(91vw,68dvh,510px);max-width:none;max-height:none}
-#tasks::backdrop{background:#100b176b;animation:shade-in .25s ease-out}
-#tasks.closing::backdrop{opacity:0;transition:opacity .23s}
+#tasks::backdrop{background:transparent}
+#tasks[open]+.sceneShade{position:fixed;inset:0;pointer-events:none;background:#100b176b;animation:shade-in .25s ease-out}
+#tasks[open].closing+.sceneShade{opacity:0;transition:opacity .23s}
 @keyframes shade-in{from{opacity:0}}
 .sheet{position:relative;aspect-ratio:475/598;transform-origin:top left;filter:drop-shadow(0 11px 23px #10070255)}
 #tasks button{position:absolute;right:1%;top:1%;width:44px;height:44px;background:none;border:0;color:#302333;font:26px Georgia;backdrop-filter:none;line-height:1;border-radius:50%;padding:0}
 #tasks button:hover,#tasks button:focus-visible{background:#59453224}
 #tasks ol{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0;padding:0}
 #readyNote{position:fixed;top:12%;left:50%;transform:translateX(-50%);width:min(90vw,65dvh,560px);height:auto;pointer-events:none;filter:none;box-shadow:none}
-@media(prefers-reduced-motion:reduce){#tasks::backdrop{animation:none}}
+@media(prefers-reduced-motion:reduce){#tasks[open]+.sceneShade{animation:none}}
 </style>
 <img hidden id="checklistArt" alt="" src="CHECKLIST_ART">
 <button hidden id="checklist" title="Christmas dinner checklist · Q" aria-haspopup="dialog"></button>
 <dialog id="tasks" aria-label="Christmas dinner checklist"><div class="sheet"><button aria-label="Minimize checklist">×</button></div><ol></ol></dialog>
+<div class="sceneShade" aria-hidden="true"></div>
 <img id="readyNote" hidden src="READY_ART" alt="Ready for Christmas" role="status">
 <nav>
 <button id="sound" aria-label="Enable sound" title="Sound · M"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path id="mute" d="m16 10 5 5m0-5-5 5"/><path id="loud" d="M16 8q4 4 0 8m3-11q7 7 0 14"/></svg></button>
