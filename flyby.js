@@ -187,10 +187,7 @@ export function flyby(p,feet,now){
   const elapsed=now-entered+1.32
   if(elapsed>=4.34){
     flock.removeFromParent()
-    for(const bird of flock.children)bird.material.dispose()
-    shapes.forEach(g=>g.dispose())
-    map.dispose()
-    flock=map=shapes=entered=null
+    entered=null
     return false
   }
   if(!flock.parent)scene.add(flock)
@@ -213,4 +210,10 @@ export function flyby(p,feet,now){
     }
   }
   return true
+}
+
+export function resetFlyby(){
+  entered=undefined
+  flock?.removeFromParent()
+  for(const bird of flock?.children ?? []) bird.userData.called=false
 }

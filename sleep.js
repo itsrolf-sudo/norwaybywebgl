@@ -32,11 +32,27 @@ export function lieDown(side) {
   document.body.classList.add('sleeping')
 }
 export function wakeFromBed(){
-  if (pose?.time===duration) pose.waking=true
+  if (pose?.reset) pose.waking=true
 }
 export function sleepStep(dt){
   const a=pose
-  a.time=Math.max(0,Math.min(duration,a.time+Math.min(dt,.065)*(a.waking?-1.65:1)))
+  if(a.reset){
+    // Hold the opaque lids until the first daylight frame has rendered.
+    if(!a.waking)return
+    a.open+=Math.min(dt,.065)
+    const t=a.open
+    const open=.48*sm(0,.85,t)-.24*sm(.85,1.21,t)+.76*sm(1.21,2.65,t)
+    camera.rotation.set(.041-.155*(1-sm(0,2.7,t)),0,.032*(1-sm(0,2.7,t)),'YXZ')
+    setLids(a,1-open)
+    if(a.quiet){ sleepVolume(false); a.quiet=false }
+    if(t>=2.7){
+      resting=false
+      pose=null
+      document.body.classList.remove('sleeping')
+    }
+    return
+  }
+  a.time=Math.min(duration,a.time+Math.min(dt,.065))
   const t=a.time
   const sit=sm(0,2,t), recline=sm(1.68,4.38,t), turn=sm(.35,3.14,t)
   const settle=sm(4.1,4.55,t)-sm(4.55,5.25,t)
@@ -54,14 +70,16 @@ export function sleepStep(dt){
   }
   // A heavy half-blink, a small reopening, then a slower final closure.
   const shut=.62*sm(3.68,4.82,t)-.42*sm(4.82,5.46,t)+.8*sm(5.5,7,t)
-  if(shut!==a.shut){
-    a.shut=shut
-    a.lids.firstElementChild.style.transform='translateY('+(-100+100*shut)+'%)'
-    a.lids.lastElementChild.style.transform='translateY('+(100-100*shut)+'%)'
+  setLids(a,shut)
+  if(t===duration){
+    a.reset=true
+    a.open=0
+    return true
   }
-  if(a.waking && !t){
-    resting=false
-    pose=null
-    document.body.classList.remove('sleeping')
-  }
+}
+function setLids(a,shut){
+  if(shut===a.shut)return
+  a.shut=shut
+  a.lids.firstElementChild.style.transform='translateY('+(-100+100*shut)+'%)'
+  a.lids.lastElementChild.style.transform='translateY('+(100-100*shut)+'%)'
 }

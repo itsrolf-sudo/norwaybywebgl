@@ -510,3 +510,9 @@ function steam() {
   plane.position.set(hx, .894, hz)
   return plane
 }
+
+export function resetSauna(){
+  target=power=false
+  heat=slide=doorOffset=leaf.position.x=0
+  stoveSound(stove,0,false)
+}

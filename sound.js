@@ -526,6 +526,7 @@ export function checklistSound(final) {
 }
 
 // Decode on checklist progress, outside the initial loading path.
+let audioDay=0
 let voices,
   speaking,
   queue = Promise.resolve()
@@ -564,9 +565,36 @@ function sample(data, k, t) {
   return (data[k] + (data[k + 3] - data[k]) * t) / 255
 }
 
-async function line(guest, index, delay) {
-  const clip = await voices[index]
-  if (!clip) return
+// Cache the two outdoor recordings separately from the dinner dialogue.
+export function prepareGreeting(cues) {
+  if (!ctx) return
+  return cues.map(async (track,i) => {
+    try {
+      const r = await fetch(resources['santa-voice-' + (i+1) + '.mp3'])
+      if (!r.ok) throw Error('Santa audio unavailable')
+      return {audio:await ctx.decodeAudioData(await r.arrayBuffer()),
+        envelope:Uint8Array.from(atob(track),c => c.charCodeAt(0))}
+    } catch(e) { console.warn(e) }
+  })
+}
+export function greet(guest, id, valid) {
+  queue = queue.then(async () => {
+    const clip = await guest.clips?.[id]
+    if (!clip || !valid()) return
+    musicBus.gain.setTargetAtTime(.62,ctx.currentTime,.12)
+    try { await line(guest,12+id,.025,clip) }
+    finally { musicBus.gain.setTargetAtTime(1,ctx.currentTime,.38) }
+  }).catch(console.warn)
+  return queue
+}
+export function stopGreeting(guest) {
+  guest.clips = null
+  if (speaking?.guest === guest) speaking.source.stop()
+}
+async function line(guest, index, delay, prepared) {
+  const day=audioDay
+  const clip = prepared || await voices[index]
+  if (!clip || day!==audioDay) return
   const source = ctx.createBufferSource(),
     pan = ctx.createPanner()
   source.buffer = clip.audio
@@ -582,7 +610,7 @@ async function line(guest, index, delay) {
   for (let j = Math.floor(0.018 * ctx.sampleRate); j < data.length; j++)
     data[j] = (2 * Math.random() - 1) * Math.exp((-6 * j) / data.length)
   room.buffer = impulse
-  wet.gain.value = 0.105
+  wet.gain.value = prepared ? .018 : 0.105
   pan.connect(room).connect(wet).connect(master)
   const start = ctx.currentTime + delay
   guest.talking = index
@@ -596,7 +624,7 @@ async function line(guest, index, delay) {
     })
   } finally {
     guest.talking = null
-    speaking = null
+    if(speaking?.source===source)speaking = null
     source.disconnect()
     setTimeout(() => {
       pan.disconnect()
@@ -610,18 +638,20 @@ let responsePending = false
 export function exchange(guests, first, valid, notBefore) {
   preloadVoices()
   if (!voices) return
+  const day=audioDay
   const response = first === 4
   if (response && responsePending) return
   if (response) responsePending = true
   queue = queue
     .then(async () => {
       await voices[first]
-      if (valid && !valid()) return
+      if (day!==audioDay || (valid && !valid())) return
       musicBus.gain.setTargetAtTime(0.55, ctx.currentTime, 0.1)
       try {
         await line(guests[0], first, notBefore ? Math.max(.08, notBefore - performance.now() / 1000) : first === 8 ? .42 : first === 6 ? .48 : first >= 5 ? .16 : first === 2 ? 0.22 : 0.025)
-        if (guests.length > 1) await line(guests[1], first + 1, first === 8 ? 0.52 : first === 0 ? 0.38 : 0.26)
+        if (day===audioDay && guests.length > 1) await line(guests[1], first + 1, first === 8 ? 0.52 : first === 0 ? 0.38 : 0.26)
       } finally {
+        if(day!==audioDay)return
         if (response) responsePending = false
         musicBus.gain.setTargetAtTime(1, ctx.currentTime, 0.38)
       }
@@ -660,4 +690,26 @@ export function tableSound(position, event) {
 
 export function sleepVolume(quiet) {
   if (ctx && enabled) master.gain.setTargetAtTime(quiet ? .39 : .75,ctx.currentTime,quiet ? 1.3 : .48)
+}
+
+export function resetSound(){
+  audioDay++
+  queue=Promise.resolve()
+  responsePending=false
+  speaking?.source.stop()
+  speaking=null
+  nextCall=0
+  if(!ctx)return
+  if(motor){
+    for(const {src} of motor.sources)src.stop()
+    motor.pan.disconnect()
+    motor=null
+  }
+  speakerOn=false
+  player?.pause()
+  if(player)player.currentTime=0
+  soundtrack.currentTime=0
+  music.gain.setTargetAtTime(.18,ctx.currentTime,.15)
+  musicBus.gain.setTargetAtTime(1,ctx.currentTime,.15)
+  updateHearing(0,performance.now()*.001)
 }

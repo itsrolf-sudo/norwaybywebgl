@@ -68,3 +68,5 @@ export function illuminate(U,x) {
   U.dusk.value=x
   U.penumbra.value=fade(.015,.34,x)
 }
+
+export function resetEvening(){ evening=0 }

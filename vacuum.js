@@ -78,3 +78,13 @@ export function runVacuum(dt, person, cat, door) {
   }
   if (charging) vacuum.running = false
 }
+
+export function resetVacuum(){
+  vacuum.running=false
+  vacuum.cycle=null
+  soundTime=0
+  chassis.position.copy(world(.59,0,-10.55))
+  chassis.rotation.y=0
+  for(const rotor of rotors) rotor.rotation.y=0
+  U.robotPose.value.set(.59,-10.55,1)
+}

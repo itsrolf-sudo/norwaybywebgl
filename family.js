@@ -13,6 +13,7 @@ import { walkSound, preloadVoices, exchange, voicePose } from './sound.js'
 import { navigation, cabinSkin } from './companion.js'
 
 const { sin, cos, hypot, atan2, min, max, abs, PI } = Math
+let initialGuests
 let dialogueStage = 0,
   retries = 0,
   loading,
@@ -319,6 +320,10 @@ async function prepare() {
   }
   nav = navigation(1.55)
   scene.add(rig)
+  // Retain decoded rigs and clips, never a live route or a meal from the old day.
+  initialGuests=people.map(g=>({
+    ...g,p:g.p.clone(),route:g.route.slice(),pose:g.pose.slice()
+  }))
   guests = people
   if (DEBUG) Object.assign(window, { family: guests, advanceFamily, television })
 }
@@ -766,7 +771,7 @@ export function advanceFamily(dt, player, h, slide, cat, robot) {
   }
   if (dialogueStage === 1 && guests[0].settle === 1 && guests[1].settle === 1) {
     dialogueStage = 2
-    Promise.resolve(exchange(guests, 2)).then(() => guests.slice(0,2).forEach(startDining))
+    Promise.resolve(exchange(guests, 2)).then(() => {if(guests[0]===man)guests.slice(0,2).forEach(startDining)})
   }
   const [man,woman,boy] = guests
   advanceEvening(man,woman,dt)
@@ -792,7 +797,7 @@ export function advanceFamily(dt, player, h, slide, cat, robot) {
   }
   if (dialogueStage === 2 && woman.meal?.done) {
     dialogueStage = 3
-    Promise.resolve(exchange([woman],5)).then(() => { dialogueStage = 4 })
+    Promise.resolve(exchange([woman],5)).then(() => { if(guests[1]===woman)dialogueStage = 4 })
   }
   if (dialogueStage === 4 && man.meal?.done) {
     dialogueStage = 5
@@ -810,4 +815,29 @@ export function advanceFamily(dt, player, h, slide, cat, robot) {
     boy.tvOn = television.on
   }
   return guests.some((g) => g.active && abs(g.p.z) < 1.9 && abs(g.p.x) < 1.5)
+}
+
+export function resetFamily(){
+  requested=boyContact=firstDinnerFinished=false
+  clock=dialogueStage=retries=0
+  guests=initialGuests.map((base,i)=>{
+    const g=guests[i]
+    if(g.meal){
+      g.meal.morsel.removeFromParent()
+      g.meal.morsel.material.dispose()
+    }
+    g.body.visible=false
+    g.model.position.setScalar(0)
+    g.mixer.stopAllAction()
+    g.mesh.skeleton.pose()
+    g.walk.reset().setEffectiveWeight(1).play()
+    g.sit.reset().setEffectiveWeight(0).play()
+    g.mixer.setTime(0)
+    g.voice.setScalar(0)
+    g.blink.value=0
+    return {...base,p:base.p.clone(),route:base.route.map(pt=>pt.clone()),
+      pose:base.pose.map(({bone})=>({bone,rotation:bone.quaternion.clone()})),
+      stance:base.legs.map(()=>({anchor:new T.Vector3(),cycle:-1}))}
+  })
+  if(DEBUG)window.family=guests
 }

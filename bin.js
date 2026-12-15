@@ -200,3 +200,8 @@ export function moveBin(dt) {
   bin.pedal.rotation.x = -0.235 * Math.min(1, bin.angle * 2.4)
   return bin.angle === 0
 }
+
+export function resetBin(){
+  bin.open=false
+  velocity=bin.angle=bin.lid.rotation.x=bin.pedal.rotation.x=0
+}

@@ -1,5 +1,5 @@
 import { crystal } from './crystal.js'
-import { placementPoint, setupGlassware, glassTarget, pickGlass, updateGlass, carryingGlass, sipGlass, putGlass } from './glass-carry.js'
+import { resetGlasses, placementPoint, setupGlassware, glassTarget, pickGlass, updateGlass, carryingGlass, sipGlass, putGlass } from './glass-carry.js'
 import { diners, consuming, plateScore } from './dinner.js'
 import { playerSeat, guestSeats, places, wineReady } from './seating.js'
 import { complete } from './checklist.js'
@@ -554,4 +554,24 @@ export function updateWine(dt, p, available, atBin, onDiscard, otherAction) {
     action={kind:'table'}
     return 'Set bottle on table'
   }
+}
+
+export function resetWine(){
+  served=false
+  held=rippling=-1
+  action=motion=null
+  age=sound=ripple=0
+  levels.fill(0)
+  remaining.fill(750)
+  placed.fill(false)
+  flow.visible=drops.visible=false
+  bottles.forEach((b,i)=>{
+    b.visible=true
+    b.position.copy(homes[i].p)
+    b.quaternion.copy(homes[i].q)
+    b.scale.setScalar(1)
+    spots[i].shade.visible=false
+    fillBottle(i)
+  })
+  resetGlasses()
 }

@@ -63,6 +63,7 @@ export function setupGlassware(items, amounts, ml, reshape) {
   glassMesh.renderOrder=2
   scene.add(glassMesh,shadows)
   for(let i=0;i<items.length;i++) {
+    glasses[i].homeX=glasses[i].x; glasses[i].homeZ=glasses[i].z
     glasses[i].base.y=.792
     glasses[i].rim.y=1.012
     rest(i)
@@ -203,3 +204,17 @@ export function updateGlass(dt,p){
   }
 }
 const identity=new T.Quaternion()
+
+export function resetGlasses(){
+  id=-1
+  state=''
+  time=phase=sway=speed=from=0
+  glasses.forEach((g,i)=>{
+    g.x=g.homeX
+    g.z=g.homeZ
+    g.base.copy(world(g.x,.792,g.z))
+    g.rim.copy(g.base)
+    g.rim.y=1.012
+    rest(i)
+  })
+}

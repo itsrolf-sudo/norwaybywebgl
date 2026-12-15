@@ -307,7 +307,18 @@ export async function companion(bytes) {
     rig.visible = frustum.setFromProjectionMatrix(clip).intersectsSphere(bounds)
   }
   update(0)
-  return { update, p, nav, model, rig }
+  function reset(){
+    feeding=following=false
+    settled=speed=clock=nextPlan=blend=retryGuest=0
+    started=null
+    route=[]
+    yaw=.35; rest=3; lastMotion=-10
+    p.set(-.63,0,-2.37)
+    previous.set(0,0,0)
+    idle.weight=1; walk.weight=0
+    mixer.setTime(0)
+  }
+  return { update, p, nav, model, rig, reset }
 }
 
 export function cabinSkin(material, lighting = 'outgoingLight+=diffuseColor.rgb*sunTint*vec3(2.5,2.73,2.67)*sun*max(0.,dot(normal,mat3(viewMatrix)*solar));'){

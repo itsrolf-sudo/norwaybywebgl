@@ -203,6 +203,7 @@ export async function mountDeer() {
     side = 1,
     look = 6
   return (t) => {
+    if (t < last) { last=castTime=-Infinity; blink=3; twitch=4; side=1; look=6 }
     const d = camera.position.distanceTo(center)
     camera.updateMatrixWorld()
     const visible =

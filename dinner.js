@@ -283,3 +283,19 @@ export function updateMeal(camera, dt, available, tableSound) {
   }
   return action
 }
+
+export function resetDinner(){
+  diners.length=0
+  portions.set(1,1)
+  playerFood.value=1
+  consuming=false
+  applyPortion=null
+  elapsed=lift=meal.value=0
+  slot=refillSeat=plateScore=-1
+  action=''
+  settings.visible=true
+  plate.count=1
+  plate.setMatrixAt(0,origin)
+  plate.instanceMatrix.needsUpdate=true
+  plate.boundingSphere=null
+}

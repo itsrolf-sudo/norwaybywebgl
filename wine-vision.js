@@ -43,3 +43,9 @@ export function updateVision(v, optics, now, rotation) {
   optics.set(.78 + .2 * Math.sin(now * 1.57) + focus * .85,
     .019 + .005 * Math.sin(now * 1.22), Math.sin(now * .95), Math.cos(now * .81))
 }
+
+export function sober(){
+  remainder=level=initial=last=focus=0
+  start=-Infinity
+  previous=undefined
+}

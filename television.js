@@ -76,3 +76,8 @@ export function updateTV(dt, t) {
   }
   U.tvGlow.value.lerp(target, 1 - Math.exp(-dt * 12))
 }
+
+export function resetTV(){
+  stop()
+  toggleTV()
+}

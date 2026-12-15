@@ -293,3 +293,9 @@ export function land(frostData) {
   outcrops()
   shrubs()
 }
+
+export function resetTracks(){
+  origin.set(0,0)
+  history.length=0
+  clear()
+}

@@ -189,6 +189,7 @@ export function effects() {
   const flakes = new T.Points(geom, mist)
   flakes.onBeforeRender = () => {
     const now = U.tm.value
+    if(now<sampled){sampled=0;trail.fill(U.fire2.value)}
     if (now - sampled >= .4) {
       const steps = Math.min(trail.length, Math.floor((now - sampled) / .4))
       trail.copyWithin(steps, 0)

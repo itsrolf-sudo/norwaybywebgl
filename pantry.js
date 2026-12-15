@@ -184,3 +184,12 @@ export function updatePantry(dt,sound,camera){
 }
 
 export function handsBusy(){ return carry || !!action }
+
+export function resetPantry(){
+  stored=opened=carry=atShelf=false
+  action=''
+  time=delay=clock=0
+  bag.visible=true
+  place(0)
+  doors(0)
+}

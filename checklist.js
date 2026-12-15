@@ -4,6 +4,7 @@ const art = document.getElementById('checklistArt')
 const decoded = art.decode().then(()=>true,()=>false)
 const tasks = ['cat','vacuum','groceries','food','wine','lights','music']
 const labels = ['Feed the cat','Start the vacuum cleaner','Get the groceries in the refrigerator','Serve the food','Serve the wine','Dim the living room lights','Start the music']
+export let resetChecklist
 let done=0, render
 export const prepared = () => done === 127
 export function complete(task) {
@@ -124,6 +125,25 @@ export function installChecklist(sound, releaseControls, showAtStart, resumeLook
       e.preventDefault()
     }
   })
+  let noticeTimer, closeTimer
+  resetChecklist=()=>{
+    done=0
+    clearTimeout(closeTimer)
+    clearTimeout(noticeTimer)
+    pulse?.cancel()
+    flash?.cancel()
+    for(const node of [paper,sheet,notice]) for(const anim of node.getAnimations({subtree:true}))anim.cancel()
+    if(dialog.open)dialog.close()
+    closing=false
+    dialog.classList.remove('closing')
+    mini.append(paper)
+    mini.style.opacity=''
+    mini.classList.remove('used')
+    mini.hidden=badge.hidden=false
+    notice.hidden=true
+    badge.textContent=''
+    tasks.forEach((_,i)=>mark(i))
+  }
   render=i=>{
     mark(i)
     pulse?.cancel()
@@ -153,9 +173,9 @@ export function installChecklist(sound, releaseControls, showAtStart, resumeLook
     }
     sound(done===127)
     if(done===127){
-      if(dialog.open)setTimeout(close,620)
+      if(dialog.open)closeTimer=setTimeout(close,620)
       else flash.onfinish=()=>{mini.hidden=true;badge.hidden=true}
-      setTimeout(()=>{
+      noticeTimer=setTimeout(()=>{
         notice.hidden=false
         notice.animate([{opacity:0},{opacity:1,offset:.12},{opacity:1,offset:.82},{opacity:0}],3200).onfinish=()=>{notice.hidden=true}
       },dialog.open?900:620)

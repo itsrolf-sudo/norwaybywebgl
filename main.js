@@ -695,12 +695,13 @@ async function init() {
   treeLOD.updateTrees(true)
   updateFlock = valleyFlock(scene,U)
   explorer = await import('./explore.js')
+  const greeting = import('./santa.js').then(m=>m.mountSanta()).catch(console.error)
   const loadPet = import('./companion.js').then(async ({ companion }) => {
     pet = await companion(await read('companion.glb.gz'))
     if (DEBUG) window.pet = pet
   }).catch(console.error)
   await stage(92)
-  if (DEBUG) await loadPet
+  if (DEBUG) await Promise.all([loadPet,greeting])
   if (!(DEBUG && location.search.includes('physics'))) draw(0)
   explorer.startTV()
   const testing = DEBUG && location.search.includes('test')
@@ -769,3 +770,12 @@ init().catch((e) => {
   document.querySelector('#loadtext').textContent = e.message
   console.error(e)
 })
+
+export function resetDaylight(){
+  time=U.tm.value=0
+  cacheTime=-1
+  pet?.reset()
+  illuminate(U,0)
+  U.shadowPair.value.set(0,1)
+  refreshLighting()
+}

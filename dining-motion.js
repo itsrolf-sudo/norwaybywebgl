@@ -332,3 +332,11 @@ export function dine(g, dt, plant) {
     }
   }
 }
+
+export function resetCutlery(){
+  const identity=new T.Matrix4()
+  for(const id of guestSeats){
+    move(placeParts[id].knife,identity)
+    move(placeParts[id].fork,identity)
+  }
+}

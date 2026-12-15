@@ -93,3 +93,10 @@ export function consume(progress, now) {
     bowl.readyAt = now + 30000
   }
 }
+
+export function resetBowl(){
+  bowl.full=false
+  bowl.readyAt=0
+  food.visible=false
+  food.count=food.instanceMatrix.count
+}

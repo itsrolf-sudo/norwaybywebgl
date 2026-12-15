@@ -1,9 +1,11 @@
+import { restartDay } from './replay.js'
 import { switches } from './switches.js'
 import { doorOffset, stove } from './sauna.js'
 import { chassis } from './matrix.js'
 import { wineFocus } from './wine-service.js'
 import { mealFocus } from './dinner.js'
 import { pantryFocus } from './pantry.js'
+import { updateSanta } from './santa.js'
 import {tableSound} from './sound.js'
 export { guestInWay } from './family.js'
 import { resting, lieDown, sleepStep, wakeFromBed, aimingAtBed } from './sleep.js'
@@ -423,12 +425,27 @@ export function advance(dt, t, cat) {
   let indoor =
     p.z < 0 && ((p.z > -10.11 && p.x > -9.11) || (p.z > -16.5 && p.x > -3.23)) && p.x < 4.997 && feet > -0.11
   indoor ||= inBath(p) || inSauna(p)
+  updateSanta(dt,p,feet,active)
   slideBath(p, dt, cat)
   if(birdsPending)birdsPending=flyby(p,feet,performance.now()*.001)
   let open = advanceFamily(dt,p,feet,slide,cat,vacuum.cycle) || abs(p.x) < 1.52 && abs(p.z) < 2.1
   slide = clamp(slide + dt * (open ? 2.9 : -1.85))
   slider.position.set(-C * slide * 1.702, 0, -S * slide * 1.702)
-  if(resting) sleepStep(dt)
+  if(resting) {
+    if(sleepStep(dt)){
+      go(0)
+      ignition.fill(1)
+      slide=blend=dx=dz=0
+      foot=1
+      birdsPending=true
+      keys={}
+      kitchenLabel=''
+      interact=-1
+      restartDay()
+      listen(false,0)
+      return
+    }
+  }
   else {
     yaw += ((keys.arrowleft || 0) - (keys.arrowright || 0)) * dt * 1.65
     pitch = clamp(pitch + ((keys.arrowup || 0) - (keys.arrowdown || 0)) * dt * 1.28, -1.46, 1.46)

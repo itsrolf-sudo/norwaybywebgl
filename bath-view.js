@@ -208,3 +208,9 @@ function bathView(renderer, camera, t, pet) {
   U.eye.value = eye
   if (pet) pet.rig.visible = wasVisible
 }
+
+export function resetBath(){
+  opening=amount=0
+  door.position.set(0,0,0)
+  lastRefresh=previousAmount=-1
+}
