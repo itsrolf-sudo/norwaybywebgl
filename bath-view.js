@@ -151,8 +151,15 @@ export function renderCabin(renderer, camera, t, pet) {
     camera.layers.set(1)
     camera.layers.enable(3)
   }
-  renderer.render(scene, camera)
-  camera.layers.mask = mask
+  // Preserve accumulated transparent coverage where the depth buffer stays clear.
+  const alpha = renderer.getClearAlpha()
+  renderer.setClearAlpha(0)
+  try {
+    renderer.render(scene, camera)
+  } finally {
+    renderer.setClearAlpha(alpha)
+    camera.layers.mask = mask
+  }
 }
 let showWindow, previousSlide
 function bathView(renderer, camera, t, pet) {

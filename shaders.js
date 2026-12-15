@@ -434,7 +434,8 @@ void main(){
      }
    }
  }
- vec3 c=texture(hdr,sampleUV).rgb;
+ vec4 foreground=texture(hdr,sampleUV);
+ vec3 c=foreground.rgb;
  bool isSky=z>.9999999;
  vec4 sky=texture(skymap,st);
  if(isSky){
@@ -486,5 +487,8 @@ void main(){
  if(!isSky)c=mix(c,haze,1.-exp(-.000049*d));
  c=mix(c,mix(vec3(.661,.498,.515)*skyRatio,horizonLight*.76,dusk),.864*(1.-exp(-a.y)));
  c+=vec3(1.,1.024,.84)*sunTint*phase*a.x;
+ // Normal blending over clear black already accumulated premultiplied RGB.
+ // Resolve the sky behind local particles after distant cloud and shaft lighting.
+ if(isSky)c=foreground.rgb+c*(1.-clamp(foreground.a,0.,1.));
  gl_FragColor=vec4(c,1.);
 }`

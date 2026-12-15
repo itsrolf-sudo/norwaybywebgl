@@ -87,7 +87,7 @@ export function effects() {
   const particle = `
  attribute vec4 prm;
  uniform float smokeHistory[20];
- uniform vec3 sunTint,skyRatio;
+ uniform vec3 sunTint,skyRatio,solar;
  uniform sampler2D weather;
  varying float puff;
  uniform float tm,fire1,fire2;
@@ -128,7 +128,7 @@ export function effects() {
    float drift=.71*smoothstep(0.,.085,t)+.92*t+6.3*t*t+.52*t*swell;
    p=flue+vec3(drift+(j-.5)*spread,6.3*t+.41*t*swell,
                .28*drift+(v-.5)*spread+.29*t*sin(t*13.-tm));
-   float sun=textureLod(weather,(p.xz-p.y*vec2(-.52,-1.)/.322)/5600.+.5,0.).r;
+   float sun=textureLod(weather,(p.xz-p.y*solar.xz/max(.09,solar.y))/5600.+.5,0.).r;
    vec3 tint=skyRatio*mix(vec3(.34,.374,.46),vec3(.71,.70,.74),smoothstep(.0,.38,t));
    tint+=sunTint*vec3(.92,1.15,1.18)*sun*(.54+.46*v);
    size=(.76+3.98*t)*(.82+.4*v);
@@ -181,7 +181,7 @@ export function effects() {
     vec3 uv=vec3((gl_PointCoord-.5)*(.088+.09*t),.25*t)+puff;
     float billow=texture(noise3,uv).r*.72+texture(noise3,uv*2.83).r*.28;
     float density=1.-smoothstep(.03,1.,s+(.5-billow)*1.17);
-    gl_FragColor=vec4(c.rgb*(.6+.81*billow),c.a*density);
+    gl_FragColor=vec4(c.rgb*(.6+.81*billow),c.a*density*(1.-smoothstep(.78,1.,s)));
   }else gl_FragColor=vec4(c.rgb,c.a*smoothstep(1.,.02,s));
  }`,
     { transparent: true, depthWrite: false },
