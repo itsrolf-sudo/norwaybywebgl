@@ -1,3 +1,4 @@
+import {record} from './props.js'
 import * as T from 'three'
 import { V } from './main.js'
 import { wood, metal, cloth, emissive, tint, block } from './geo.js'
@@ -358,6 +359,7 @@ export function office(a, b) {
       L(0, 0.38, 0, 0.011, 0.012, 0.011, bronze, metal)
     })
     function book(x, y, z, w, d, h, angle, c) {
+      const start=a.i.length
       group(x, y, z, angle, () => {
         B(0, h / 2, 0, w - 0.007, h - 0.007, d - 0.009, 0xead9ba, cloth)
         for (let dy of [0.002, h - 0.002]) B(0, dy, 0, w, 0.004, d, c, 11)
@@ -365,11 +367,14 @@ export function office(a, b) {
         for (let j of [-0.41, -0.37, 0.37, 0.41])
           B(w * j, h / 2, d / 2 + 0.0013, 0.002, h * 0.84, 0.001, bronze, metal)
       })
+      record(a,start)
     }
     book(-0.716, 0.76, 0.127, 0.242, 0.166, 0.019, -0.087, 0x492b25)
     book(-0.705, 0.779, 0.13, 0.223, 0.152, 0.016, 0.037, 0xb18b5e)
+    const penStart=a.i.length
     R(V(-0.789, 0.801, 0.154), V(-0.646, 0.801, 0.105), 0.005, black, metal)
     R(V(-0.666, 0.801, 0.112), V(-0.646, 0.801, 0.105), 0.0056, bronze, metal)
+    record(a,penStart,'pen')
     pot(-0.628, 0.76, -0.17, 0.119, 0.051, 0xb59877, [
       [0, 0],
       [0.93, 0],

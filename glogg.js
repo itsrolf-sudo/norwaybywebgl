@@ -1,7 +1,8 @@
+import {register} from './props.js'
 import { crystal } from './crystal.js'
 import * as T from 'three'
 import { U, scene, V } from './main.js'
-import { Batch, world } from './geo.js'
+import { Batch, world, local } from './geo.js'
 import { common } from './shaders.js'
 import { coffee, desk } from './office.js'
 
@@ -265,6 +266,11 @@ export function juleglogg() {
   const poses = positions.map((p, i) => new T.Matrix4().makeRotationY(i ? -1.79 : -0.56).setPosition(p))
   // Compact the active instances only when crossing the culling distances.
   const batches = [...meshes, steam]
+  positions.forEach((p,i)=>register('gløgg',local(p.x,p.y,p.z),.107,.104,.156,pos=>{
+    p.copy(pos)
+    poses[i].setPosition(pos)
+    for(const m of batches)m.userData.mask=-1
+  }))
   const bounds = [9, 9, 3.8]
   for (const mesh of batches) mesh.userData.mask = -1
   return (camera) => {

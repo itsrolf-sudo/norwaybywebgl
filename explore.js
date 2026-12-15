@@ -1,3 +1,7 @@
+import {initContacts,refreshContact,updateProps,carryingProp,useProp,propFocus,register} from './props.js'
+import {propSite,reachable} from './glass-carry.js'
+import {mountMeals,consuming} from './dinner.js'
+let movePlate=false
 import {hungryEntry} from './sound.js'
 import {resetYarn,updateYarn,useYarn,yarnFocus} from './yarn.js'
 import { restartDay } from './replay.js'
@@ -182,6 +186,7 @@ function mark(pos,x,y,z,dy=0,strength=1) {
 function showFocus(){
   U.focusPoint.value.w=0
   if(!active || interact<0 || $('tasks').open)return
+  if(interact===1005)return propFocus(mark)
   if(interact===1004)return yarnFocus(mark)
   if(interact===1003)return mark(world(-1.86,.63,-12.96),1.2,.42,1.1,0,.48)
   if(interact===1002)return wineFocus(mark)
@@ -201,6 +206,7 @@ function showFocus(){
 }
 function interactNearby() {
   if(resting)return
+  if(interact===1005)return useProp()
   if(interact===1004)return useYarn()
   if(interact===1003){
     const p=local(camera.position.x,0,camera.position.z)
@@ -287,6 +293,8 @@ export function activate() {
 }
 export function controls(showChecklist) {
   resetYarn()
+  mountMeals(register,local,refreshContact)
+  initContacts()
   installChecklist(checklistSound, () => {
     pendingLook = false
     keys = {}
@@ -314,7 +322,7 @@ export function controls(showChecklist) {
   $('help').onclick = help
   $('close').onclick = help
   $('action').onclick = interactNearby
-  $('sip').onclick = sipGlass
+  $('sip').onclick = ()=>movePlate?useProp():sipGlass()
   document.querySelectorAll('[data-pos]').forEach(
     (button) =>
       (button.onclick = () => {
@@ -382,6 +390,7 @@ export function controls(showChecklist) {
     if (k === 'h' || k === '?') help()
     if (k === 'f') full()
     if (k === 'e') interactNearby()
+    if (k === 'g' && movePlate) useProp()
     if (k === 'r') sipGlass()
     if (k === 'm') audio(true)
     if (k === 'v') {
@@ -537,18 +546,25 @@ export function advance(dt, t, cat) {
     interact=1000
     msg=vacuum.running?'Stop MATRIX':'Start MATRIX'
   }
-  const meal = updateMeal(camera, dt, feet<.3 && !handsBusy() && !carryingWine(), tableSound)
+  const meal = updateMeal(camera, dt, !carryingProp() && !handsBusy() && !carryingWine(), tableSound,propSite,p,world)
   if (meal) {
     interact = 1001
     msg = meal
   }
-  const wine = updateWine(dt,p,!handsBusy() && !holdingMeal(),atBin,bottleDiscarded,interact>=0)
+  const wine = updateWine(dt,p,!carryingProp()&&!handsBusy() && !holdingMeal(),atBin,bottleDiscarded,interact>=0)
   if (wine) {
     interact = 1002
     msg = wine
   }
-  const yarnLabel=updateYarn(dt,t,p,feet,!handsBusy()&&!holdingMeal()&&!carryingWine())
+  const yarnLabel=updateYarn(dt,t,p,feet,!carryingProp()&&!handsBusy()&&!holdingMeal()&&!carryingWine())
   if(yarnLabel){interact=1004;msg=yarnLabel}
+  const propLabel=updateProps(dt,p,!resting&&!consuming&&!handsBusy()&&!holdingMeal()&&!carryingWine()&&!yarnLabel,propSite,reachable)
+  const secondary=!!propLabel && !!meal && !carryingProp() && !wine && propLabel==='Pick up dinner plate'
+  if(movePlate!==secondary){
+    movePlate=secondary
+    $('sip').innerHTML=secondary?'<kbd>G</kbd> Pick up plate':'<kbd>R</kbd> Drink wine'
+  }
+  if(propLabel&&!secondary){interact=1005;msg=propLabel}
   if(resting){
     interact=-1
     msg=''
@@ -558,7 +574,7 @@ export function advance(dt, t, cat) {
     msg='Go to sleep'
   }
   showFocus()
-  $('sip').hidden = !active || !canSip() || msg==='Drink wine'
+  $('sip').hidden = !active || (!movePlate && (!canSip() || msg==='Drink wine'))
   if ($('label').textContent !== msg) $('label').textContent = msg
   $('action').hidden = interact < 0 || !active
   // Tint the prompt surround, keeping label contrast independent of exposure.

@@ -1,6 +1,8 @@
+import {diners} from './dinner.js'
+import {occupied,reserved} from './props.js'
 import { playerSeats as ids, playerSeat, placeIndex } from './seating.js'
 import * as T from 'three'
-import { camera, scene, V } from './main.js'
+import { camera, scene, U, V } from './main.js'
 import { world, local, C, S, surface as glassMaterial, obstacles } from './geo.js'
 import { tableSound } from './sound.js'
 import { finishSip } from './wine-vision.js'
@@ -13,20 +15,21 @@ const dining = [
 ]
 for (const s of [-1,1]) for (let row=-1;row<=1;row++) {
   const z=-5.128+row*.941
-  dining.push([-6.948+s*.299,z,.153])
-  if(placeIndex(s,row)<0)continue
+  const seat=placeIndex(s,row)
+  if(seat<0)continue
+  dining.push([-6.948+s*.299,z,.153,0,seat])
   dining.push([-6.948+s*.299,z+s*.274,.104,.052])
   for (const u of [-.198,.19,.231]) dining.push([-6.948+s*.35,z-s*u,.084,.019])
 }
 const tops = [
   [-6.943,-5.178,.786,1.073,2.946,dining],
-  [.288,-3.48,.444,1.348,.862,[[.112,-3.39,.227,.18],[.68,-3.615,.13],[.723,-3.258,.052],[-.156,-3.705,.1]]],
-  [.138,-7.855,3.581,.802,.542,[[.316,-7.838,.133]]],
-  [1.003,-15.058,.502,.674,0,[[.929,-15.106,.053],[1.097,-14.922,.117]]],
-  [-2.719,-11.53,.574,.489,.686,[[-2.723,-11.465,.138,.19],[-2.66,-11.698,.05]]],
-  [-2.719,-14.39,.574,.489,.686,[[-2.762,-14.432,.102],[-2.607,-14.226,.092]]],
-  [4.548,-15.066,.7825,.714,1.801,[[4.73,-14.761,.09,.2],[4.554,-15.561,.15,.19],[4.554,-14.501,.108],[4.421,-15.15,.095]]],
-  [-1.425,-15.658,.76,2.35,.75,[[-1.52,-15.84,.48,.16],[-1.489,-15.526,.48,.205],[-2.14,-15.53,.14,.106],[-2.053,-15.828,.08],[-.83,-15.486,.09],[-.54,-15.84,.23,.16]]]
+  [.288,-3.48,.444,1.348,.862,[[.68,-3.615,.13],[.723,-3.258,.052]]],
+  [.138,-7.855,3.581,.802,.542,[]],
+  [1.003,-15.058,.502,.674,0,[[.929,-15.106,.053]]],
+  [-2.719,-11.53,.574,.489,.686,[[-2.66,-11.698,.05]]],
+  [-2.719,-14.39,.574,.489,.686,[[-2.762,-14.432,.102]]],
+  [4.548,-15.066,.7825,.714,1.801,[[4.73,-14.761,.09,.2],[4.554,-14.501,.108]]],
+  [-1.425,-15.658,.76,2.35,.75,[[-1.52,-15.84,.48,.16],[-1.489,-15.526,.48,.205]]]
 ]
 const smooth=(t,a=0,b=1)=>T.MathUtils.smoothstep(t,a,b)
 const pose=new T.Matrix4(), transform=new T.Matrix4(), shadowPose=new T.Matrix4()
@@ -35,7 +38,7 @@ const last=V(), forward=V(), destination=V()
 let glassMesh, shadows, glasses, levels, capacity, shape
 let id=-1, state='', time=0, phase=0, sway=0, speed=0, from=0
 export const carryingGlass=()=>id>=0
-export const canSip=()=>id>=0 && !state && levels[id]>0
+export const canSip=()=>id>=0 && !state && levels[id]>0 && (playerSeat(id)||diners[id]?.departed)
 
 export function setupGlassware(items, amounts, ml, reshape) {
   glasses=items; levels=amounts; capacity=ml; shape=reshape
@@ -81,8 +84,8 @@ function rest(i){
   shadows.instanceMatrix.needsUpdate=glassMesh.instanceMatrix.needsUpdate=true
   shape(i,0)
 }
-export function reachable(p,x,z,y) {
-  if(camera.position.y<y+.24 || camera.position.y-y>2.15)return false
+export function reachable(p,x,z,y,shelf=false) {
+  if(!shelf && (camera.position.y<y+.24 || camera.position.y-y>2.15))return false
   for(const o of obstacles){
     if(Math.abs(o.x-x)<o.w && Math.abs(o.z-z)<o.d)continue
     if(o.hi<y+.28 || o.low>camera.position.y || o.hi-o.low<1.3 || (o.w<.4 && o.d<.4))continue
@@ -96,7 +99,8 @@ export function glassTarget(p,best){
   if(!glasses||id>=0)return -1
   camera.getWorldDirection(dir)
   let selected=-1
-  for(const i of ids){
+  for(let i=0;i<glasses.length;i++){
+    if(reserved(i))continue
     const g=glasses[i]
     point.copy(g.base).sub(camera.position)
     if(point.lengthSq()>5.3)continue
@@ -112,25 +116,47 @@ export function glassTarget(p,best){
 export const placementPoint=()=>destination
 const yarnTops=[...tops,[-6.85,-9.47,.9655,4.2,.75,[
   [-8.54,-9.312,.21,.19],[-7.711,-9.51,.37,.29],[-6.9,-9.44,.21,.24],
-  [-6.331,-9.363,.17],[-6.32,-9.76,.26,.08],[-5.635,-9.466,.465,.315],[-4.95,-9.59,.21]
+  [-6.32,-9.76,.26,.08],[-5.635,-9.466,.465,.315]
 ]]]
 export const yarnRest=V(0,-10,0)
 export function yarnSite(p,out){
   camera.getWorldDirection(dir)
   return site(p,.083,out)
 }
-function site(p,r=.052,out=destination){
+export function propSite(p,w,d,out){
+  camera.getWorldDirection(dir)
+  return site(p,w,out,d,true)
+}
+export const bottleBases=[]
+export function restoreGuestGlasses(){
+  for(let i=0;i<2;i++){
+    const g=glasses[i]
+    if(!reserved(i) || (id!==i && g.x===g.homeX && g.z===g.homeZ))continue
+    if(id===i){id=-1;state=''}
+    g.x=g.homeX;g.z=g.homeZ
+    g.base.copy(world(g.x,.792,g.z));g.rim.copy(g.base);g.rim.y+=.22
+    rest(i)
+  }
+}
+function site(p,r=.052,out=destination,rz=r,prop=false){
   if(dir.y>-.13)return false
-  for(const [cx,cz,y,width,depth,props] of (out===destination?tops:yarnTops)){
+  for(const [cx,cz,y,width,depth,props] of yarnTops){
     const t=(y-camera.position.y)/dir.y
     if(t<=0||t>2.22)continue
-    const x=p.x+t*(dir.x*C+dir.z*S),z=p.z+t*(dir.z*C-dir.x*S)
+    const hitX=p.x+t*(dir.x*C+dir.z*S),hitZ=p.z+t*(dir.z*C-dir.x*S)
+    if(Math.abs(hitX-cx)>width/2+.025 || Math.abs(hitZ-cz)>(depth||width)/2+.025)continue
+    // Search outward only on the targeted top, using each object's footprint.
+    for(let k=0;k<37;k++){
+    const offset=.032*Math.sqrt(k)
+    const snap=k===0 && props===dining && r===.155 && Math.hypot(hitX+7.247,hitZ+5.128)<.15
+    const x=snap?-7.247:hitX+offset*Math.cos(k*2.4),z=snap?-5.128:hitZ+offset*Math.sin(k*2.4)
     const dx=Math.abs(x-cx),dz=Math.abs(z-cz)
-    if(depth ? dx>width*.5-r||dz>depth*.5-r : Math.hypot(dx,dz)>width*.5-r)continue
+    if(depth ? dx+r>width*.5||dz+rz>depth*.5 : Math.hypot(dx+r,dz+rz)>width*.5)continue
+    if(props.some(([a,b,w,d,seat])=>seat===2 && U.mealState.value===2 ? false : d ? Math.abs(x-a)<w+r&&Math.abs(z-b)<d+rz : Math.hypot(Math.max(0,Math.abs(x-a)-r),Math.max(0,Math.abs(z-b)-rz))<w))continue
+    if(glasses.some((g,i)=>i!==id&&((Math.abs(g.base.y-y)<.23&&Math.abs(x-g.x)<r+.052&&Math.abs(z-g.z)<rz+.052)||(i<2&&props===dining&&Math.abs(x-g.homeX)<r+.052&&Math.abs(z-g.homeZ)<rz+.052))))continue
+    if((prop||out===destination) && Math.abs(y-yarnRest.y)<.16 && Math.hypot(x-yarnRest.x,z-yarnRest.z)<Math.max(r,rz)+.078)continue
+    if(occupied(x,y,z,r,rz)||bottleBases.some(b=>b&&Math.abs(y-b.y)<.1&&Math.abs(x-b.x)<r+.049&&Math.abs(z-b.z)<rz+.049))continue
     if(!reachable(p,x,z,y))continue
-    if(props.some(([a,b,w,d])=>d ? Math.abs(x-a)<w+r&&Math.abs(z-b)<d+r : Math.hypot(x-a,z-b)<w+r))continue
-    if(glasses.some((g,i)=>i!==id&&Math.abs(g.base.y-y)<.23&&Math.hypot(x-g.x,z-g.z)<r+.056))continue
-    if(out===destination && Math.abs(y-yarnRest.y)<.16 && Math.hypot(x-yarnRest.x,z-yarnRest.z)<.14)continue
     let h=y
     if(props===dining){
       const matX=Math.abs(x+6.948)-.299
@@ -140,12 +166,14 @@ function site(p,r=.052,out=destination){
     if(out===destination)destination.copy(world(x,h,z))
     else out.set(x,h,z)
     return true
+    }
+    return false
   }
   return false
 }
 
 export function pickGlass(i){
-  if(id>=0||!playerSeat(i))return
+  if(id>=0||reserved(i))return
   id=i; state='lift'; time=speed=sway=0
   last.copy(camera.position)
   camera.getWorldDirection(forward)

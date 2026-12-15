@@ -82,6 +82,7 @@ add({
   saunaPlume: new T.Vector4(),
   focusPoint: new T.Vector4(0,0,0,0), focusScale: V(),
   mealState: 0,
+  lunchBase: V(.316,3.581,-7.838),
   robotPose: V(.59,-10.55,1),
   roomLights: new T.Vector2(1, 1), // Living room, kitchen
   tapAngles: V(0,0,0),

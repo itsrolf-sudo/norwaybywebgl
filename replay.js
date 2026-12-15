@@ -1,3 +1,4 @@
+import {resetProps} from './props.js'
 import {resetYarn} from './yarn.js'
 // Reset only mutable session data. Keep the renderer, scene, decoded media,
 // skeletons and event listeners owned by the original game instance.
@@ -29,6 +30,7 @@ export function restartDay(){
   resetFamily()
   resetChecklist()
   resetCutlery()
+  resetProps()
   resetDinner()
   resetWine()
   resetYarn()

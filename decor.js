@@ -1,3 +1,4 @@
+import {record} from './props.js'
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { rand, V } from './main.js'
@@ -120,12 +121,14 @@ export function workshop(a, b) {
       let face = z + rand() * 0.041,
         c = palette[~~(rand() * palette.length)],
         r = lean && edge + w + 0.076 > end ? 0.198 : 0
+      const start=a.i.length
       group(edge + w * 0.5 + (r ? 0.013 : 0), y + 0.002, face, [0, 0, r], () => {
         B(0, h * 0.5, -d * 0.48, w - 0.009, h - 0.014, d * 0.921, 0xc9b695, cloth)
         for (let i of [-1, 1]) B(i * (w * 0.5 - 0.003), h * 0.5, -d / 2, 0.005, h, d, c, leather)
         B(0, h * 0.5, 0, w - 0.001, h, 0.013, c, leather)
         print(0, h * 0.5, 0.0068, w * 0.96, h * 0.988, null, ~~(rand() * 32), c)
       })
+      record(a,start)
       edge += w + 0.002
       if (r) break
     }
@@ -147,6 +150,7 @@ export function workshop(a, b) {
         h = hiro ? 0.032 : 0.025
         c = hiro ? 0x241b19 : 0x942a17
       }
+      const start=a.i.length
       group(x, y, hiro ? z + 0.022 : z, (rand() - 0.5) * 0.342, () => {
         B(0, h / 2, 0, w - 0.014, h - 0.007, d - 0.009, ivory, cloth)
         for (let s of [0.002, h - 0.002]) B(0, s, 0, w, 0.004, d, c, cloth)
@@ -168,6 +172,7 @@ export function workshop(a, b) {
             0, h + 0.001, 0, 1, 1, 1, 0xffffff, 26, [-PI / 2, 0, 0])
         } else if (i === n - 1) print(0, h + 0.0005, 0, w * 0.981, d * 0.977, [-PI / 2, 0, 0], 32 + cover)
       })
+      record(a,start)
       y += h
     }
     return y
@@ -284,6 +289,7 @@ export function workshop(a, b) {
     }
   }
   function cup(x, y, z, c = 0xe3d5ba) {
+    const start=a.i.length
     pot(x, y, z, 0.018, 0.111, c, [
       [0, 0],
       [0.5, 0],
@@ -315,6 +321,7 @@ export function workshop(a, b) {
     ring(x, y + 0.112, z, 0.056, 0.0026, brass)
     Y(x, y + 0.101, z, 0.053, 0.002, 0x2e160c, ceramic, null, 0.053, 24)
     ring(x + 0.069, y + 0.068, z, 0.031, 0.008, c, ceramic, [0, 0, 0])
+    record(a,start,"coffee cup")
   }
   function setting(x, y, z, s, dishes, seat) {
     group(x, y, z, (s * PI) / 2, () => {
@@ -346,11 +353,16 @@ export function workshop(a, b) {
         ring(0, h + 0.021, 0, r * 0.989, 0.002, 0x6f654f, metal)
       }
       // Only the active crockery is swapped out for a dinner plate.
-      if (dishes && seat>=0) dishes.push(...a.i.splice(start))
+      if (dishes && seat>=0) {
+        const first=dishes.length
+        dishes.push(...a.i.splice(start))
+        record({i:dishes,props:dishes.props??=[]},first,'plate',{active:()=>!dishes.served})
+      }
       const napkinX = seat>=0 ? -.274 : .002
       const napkinY = seat>=0 ? .015 : .055
       B(napkinX, napkinY, 0, 0.081, 0.017, 0.185, 0xd1b999, cloth, [0, 0.111, 0], 0.008)
       ring(napkinX, napkinY+.001, 0, 0.041, 0.004, brass, metal, [0, 0, 0])
+      if(seat<0)record(a,start,"plate")
       const toolsStart = a.i.length
       for (let u of [-0.198, 0.19, 0.231]) {
         const first = a.p.length

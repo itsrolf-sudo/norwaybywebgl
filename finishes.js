@@ -19,6 +19,7 @@ varying vec3 irradiance;
 uniform vec3 tvGlow;
 uniform vec3 robotPose;
 uniform float mealState;
+uniform vec3 lunchBase;
 uniform vec3 catJoints[6];
 float catContact(vec3 pos, float up){
  const float scaleCat=1.0/${catSize};
@@ -230,7 +231,7 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    }
  }else if(m>=107.){
    // Project in cabin space to maintain a continuous grain across seams.
-   vec3 d=p-vec3(.316,3.581,-7.838);
+   vec3 d=p-lunchBase;
    uv=(d.xz+vec2(.47,.94)*d.y)*7.3;
    vec3 fleck=texture(schist,uv).rgb;
    vec3 micro=texture(twill,uv*2.83).rgb;
@@ -946,10 +947,6 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    float gap=max(0.,length(max(q,0.))-.056);
    light*=1.-.72*exp(-gap*48.);
  }
- if(m==1. && abs(p.y-.502)<.001 && p.z< -14.8){
-   float foot=length(p.xz-vec2(1.097,-14.922));
-   light*=.26+.5*smoothstep(.041,.064,foot)+.24*smoothstep(.045,.106,foot);
- }
  // Limit the flush button contact shadow to its actual footprint.
  if(m==57. && p.y>.756){
    float rim=smoothstep(.028,.042,length(p.xz-vec2(6.34,-10.473)));
@@ -958,20 +955,6 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  if(p.z>1. && p.y<.018)light*=1.-.81*exp(-max(0.,length(p.xz-vec2(-5.,2.68))-.31)*12.);
  // Thin tissue transmits diffuse light through the free end of the roll.
  if(m==59. && p.z< -10.972 && p.y<.584)light+=vec3(.61,.49,.38);
- if(mealState>1.5 && m==4. && abs(p.y-.792)<.001){
-   vec2 q=p.xz+vec2(6.948,5.128);
-   if(q.y>.47 || (q.x<0. && q.y>-.47)){
-     q.x=abs(q.x)-.299;
-     q.y-=.941*step(.47,q.y);
-     light*=.36+.64*smoothstep(.073,.141,length(q));
-   }
- }
- if(m==18. && abs(p.y-.9655)<.001){
-   float gap=max(0.,length(p.xz+vec2(4.951,9.59))-.064);
-   float foot=length(p.xz+vec2(6.331,9.363));
-   if(mealState<.5)light*=.28+.5*smoothstep(.074,.106,foot)+.22*smoothstep(.089,.153,foot);
-   light*=1.-.71*exp(-gap*42.);
- }
  if(m==18. && abs(p.y-.9655)<.001 && abs(p.x+5.071)<.11 && abs(p.z+9.249)<.16){
    vec2 q=mat2(.971338,.237703,-.237703,.971338)*(p.xz+vec2(5.071,9.249));
    float grip=length(vec2(q.x,q.y-clamp(q.y,.0,.095)));
@@ -1047,10 +1030,6 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    vec3 window=normalize(vec3(-.58,.52,.74));
    light+=mix(skyRatio,vec3(1.),.56)*vec3(.254,.218,.194)*(.28+.72*propPower)*ao*(.23+.77*sat(dot(nl,window)));
    light*=1.+.16*ao;
- }
- if(m==1. && abs(p.y-3.581)<.001){
-   float gap=max(0.,length(p.xz-vec2(.316,-7.838))-.074);
-   light*=1.-.81*exp(-gap*48.);
  }
  if(m==1.&&abs(p.y-.786)<.001){
    float edge=length((p.xz+vec2(6.948,5.078))/vec2(.086,.158));

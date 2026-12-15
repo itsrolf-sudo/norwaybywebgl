@@ -272,8 +272,14 @@ void main(){
  irradiance=baked;
  #ifndef USE_INSTANCING
  if(baked.z>=0.){
+   #ifdef MOVED_PROP
+   vec2 roomXZ=mat2(.924909,-.380188,.380188,.924909)*(w.xz-vec2(6.32,-19.6));
+   float powerHere=roomXZ.y< -10.||w.y>3.?1.:roomXZ.x< -4.6?roomLights.y:roomLights.x;
+   irradiance.r*=sqrt(powerHere);
+   #else
    vec2 shares=vec2(floor(circuit/16.),mod(circuit,16.))/15.;
    irradiance.r*=sqrt(max(0.,1.-dot(shares,1.-roomLights)));
+   #endif
  }
  #endif
  // Pivot just the mixer lever vertices in the shared, baked mesh.
@@ -291,7 +297,9 @@ void main(){
  }
  #ifdef DINNER
  dishPosition=position;
- irradiance.r*=sqrt(roomLights.y);
+ vec2 roomXZ=mat2(.924909,-.380188,.380188,.924909)*(w.xz-vec2(6.32,-19.6));
+   float powerHere=roomXZ.y< -10.||w.y>3.?1.:roomXZ.x< -4.6?roomLights.y:roomLights.x;
+ irradiance.r*=sqrt(powerHere);
  #elif defined(USE_INSTANCING)
  #ifdef DINING
  vec4 light=gl_InstanceID==0?seatLight0:gl_InstanceID==1?seatLight1:gl_InstanceID==2?seatLight2:

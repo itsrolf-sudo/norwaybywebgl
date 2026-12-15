@@ -1,7 +1,10 @@
+import {restoreGuestGlasses,propSite,bottleBases} from './glass-carry.js'
+import {reserved} from './props.js'
+const bottleSite=new T.Vector3()
 import { crystal } from './crystal.js'
 import { resetGlasses, placementPoint, setupGlassware, glassTarget, pickGlass, updateGlass, carryingGlass, sipGlass, putGlass } from './glass-carry.js'
 import { diners, consuming, plateScore } from './dinner.js'
-import { playerSeat, guestSeats, places, wineReady } from './seating.js'
+import { guestSeats, places, wineReady } from './seating.js'
 import { complete } from './checklist.js'
 import * as T from 'three'
 import { camera, scene, U, V } from './main.js'
@@ -317,7 +320,7 @@ export function wineFocus(mark){
   const {kind,id}=motion || action
   if(kind==='pickup'||kind==='pour') return mark(glasses[id].base,.055,.123,.055,.115,2)
   if(kind==='discard') return mark(bin.position,.23,.27,.22,-.19)
-  if(kind==='table') return mark(spots[held].p,.091,.04,.091,-.14)
+  if(kind==='table') return mark(world(bottleSite.x,bottleSite.y,bottleSite.z),.091,.04,.091)
   if(kind==='put') return mark(placementPoint(),.073,.035,.073)
   if(kind==='rack') return mark(homes[held].p,.065,.054,.18)
   if(kind==='take') {
@@ -336,7 +339,7 @@ export function useWine() {
   if (kind === 'sip') return sipGlass()
   if (kind === 'put') return putGlass()
   if (kind === 'pickup') {
-    if(served && held < 0 && playerSeat(id)){
+    if(held < 0 && !reserved(id)){
       if(rippling===id)rippling=-1
       pickGlass(id)
     }
@@ -348,9 +351,15 @@ export function useWine() {
     bin.open = true
     binSound(bin.position, 'open')
   }
-  if (kind === 'table' && !served) return
+  if(kind==='table'){
+    const s=spots[held]
+    s.p.copy(world(bottleSite.x,bottleSite.y+.141,bottleSite.z))
+    s.shade.position.copy(s.p);s.shade.position.y=bottleSite.y+.001
+    bottleBases[held]=bottleSite.clone()
+  }
   if (kind === 'take') {
     held = id
+    bottleBases[id]=null
     spots[id].shade.visible = false
   }
   begin(kind, id)
@@ -472,6 +481,7 @@ function score(point, max) {
 }
 export function updateWine(dt, p, available, atBin, onDiscard, otherAction) {
   if (!liquid) init()
+  restoreGuestGlasses()
   age += dt
   action = null
   if (rippling >= 0 && !flow.visible) {
@@ -507,19 +517,19 @@ export function updateWine(dt, p, available, atBin, onDiscard, otherAction) {
   }
   if (consuming || !available) return
   const kitchen=p.x<=-4.56 && p.z<=-2.1 && p.z>=-8.68
-  if(!kitchen&&!served)return
+
   camera.getWorldDirection(dir)
   if (held < 0) {
     let best = 0.986
-    if(kitchen)bottles.forEach((b, id) => {
-      if (!b.visible) return
+    bottles.forEach((b, id) => {
+      if (!b.visible || (!kitchen&&!placed[id])) return
       const d = score(b.position, placed[id] ? 1.95 : 1.55)
       if (d > best) {
         best = d
         action = { kind: 'take', id }
       }
     })
-    if (served) {
+    {
       const id=glassTarget(p,Math.max(best,plateScore))
       if(id>=0){
         action={kind:'pickup',id}
@@ -542,24 +552,18 @@ export function updateWine(dt, p, available, atBin, onDiscard, otherAction) {
       selected = i
     }
   })
-  if ((!served || playerSeat(selected) || refillGuest(selected)?.wine === 4) && selected >= 0 && remaining[held] > 0 && levels[selected] < capacity) {
+  if ((!served || !reserved(selected) || refillGuest(selected)?.wine === 4) && selected >= 0 && remaining[held] > 0 && levels[selected] < capacity) {
     action = { kind: 'pour', id: selected }
     return (served ? 'Refill glass ' : 'Pour glass ') + (selected + 1) + ' · ' + Math.ceil(remaining[held]) + ' ml left'
   }
-  if (!served) return
-  if (!kitchen) return
-  // Intersect the dining surface independently of movable wine glasses.
-  if(dir.y >= -.1)return
-  const reach=(.786-camera.position.y)/dir.y
-  if(reach<=0 || reach>2.14)return
-  const x=p.x+reach*(dir.x*C+dir.z*S), z=p.z+reach*(dir.z*C-dir.x*S)
-  if(Math.abs(x+6.943)<.548 && Math.abs(z+5.178)<1.484){
+  if(propSite(p,.049,.049,bottleSite)){
     action={kind:'table'}
-    return 'Set bottle on table'
+    return 'Place wine bottle'
   }
 }
 
 export function resetWine(){
+  bottleBases.length=0
   served=false
   held=rippling=-1
   action=motion=null

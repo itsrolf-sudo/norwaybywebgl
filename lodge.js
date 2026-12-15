@@ -1,3 +1,4 @@
+import {record,mountProps,register} from './props.js'
 import { installScratcher } from './scratcher.js'
 import { installCatBed } from './cat-bed.js'
 import { placeIndex } from './seating.js'
@@ -669,7 +670,9 @@ export function lodge(samples, sculpture, circuits) {
   table(0.138, 3.14, -7.855, 0.824, 0.564, 0.441)
   // Preserve the seeded layout of the remaining decor after removing five stems.
   for (let i = 0; i < 5 * (4 + 7 * 3); i++) rand()
+  const lunchStart=a.i.length
   matpakke(a, 0.316, 3.581, -7.838)
+  record(a,lunchStart,"sandwich plate")
   for (let i = 0; i < 5; i++) rand() // Preserve the five former cup UV offsets.
   // Kitchen and dining wing
   B(-6.85, 0.358, -9.534, 4.23, 0.716, 0.81, frame, wood)
@@ -891,7 +894,9 @@ export function lodge(samples, sculpture, circuits) {
   }
   // Preserve the seeded layout after removing the vase and stems.
   for (let i = 0; i < 206; i++) rand()
+  const saladStart=a.i.length
   salad(a)
+  record(a,saladStart,"salad bowl")
 
   const dining = [], dishes = []
   table(-6.943, 0, -5.178, 1.095, 2.968, 0.786)
@@ -1156,9 +1161,10 @@ export function lodge(samples, sculpture, circuits) {
   if (samples) {
     if (circuits.length !== mesh.geometry.attributes.position.count) throw Error('Stale cabin light bake')
     mesh.geometry.setAttribute('circuit', new T.BufferAttribute(circuits, 1))
+    mountProps(a,mesh)
     designLibrary()
     near.add(loftSofa(mesh.material))
-    mountSettings(mesh, dishes, scene)
+    mountSettings(mesh, dishes, scene,mountProps)
     installDining(mesh, dining)
     mountBin(mesh.material)
     const g = mesh.geometry,
@@ -1184,7 +1190,9 @@ export function lodge(samples, sculpture, circuits) {
       v = V()
     for (let i of bed.index.array) bounds.expandByPoint(v.fromBufferAttribute(pos, i))
     bed.boundingSphere = bounds.getBoundingSphere(new T.Sphere())
-    bedding.add(riskrem())
+    const dessert=riskrem()
+    scene.add(dessert)
+    register("dessert",V(1.097,.502,-14.922),.111,.111,.104,pos=>dessert.position.copy(pos),{contact:true})
     matrixDock(new Batch(cabinFrame), bedding)
     installCatBed(bedding)
     installScratcher(bedding)

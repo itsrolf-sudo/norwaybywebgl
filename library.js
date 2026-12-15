@@ -1,3 +1,4 @@
+import {record,mountProps} from './props.js'
 import { crystal } from './crystal.js'
 import * as T from 'three'
 import { Batch, cabinFrame } from './geo.js'
@@ -67,6 +68,11 @@ void main(){
  float sun=lightAt(w+wn*.021)*sunlit(w)*sat(dot(wn,solar));
  float fire=fire2*(.91+.09*sin(tm*6.1)+.04*sin(tm*13.))/(1.+p.x*p.x);
  float strip=exp(-6.4*length(vec2(p.z-.25,ceiling-y)));
+ #ifdef MOVED_PROP
+ vec2 roomXZ=mat2(.924909,-.380188,.380188,.924909)*(w.xz-vec2(6.32,-19.6));
+   float powerHere=roomXZ.y< -10.||w.y>3.?1.:roomXZ.x< -4.6?roomLights.y:roomLights.x;
+ strip=0.;led=powerHere;ao=1.;
+ #endif
  vec3 L=skyRatio*vec3(.14,.16,.21)*(.62+.5*N.z)+vec3(1.,.54,.22)*led*(.21+.23*N.z+strip*(1.96+1.24*N.y));
  L+=vec3(.53,.155,.035)*fire*(1.-.67*N.x);
  vec3 c=base*(L*ao+sunTint*3.36*sun);
@@ -200,6 +206,7 @@ export function designLibrary() {
         d = 0.184 + 0.018 * rand(),
         z = front - d / 2
       const c = palette[(slot * 5 + i) % palette.length]
+      const start=b.i.length
       box(cx, cy, z, w - 0.006, h - 0.006, d - 0.009, 0xd3bf9b, 4)
       for (const s of [-1, 1])
         box(
@@ -224,6 +231,7 @@ export function designLibrary() {
           c,
           !flat,
         )
+      record(b,start)
       if (flat) y += h + 0.0004
       else x += w + 0.002
     }
@@ -417,6 +425,7 @@ export function designLibrary() {
     wire(path, 0.0016, 0x4c591e, 0)
   }
   y = shelf(2)
+  const bowlStart=b.i.length
   lathe(
     b,
     0.36,
@@ -436,6 +445,7 @@ export function designLibrary() {
     steel,
     7,
   )
+  record(b,bowlStart,"bowl",{supported:true})
   contact(2, 0.868, 0.081, 0.081)
   b.cyl(0.868, y + 0.136, 0.16, 0.051, 0.272, black, 0, null, 0.004, 4)
   const pt = (x, h) => V(x, y + h, 0.16)
@@ -544,6 +554,7 @@ export function designLibrary() {
       transparent ? scene : near,
     )
     mesh.applyMatrix4(cabinFrame.clone().multiply(new T.Matrix4().makeTranslation(1.3265, 0, -6.517)))
+    if(!transparent)mountProps(batch,mesh)
     mesh.name = transparent ? 'Library glass' : 'Walnut library'
   }
 }

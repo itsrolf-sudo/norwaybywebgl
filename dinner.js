@@ -127,7 +127,7 @@ const seats = [],
   matrix = new T.Matrix4()
 const selectedPlate = new T.Vector3()
 export function mealFocus(mark){
-  mark(action===back || action===take ? counter : selectedPlate,.166,.047,.166,.045)
+  mark(action===take ? counter : selectedPlate,.166,.047,.166,.045)
 }
 const counter = new T.Vector3(),
   point = new T.Vector3(),
@@ -136,7 +136,8 @@ const tilt = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), 0.49)
 const held = new T.Quaternion(),
   rotation = new T.Quaternion(),
   size = new T.Vector3()
-export function mountSettings(mesh, indices, scene) {
+let crockery
+export function mountSettings(mesh, indices, scene,mountProps) {
   const geometry = new T.BufferGeometry()
   for (const [name, attr] of Object.entries(mesh.geometry.attributes))
     geometry.setAttribute(name, attr)
@@ -149,7 +150,9 @@ export function mountSettings(mesh, indices, scene) {
   geometry.boundingSphere = box.getBoundingSphere(new T.Sphere())
   settings = new T.Mesh(geometry, mesh.material)
   settings.name = 'Original table settings'
-  scene.add(settings)
+  crockery=indices
+  mountProps(indices,settings)
+  settings=indices.mounted
 }
 export const holdingMeal = () => meal.value === 1
 const playerFood = {value:1}
@@ -192,21 +195,47 @@ export function useMeal(tableSound) {
   if (action === serve) {
     seats.forEach((pose,i)=>plate.setMatrixAt(i,pose))
     plate.count = seats.length
+    crockery.served=true
     settings.visible = false
     meal.value = 2
+    contacts()
     complete('food')
   } else if (action === take) {
     meal.value = 1
+    contacts()
     lift = 0
   } else {
-    meal.value = 0
-    plate.setMatrixAt(0, origin)
+    lowering=1
+    counterItem.pos.copy(drop)
+    counter.copy(selectedPlate)
+    origin.setPosition(counter)
   }
   plate.instanceMatrix.needsUpdate = true
   plate.boundingSphere = null
   action = ''
 }
-export function updateMeal(camera, dt, available, tableSound) {
+let counterItem,lowering=0
+const homePlate=new T.Matrix4(),drop=new T.Vector3()
+let contacts
+export function mountMeals(register,local,refresh){
+  homePlate.copy(origin)
+  counterItem=register('dinner plate',local(counter.x,counter.y,counter.z),.155,.155,.087,()=>{},{
+    supported:true,contact:true,active:()=>meal.value===0
+  })
+  const plates=seats.map((pose,i)=>{
+    const p=new T.Vector3().setFromMatrixPosition(pose)
+    return register('dinner plate',local(p.x,p.y,p.z),.155,.155,.08,pos=>{
+      pose.setPosition(pos)
+      if(meal.value===2){
+        plate.setMatrixAt(i,pose)
+        plate.instanceMatrix.needsUpdate=true
+        plate.boundingSphere=null
+      }
+    },{seat:i,contact:true,active:()=>meal.value===2})
+  })
+  contacts=()=>{refresh(counterItem);plates.forEach(refresh)}
+}
+export function updateMeal(camera, dt, available, tableSound,site,player,world) {
   action = ''
   plateScore = -1
   if (consuming) {
@@ -245,7 +274,13 @@ export function updateMeal(camera, dt, available, tableSound) {
   }
   if (holdingMeal()) {
     // Keep a constant screen footprint in portrait and landscape.
-    lift = Math.min(1, lift + dt * 2.9)
+    lift = lowering ? Math.max(0,lift-dt*2.9) : Math.min(1, lift + dt * 2.9)
+    if(lowering && lift===0){
+      meal.value=lowering=0
+      plate.setMatrixAt(0,origin);plate.instanceMatrix.needsUpdate=true;plate.boundingSphere=null
+      contacts()
+      return
+    }
     const t = lift * lift * (3 - 2 * lift)
     const half = Math.tan((camera.fov * Math.PI) / 360) * 0.21
     point
@@ -268,10 +303,10 @@ export function updateMeal(camera, dt, available, tableSound) {
   if (!available) return
   camera.getWorldDirection(dir)
   point.subVectors(counter, camera.position)
-  if (point.lengthSq() < 3.1 && point.normalize().dot(dir) > 0.946)
+  if (!holdingMeal() && point.lengthSq() < 5.2 && point.normalize().dot(dir) > 0.991)
     action = holdingMeal() ? back : take
   else if (holdingMeal()) {
-    let best=.965
+    let best=.981
     for (const pose of seats) {
       point.setFromMatrixPosition(pose).sub(camera.position)
       if (point.lengthSq() < 4.3 && point.normalize().dot(dir) > best) {
@@ -280,11 +315,16 @@ export function updateMeal(camera, dt, available, tableSound) {
         action = serve
       }
     }
+    if(!action && site(player,.155,.155,drop)){
+      selectedPlate.copy(world(drop.x,drop.y,drop.z))
+      action=back
+    }
   }
   return action
 }
 
 export function resetDinner(){
+  lowering=0;origin.copy(homePlate);counter.setFromMatrixPosition(origin)
   diners.length=0
   portions.set(1,1)
   playerFood.value=1
@@ -293,7 +333,9 @@ export function resetDinner(){
   elapsed=lift=meal.value=0
   slot=refillSeat=plateScore=-1
   action=''
+  crockery.served=false
   settings.visible=true
+  contacts()
   plate.count=1
   plate.setMatrixAt(0,origin)
   plate.instanceMatrix.needsUpdate=true
