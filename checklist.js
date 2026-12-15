@@ -99,12 +99,18 @@ export function installChecklist(sound, releaseControls, showAtStart, resumeLook
       closing=false
     }
   }
-  mini.onclick=open
+  function toggle(){
+    if(closing||mini.hidden)return
+    mini.classList.add('used')
+    if(dialog.open)close()
+    else open()
+  }
+  mini.onclick=toggle
   dialog.onclick=e=>{if(e.target===dialog||e.target.closest('button'))close()}
   dialog.oncancel=e=>{e.preventDefault();close()}
   window.addEventListener('keydown',e=>{
     if(['q','c'].includes(e.key.toLowerCase())&&!e.metaKey&&!e.ctrlKey&&!e.altKey){
-      if(!e.repeat)(dialog.open?close:open)()
+      if(!e.repeat)toggle()
       e.preventDefault()
     }
   })
