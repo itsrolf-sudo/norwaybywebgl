@@ -1100,6 +1100,7 @@ export function lodge(samples, sculpture, circuits) {
   B(tvX, tvY, tvZ + 0.016, screenW + 0.028, screenH + 0.028, 0.031, 0x454649, metal, null, 0.007)
   B(tvX, tvY, tvZ, screenW + 0.018, screenH + 0.018, 0.005, 0x08090b, ceramic, null, 0.002)
   const chin = tvY - screenH / 2 - 0.014
+  television.chin = world(tvX, chin, tvZ + 0.006)
   B(tvX, chin, tvZ + 0.006, screenW + 0.022, 0.012, 0.019, 0x343438, metal, null, 0.003)
   B(tvX, chin - 0.009, tvZ + 0.006, 0.069, 0.01, 0.016, black, ceramic, null, 0.003)
   B(tvX, chin - 0.009, tvZ - 0.003, 0.004, 0.002, 0.002, 0x902617, emissive)

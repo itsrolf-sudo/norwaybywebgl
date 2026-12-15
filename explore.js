@@ -192,7 +192,8 @@ function showFocus(){
   if(interact===speakerId)return mark(speaker,.47,.55,.29)
   if(interact>=4)return mark(taps[interact-4].head,.12,.21,.19,-.04)
   if(interact===3)return mark(bin.position,.23,.29,.22,-.19)
-  if(interact===2)return mark(television.position,.9,.5,.11)
+  // Keep the feathered selection cue entirely below the video surface.
+  if(interact===2)return mark(television.chin,.97,.009,.015)
   mark(fires[interact],.68,.47,.52,.08)
 }
 function interactNearby() {
