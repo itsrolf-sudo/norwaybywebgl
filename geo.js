@@ -379,13 +379,18 @@ void main(){
  float F=glassF(abs(dot(n,v)));
  #ifdef STEMWARE
  // Two thin interfaces in the bowl, a longer optical path in the rim and foot.
- float thick=step(8.5,m);
+ float thick=clamp(a.w-8.,0.,1.);
  vec3 reflected=ref+cabinReflection(w,r,roomLights,skyRatio,tm);
- vec3 transmitted=skyRatio*textureLod(envMapLocal,refract(-v,n,1./1.52),1.).rgb;
- float edge=smoothstep(.0,.66,1.-abs(dot(n,v)));
- float alpha=mix(.091,.26,thick)+.59*F+.105*edge;
- float clearCenter=1.-.57*skyRatio.r*(1.-.60*edge);
- col=clearCenter*(reflected*(.63+.32*edge+.33*thick)+transmitted*vec3(.11,.14,.15)*(.64+thick));
+ // Approximate transmission with the existing room probe. The thin
+ // wall bends the outgoing ray much less than the solid stem and foot.
+ vec3 bent=refract(-v,n,1./1.52);
+ vec3 transmitted=skyRatio*textureLod(envMapLocal,mix(-v,bent,.21+.79*thick),.65).rgb;
+ float edge=1.-abs(dot(n,v));
+ float interfaces=2.*F/(1.+F);
+ float alpha=min(.91,interfaces+.14*thick+.075*edge);
+ vec3 tint=vec3(.89,.98,1.);
+ col=reflected*(.66+.24*edge+.14*thick)+transmitted*tint*(1.-F)*(.085+.22*thick);
+ col*=1.-.52*skyRatio.r*(1.-.75*edge);
  #else
  float alpha=m>8.5?.56:.036+.47*F;
  col+=vec3(1.,.62,.35)*(.032+.14*F)*mix(roomLights.x,roomLights.y,step(p.x,-4.5));

@@ -97,14 +97,8 @@ function init() {
    }`,
   })
   // Each cross-section follows the inside of the existing lathed glass.
-  const profile = [
-    [0.001, 0.093],
-    [0.03, 0.102],
-    [0.044, 0.125],
-    [0.044, 0.165],
-  ]
-  const points = profile.map(([r, y]) => new T.Vector2(r, y))
-  for (const r of [0.04, 0.032, 0.024, 0.016, 0.008, 0]) points.push(new T.Vector2(r, 0.165))
+  const points=fillHeights.map(y=>new T.Vector2(radius(y),y))
+  for(const r of [.039,.024,.012,0])points.push(new T.Vector2(r,.165))
   const g = new T.LatheGeometry(points, 32)
   liquid = new T.Mesh(g, mat)
   // Three copies in a single buffer, updated only while pouring or settling.
@@ -172,13 +166,19 @@ function fillBottle(i) {
       : T.MathUtils.lerp((fraction - 0.5) * 0.084, T.MathUtils.lerp(low, high, fraction), vertical)
 }
 // Integrate the volume of each conical section in millilitres.
+const fillHeights=[.093,.098,.102,.113,.13,.165]
+const fillRadii=[.001,.022,.030,.041,.045,.0439]
 function radius(h) {
-  if (h < 0.102) return 0.001 + ((h - 0.093) * 0.029) / 0.009
-  return Math.min(0.044, 0.03 + ((h - 0.102) * 0.014) / 0.023)
+  if(h>.165)return .0439-.146*(h-.165)
+  let k=1
+  while(h>fillHeights[k])k++
+  const t=(h-fillHeights[k-1])/(fillHeights[k]-fillHeights[k-1])
+  return fillRadii[k-1]+t*(fillRadii[k]-fillRadii[k-1])
 }
 function height(ml) {
   let h = 0.093
-  for (const end of [0.102, 0.125, 0.165]) {
+  for (let step=1;step<fillHeights.length;step++) {
+    const end=fillHeights[step]
     const a = radius(h),
       vol = (y) => (Math.PI * (y - h) * (a * a + a * radius(y) + radius(y) ** 2) * 1e6) / 3
     if (ml <= vol(end)) {
@@ -211,10 +211,10 @@ function shape(i, amp, transform) {
   for (let j = 0; j <= 32; j++) {
     const theta = (j * Math.PI) / 16
     for (let k = 0; k < 10; k++) {
-      const y = k < 3 ? Math.min(h, [0.093, 0.102, 0.125][k]) : h
-      const dist = k <= 3 ? radius(y) : (r * (9 - k)) / 5.5
+      const y = k < 5 ? Math.min(h, fillHeights[k]) : h
+      const dist = k <= 5 ? radius(y) : (r * (9 - k)) / 3.4
       const wave =
-        k < 3
+        k < 5
           ? 0
           : amp * 0.0017 * Math.sin(dist * 355 - age * 22 + Math.sin(theta) * dist * 20) * (1 - dist / r)
       const at = (i * 33 + j) * 10 + k
@@ -223,7 +223,7 @@ function shape(i, amp, transform) {
         a.setXYZ(
           at,
           p.x + dist * Math.sin(theta),
-          p.y + y + wave + (k === 3 ? 0.0008 : 0),
+          p.y + y + wave + (k === 5 ? 0.0008 : 0),
           p.z + dist * Math.cos(theta),
         )
       if (transform && levels[i]) {

@@ -42,17 +42,33 @@ export const canSip=()=>id>=0 && !state && levels[id]>0 && (playerSeat(id)||dine
 
 export function setupGlassware(items, amounts, ml, reshape) {
   glasses=items; levels=amounts; capacity=ml; shape=reshape
-  // Same bowl profile as the guest place settings, with a rolled lip and
-  // glass foot in one instanced surface. No copying the lodge vertex buffer.
-  const profile=[[0,0],[.036,0],[.038,.002],[.036,.004],[.008,.008],
-    [.0038,.015],[.0038,.085],[.006,.091],[.032,.101],[.046,.124],
-    [.046,.165],[.038,.22],[.0365,.22],[.0365,.218]]
-  const geo=new T.LatheGeometry(profile.map(p=>new T.Vector2(...p)),32)
+  // Millimetres. Spend rings on the tight changes of curvature, leaving
+  // the straight stem and foot slopes as single spans. Third value is
+  // optical thickness, interpolated independently of the surface normal.
+  const profile=[
+    [0,0,1],[36,0,1],[37.4,.55,1],[38,1.8,1],[37.5,3,1],[36,3.6,1],
+    [13,6.4,1],[8,7.8,1],[5.4,10,1],[4.1,13,1],[3.8,18,1],
+    [3.8,82,1],[4.3,86,1],[6,89,1],[9,91,.88],[18,94,.46],
+    [26,97.5,.15],[32,101,0],[38.1,106,0],[42.8,113,0],
+    [45.5,121,0],[46.8,130,0],[47.1,142,0],[46.6,154,0],
+    [45.5,166,0],[43.7,180,0],[38.1,215,0],[38,219.25,.32],
+    [37.78,219.78,.85],[37.25,220,1],[36.72,219.78,.95],
+    [36.5,219.25,.6],[36.55,218,0]
+  ]
+  const segments=48
+  const geo=new T.LatheGeometry(profile.map(([x,y])=>new T.Vector2(x*.001,y*.001)),segments)
   const surface=new T.BufferAttribute(new Float32Array(geo.attributes.position.count*4),4)
-  for(let i=0;i<surface.count;i++){
-    const k=i%profile.length
-    surface.setXYZW(i,1,1,1,k<7||k>=12?9:8)
-  }
+  // Unit tangent bisectors avoid weighting normals towards the longer
+  // neighbouring span. Both sides of the azimuth seam use the same angle.
+  const slopes=profile.slice(1).map(([x,y],k)=>new T.Vector2(y-profile[k][1],profile[k][0]-x).normalize())
+  profile.forEach(([, ,thickness],k)=>{
+    const normal=(slopes[k-1]||slopes[0]).clone().add(slopes[k]||slopes[k-1]).normalize()
+    for(let j=0;j<=segments;j++){
+      const i=j*profile.length+k,t=(j%segments)*2*Math.PI/segments
+      geo.attributes.normal.setXYZ(i,normal.x*Math.sin(t),normal.y,normal.x*Math.cos(t))
+      surface.setXYZW(i,1,1,1,8+thickness)
+    }
+  })
   geo.setAttribute('surface',surface)
   const crystal=glassMaterial({WINDOW:1,STEMWARE:1},{transparent:true,depthWrite:false,forceSinglePass:true})
   glassMesh=new T.InstancedMesh(geo,crystal,items.length)

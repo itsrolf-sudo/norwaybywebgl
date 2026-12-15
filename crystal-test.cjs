@@ -24,13 +24,13 @@ const { chromium } = require('playwright-core')
     const fs = require('fs')
     const out = fs.mkdtempSync(require('path').join(require('os').tmpdir(),'cabin-glass-'))
     console.log('Glass comparison frames in',out)
-    // Empty foreground glass, five filled glasses, no selection highlight.
-    await p.evaluate(()=>{go(5);advance(.02,1,pet.p);serveTest();wineState.fillTest(1);U.focusPoint.value.w=0})
+    // Empty foreground glass, two filled glasses, no selection highlight.
+    await p.evaluate(()=>{go(5);advance(.02,1,pet.p);serveTest();wineState.fillTest(2);U.focusPoint.value.w=0})
     for(const [i,phase,k] of [[0,0,1],[1,.62,1],[2,1,1],[3,1,0]]){
       const image=await p.evaluate(([i,x,k])=>{
         U.roomLights.value.set(k,k)
-        camera.position.copy(world(-8.05,1.28,-4.52))
-        camera.lookAt(world(-6.948,.93,-5.128))
+        camera.position.copy(world(-7.47,1.036,-4.82))
+        camera.lookAt(wineState.glasses[2].base.clone().add(V(0,.12,0)))
         drawEvening(x,13)
         if(gl.getContext().getError())throw Error("WebGL error")
         return gl.domElement.toDataURL()
