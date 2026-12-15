@@ -30,7 +30,7 @@ const pose=new T.Matrix4(), transform=new T.Matrix4(), shadowPose=new T.Matrix4(
 const q=new T.Quaternion(), rot=new T.Euler(), scale=V(), pos=V(), point=V(), dir=V()
 const last=V(), forward=V(), destination=V()
 let glassMesh, shadows, glasses, levels, capacity, shape
-let id=-1, state='', time=0, phase=0, sway=0, speed=0, from=0, amount=0
+let id=-1, state='', time=0, phase=0, sway=0, speed=0, from=0
 export const carryingGlass=()=>id>=0
 export const canSip=()=>id>=0 && !state && levels[id]>0
 
@@ -133,7 +133,7 @@ export function pickGlass(i){
 }
 export function sipGlass(){
   if(!canSip())return
-  state='sip';time=0;from=levels[id];amount=Math.min(from,capacity/4)
+  state='sip';time=0;from=levels[id]
 }
 export function putGlass(){
   if(id>=0&&!state){state='lower';time=0}
@@ -152,8 +152,8 @@ export function updateGlass(dt,p){
   const tilt=sip?smooth(time,.32,.75)*(1-smooth(time,.9,1.26)):0
   if(sip){
     if(prev<.59&&time>=.59)tableSound(camera.position,'sip')
-    levels[id]=from-amount*smooth(time,.57,.93)
-    if(prev<.93&&time>=.93)finishSip(amount/capacity,performance.now()*.001)
+    levels[id]=from*(1-smooth(time,.49,.93))
+    if(prev<.93&&time>=.93)finishSip(from/capacity,performance.now()*.001)
     if(time>=1.52)state=''
   }
   const lift=state==='lift'?smooth(time,0,.52):state==='lower'?1-smooth(time,0,.51):1

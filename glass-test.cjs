@@ -70,14 +70,11 @@ const { chromium } = require('playwright-core')
       draw(1)
     })
     await p.tap('#sip')
-    await p.evaluate(()=>{ticks(42);if(wineState.levels[1]!==93.75)throw Error('sip')})
+    await p.evaluate(()=>{ticks(42);if(wineState.levels[1]!==0)throw Error('sip')})
     await press(20)
     await p.evaluate(()=>aimAt(.48,-2.55,.49,.61,-3.31))
     await press(20)
-    for(let i=0;i<3;i++){
-      await p.tap('#sip')
-      await p.evaluate(()=>ticks(42))
-    }
+    await p.evaluate(()=>{if(!document.querySelector("#sip").hidden)throw Error("empty glass still drinkable")})
     await p.evaluate(()=>{
       const now=performance.now.bind(performance)
       performance.now=()=>now()+3000

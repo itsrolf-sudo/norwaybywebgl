@@ -492,7 +492,7 @@ export function updateWine(dt, p, available, atBin, onDiscard, otherAction) {
     const kind=updateGlass(dt,p)
     if(kind==='put'||(kind==='sip'&&!otherAction)){
       action={kind}
-      return kind==='put'?'Put down glass':'Take a sip'
+      return kind==='put'?'Put down glass':'Drink wine'
     }
     return
   }

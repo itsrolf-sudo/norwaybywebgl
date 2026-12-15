@@ -501,7 +501,7 @@ export function advance(dt, t, cat) {
     msg = wine
   }
   showFocus()
-  $('sip').hidden = !active || !canSip() || msg==='Take a sip'
+  $('sip').hidden = !active || !canSip() || msg==='Drink wine'
   if ($('label').textContent !== msg) $('label').textContent = msg
   $('action').hidden = interact < 0 || !active
   // Tint the prompt surround, keeping label contrast independent of exposure.
