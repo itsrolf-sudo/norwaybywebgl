@@ -63,7 +63,7 @@ const cube = new T.BoxGeometry(),
   one = V(1, 1, 1)
 export const quat = (x, y, z) => new T.Quaternion().setFromEuler(new T.Euler(x, y, z))
 export const tint = (c, k) => new T.Color(c).multiplyScalar(k)
-export const placeParts = [{}, {}]
+export const placeParts = Array.from({length:6},()=>({}))
 export class Batch {
   constructor(base = new T.Matrix4()) {
     this.base = base
@@ -189,8 +189,8 @@ export class Batch {
       g.setAttribute(k, new T.Float32BufferAttribute(a, h))
     g.setIndex(this.i)
     for (const range of this.placeRanges ?? []) {
-      const { first, end, side, key } = range
-      placeParts[side === -1 ? 0 : 1][key] = ['position','normal'].map(name => {
+      const { first, end, seat, key } = range
+      placeParts[seat][key] = ['position','normal'].map(name => {
         const attr = g.attributes[name]
         return { attr, first, rest: attr.array.slice(first,end) }
       })

@@ -1,3 +1,4 @@
+import { playerSeats as ids, playerSeat } from './seating.js'
 import * as T from 'three'
 import { camera, scene, V } from './main.js'
 import { world, local, C, S, transparent, obstacles } from './geo.js'
@@ -25,7 +26,7 @@ const tops = [
   [4.548,-15.066,.7825,.714,1.801,[[4.73,-14.761,.09,.2],[4.554,-15.561,.15,.19],[4.554,-14.501,.108],[4.421,-15.15,.095]]],
   [-1.425,-15.658,.76,2.35,.75,[[-1.52,-15.84,.48,.16],[-1.489,-15.526,.48,.205],[-2.14,-15.53,.14,.106],[-2.053,-15.828,.08],[-.83,-15.486,.09],[-.54,-15.84,.23,.16]]]
 ]
-const ids=[0,1,3,4], smooth=(t,a=0,b=1)=>T.MathUtils.smoothstep(t,a,b)
+const smooth=(t,a=0,b=1)=>T.MathUtils.smoothstep(t,a,b)
 const pose=new T.Matrix4(), transform=new T.Matrix4(), shadowPose=new T.Matrix4()
 const q=new T.Quaternion(), rot=new T.Euler(), scale=V(), pos=V(), point=V(), dir=V()
 const last=V(), forward=V(), destination=V()
@@ -48,26 +49,31 @@ export function setupGlassware(items, amounts, ml, reshape) {
     surface.setXYZW(i,1,1,1,k<7||k>=12?9:8)
   }
   geo.setAttribute('surface',surface)
-  glassMesh=new T.InstancedMesh(geo,transparent,4)
+  glassMesh=new T.InstancedMesh(geo,transparent,6)
   const disk=new T.PlaneGeometry(.145,.145).rotateX(-Math.PI/2)
   shadows=new T.InstancedMesh(disk,new T.ShaderMaterial({
     transparent:true,depthWrite:false,
     vertexShader:'varying vec2 st; void main(){st=uv;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}',
     fragmentShader:'varying vec2 st; void main(){float r=length(st-.5);gl_FragColor=vec4(.025,.012,.009,.32*(1.-smoothstep(.13,.49,r)));}'
-  }),4)
+  }),6)
   glassMesh.frustumCulled=shadows.frustumCulled=false
   glassMesh.renderOrder=2
   scene.add(glassMesh,shadows)
-  for(const i of ids) {
+  for(let i=0;i<6;i++) {
     glasses[i].base.y=.792
     glasses[i].rim.y=1.012
     rest(i)
   }
 }
+export function moveGuestGlass(i,transform){
+  pose.identity().setPosition(glasses[i].base).premultiply(transform)
+  glassMesh.setMatrixAt(i,pose)
+  glassMesh.instanceMatrix.needsUpdate=true
+}
 function rest(i){
-  const p=glasses[i].base, slot=ids.indexOf(i)
-  glassMesh.setMatrixAt(slot,pose.identity().setPosition(p))
-  shadows.setMatrixAt(slot,shadowPose.makeTranslation(p.x,p.y+.001,p.z))
+  const p=glasses[i].base
+  glassMesh.setMatrixAt(i,pose.identity().setPosition(p))
+  shadows.setMatrixAt(i,shadowPose.makeTranslation(p.x,p.y+.001,p.z))
   shadows.instanceMatrix.needsUpdate=glassMesh.instanceMatrix.needsUpdate=true
   shape(i,0)
 }
@@ -124,11 +130,11 @@ function site(p){
 }
 
 export function pickGlass(i){
-  if(id>=0||!ids.includes(i))return
+  if(id>=0||!playerSeat(i))return
   id=i; state='lift'; time=speed=sway=0
   last.copy(camera.position)
   camera.getWorldDirection(forward)
-  shadows.setMatrixAt(ids.indexOf(id),shadowPose.makeScale(0,0,0))
+  shadows.setMatrixAt(id,shadowPose.makeScale(0,0,0))
   shadows.instanceMatrix.needsUpdate=true
 }
 export function sipGlass(){
@@ -172,7 +178,7 @@ export function updateGlass(dt,p){
   pos.y+=.17*Math.sin(lift*Math.PI)
   q.slerp(identity,1-lift)
   pose.compose(pos,q,scale.setScalar(1+(size-1)*lift))
-  glassMesh.setMatrixAt(ids.indexOf(id),pose)
+  glassMesh.setMatrixAt(id,pose)
   glassMesh.instanceMatrix.needsUpdate=true
   if(levels[id]||sip){
     transform.makeTranslation(-g.base.x,-g.base.y,-g.base.z).premultiply(pose)

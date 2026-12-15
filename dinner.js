@@ -1,3 +1,4 @@
+import { playerSeat, guestSeats, playerSeats } from './seating.js'
 import { complete } from './checklist.js'
 import * as T from 'three'
 
@@ -154,7 +155,19 @@ export function mountSettings(mesh, indices, scene) {
 }
 export const holdingMeal = () => meal.value === 1
 const playerFood = new T.Vector4(1,1,1,1)
-export const playerSeat = i => i >= 0 && i < 6 && i !== 2 && i !== 5
+// Preserve the plate shader's two guest slots and four player slots.
+function placePlates(){
+  const [a,b,c,d]=playerSeats
+  ;[a,b,guestSeats[0],c,d,guestSeats[1]].forEach((id,i)=>plate.setMatrixAt(i,seats[id]))
+  plate.instanceMatrix.needsUpdate=true
+}
+export function reserveSeats(pair){
+  const food = seats.map((_,i)=>playerSeat(i)?playerFood.getComponent(playerSeats.indexOf(i)):1)
+  guestSeats.splice(0,2,...pair)
+  playerSeats.splice(0,4,...[0,1,2,3,4,5].filter(i=>!pair.includes(i)))
+  playerSeats.forEach((id,i)=>playerFood.setComponent(i,food[id]))
+  if(meal.value===2)placePlates()
+}
 export let plateScore = -1, consuming = false
 let elapsed, applyPortion, sound
 export function taste(kind, apply) {
@@ -176,7 +189,7 @@ export function useMeal(tableSound) {
     const id = slot, from = playerFood.getComponent(id)
     if (action === refill) playerFood.setComponent(id,1)
     else {
-      tableSound(point.setFromMatrixPosition(seats[id < 2 ? id : id+1]), 'cut')
+      tableSound(point.setFromMatrixPosition(seats[playerSeats[id]]), 'cut')
       taste('chew', t => playerFood.setComponent(id, from - t / 8))
     }
     action = ''
@@ -192,7 +205,7 @@ export function useMeal(tableSound) {
     return
   }
   if (action === serve) {
-    seats.forEach((pose, i) => plate.setMatrixAt(i, pose))
+    placePlates()
     plate.count = 6
     settings.visible = false
     meal.value = 2
@@ -235,10 +248,10 @@ export function updateMeal(camera, dt, available, tableSound) {
       plateScore = score
       slot = -1
       if (playerSeat(i)) {
-        slot = i < 2 ? i : i-1
+        slot = playerSeats.indexOf(i)
         action = playerFood.getComponent(slot) > 0 ? eat : refill
       } else {
-        refillSeat = i === 2 ? 0 : 1
+        refillSeat = guestSeats.indexOf(i)
         const diner = diners[refillSeat]
         action = diner?.food === 8 && !diner.newFood ? refill : ''
       }

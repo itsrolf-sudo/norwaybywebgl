@@ -1,3 +1,4 @@
+import { guestSeats } from './seating.js'
 import { television } from './lodge.js'
 import { advanceEvening } from './evening.js'
 import { startDining, dine } from './dining-motion.js'
@@ -256,8 +257,8 @@ async function prepare() {
         rotation: bone.quaternion.clone(),
       }))
       const p = local(0, 0, 0)
-      const seat = [point(-7.84, -4.187, 0.48), point(-6.06, -4.187, 0.48), point(-0.98, -9.11, 3.6)][i]
-      const target = [point(-7.55, -3.36), point(-6.34, -3.36), point(-0.96, -8.64, 3.13)][i]
+      const seat = i === 2 ? point(-0.98, -9.11, 3.6) : new T.Vector3()
+      const target = i === 2 ? point(-0.96, -8.64, 3.13) : new T.Vector3()
       people.push({
         i,
         legs,
@@ -386,6 +387,8 @@ function passOutside(g, player) {
 function routeInside(g, avoid) {
   const path = nav.path(g.p, g.target, avoid)
   if (!path.length) return
+  // The grid stops at the aisle. Step through the gap before turning to sit.
+  if(g.entry)path.push(g.entry)
   g.route = path
   g.inside = true
 }
@@ -467,16 +470,16 @@ function chairSteps(g, phase) {
     const a = hip.getWorldPosition(new T.Vector3()),
       b = knee.getWorldPosition(new T.Vector3()),
       c = foot.getWorldPosition(new T.Vector3())
-    const lead = side === g.i
+    const lead = side === (g.side > 0 ? 1 : 0)
     const start = lead ? 0.025 : 0.135
     const first = sm(start, start + 0.125, phase),
       second = sm(start + 0.22, start + 0.345, phase)
     const stride = 0.5 * (first + second)
     const lift = sin(PI * first) + sin(PI * second)
-    const lateral = (g.i ? 1 : -1) * (side ? 1 : -1)
+    const lateral = g.side * (side ? 1 : -1)
     const z = g.anchor.z + (g.seat.z - g.anchor.z) * stride + lateral * 0.112
     const reach = (g.i ? 0.28 : 0.31) + (lead ? 0.025 : -0.025)
-    const target = world(g.seat.x + (g.i ? -1 : 1) * reach, g.p.y + 0.112 * g.scale + 0.067 * lift, z)
+    const target = world(g.seat.x - g.side * reach, g.p.y + 0.112 * g.scale + 0.067 * lift, z)
     const blend = sm(0, 0.12, phase)
     target.lerp(c, 1 - blend)
     const orientation = foot
@@ -534,7 +537,7 @@ function update(g, dt, player, h, slide, cat, robot) {
   const stair = p.x < -3.48 && p.x > -4.49 && p.z < -1.93 && p.z > -6.5
   const porch = p.z > 3.95 && p.z < 5.94
   const gap = next ? distance(next, p) : 0
-  const heading = next ? bearing(g, stair || porch ? 0.32 : 0.6) : [PI / 2, -PI / 2, 0.43][i]
+  const heading = next ? bearing(g, stair || porch ? 0.32 : 0.6) : (i === 2 ? .43 : -g.side * PI / 2)
   const delta = wrap(heading - g.yaw)
   // Damped yaw. The head leads the shoulders into the bend.
   const rate = clamp(7 * delta, -2.65, 2.65)
@@ -546,7 +549,7 @@ function update(g, dt, player, h, slide, cat, robot) {
     const steering = bearing(g, min(gap * 1.5, stair || porch ? 0.085 : g.inside ? 0.132 : 0.32))
     const bend = abs(wrap(heading - steering))
     const turn = 1 - 0.39 * sm(0.18, 1.2, bend) - 0.35 * sm(0.45, 1.55, abs(delta))
-    const braking = g.inside ? 0.26 + 0.74 * sm(0.04, 0.66, distance(p, g.target)) : 1
+    const braking = g.inside ? 0.26 + 0.74 * sm(0.04, 0.66, distance(p, g.entry || g.target)) : 1
     const dx = sin(steering), dz = cos(steering)
     // Project each obstacle onto the direction of travel. Brake before
     // contact, but permit a separating step even if already crowded.
@@ -752,6 +755,15 @@ function tryBinComment(man) {
 export function advanceFamily(dt, player, h, slide, cat, robot) {
   if (!requested || !guests) return false
   if (boyContact && (h < 3 || distance(player, guests[2].p) > 0.67)) boyContact = false
+  if(!guests[0].side){
+    for(let i=0;i<2;i++){
+      const g=guests[i], id=guestSeats[i], row=id%3
+      const side = g.side = id < 3 ? -1 : 1
+      g.seat.set(-6.948+side*(i ? .888 : .892),.48,-5.128+(row-1)*.941)
+      if(row===1)g.entry=point(-6.948+side*.76,g.seat.z+.4705)
+      g.target.set(-6.948+side*(row === 1 ? 1.54 : .605),0,g.seat.z+(row === 0 ? -.82 : row === 1 ? .47 : .827))
+    }
+  }
   clock += dt
   camera.updateMatrixWorld()
   frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))

@@ -2,6 +2,8 @@ import * as T from 'three'
 import { V, scene, U } from './main.js'
 import { placeParts, sm } from './geo.js'
 import { portions, diners } from './dinner.js'
+import { moveGuestGlass } from './glass-carry.js'
+import { guestSeats } from './seating.js'
 import { drink } from './wine-service.js'
 import { tableSound } from './sound.js'
 
@@ -208,7 +210,7 @@ export function dine(g, dt, plant) {
   if (t < 0) return
   const sip = m.sip,
     i = g.i,
-    parts = placeParts[i]
+    place = guestSeats[i], parts = placeParts[place]
   const ramp = (a, b) => sm(a, b, t)
   const windowed = (a, b, c, d) => ramp(a, b) * (1 - ramp(c, d))
   const hold = windowed(0, 1, 5, 6.1),
@@ -250,7 +252,7 @@ export function dine(g, dt, plant) {
     if (prev < at && t >= at) tableSound(g.head.getWorldPosition(V()), kind)
   }
   if (sip) {
-    const base = V(-0.211, 0.786, i ? 0.722 : 0.726)
+    const base = V(-0.211, 0.792, i ? 0.722 : 0.726)
     const q = new T.Quaternion().setFromAxisAngle(V(1, 0, 0), -angle)
     const pos = base.clone()
     pos.y += lift * 0.105 + .016 * Math.sin(raise * Math.PI)
@@ -258,9 +260,8 @@ export function dine(g, dt, plant) {
     pos.x -= (0.037 + m.offset) * Math.sin(Math.PI * raise)
     const matrix = relative(frame, inv, base, pos, q)
     if (lift || (prev < 4.95 && t >= 4.95)) {
-      move(parts.stem, matrix)
-      move(parts.bowl, matrix)
-      drink(i ? 5 : 2, Math.max(0, 1 - (m.wine + ramp(2.91, 3.47)) / sips), matrix)
+      moveGuestGlass(place, matrix)
+      drink(place, Math.max(0, 1 - (m.wine + ramp(2.91, 3.47)) / sips), matrix)
     }
     solve(g, 1, pos, hold, curl, raise, plant, q)
     event(3, 'sip')

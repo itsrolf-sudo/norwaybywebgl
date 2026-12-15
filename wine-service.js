@@ -1,5 +1,6 @@
 import { placementPoint, setupGlassware, glassTarget, pickGlass, updateGlass, carryingGlass, sipGlass, putGlass } from './glass-carry.js'
-import { diners, consuming, plateScore, playerSeat } from './dinner.js'
+import { diners, consuming, plateScore, reserveSeats } from './dinner.js'
+import { playerSeat, guestSeats, chooseSeats } from './seating.js'
 import { complete } from './checklist.js'
 import * as T from 'three'
 import { camera, scene, U, V } from './main.js'
@@ -16,7 +17,14 @@ const glasses = [],
   levels = Array(6).fill(0),
   remaining = Array(5).fill(750)
 let served = false
-const allGlassesFull = () => served || levels.every(ml => ml === capacity)
+function checkService(){
+  if(served)return
+  const pair=chooseSeats(levels,capacity)
+  if(!pair)return
+  reserveSeats(pair)
+  served=true
+  complete('wine')
+}
 const placed = Array(5).fill(false)
 const up = V(0, 1, 0),
   side = V(1, 0, 0).transformDirection(cabinFrame)
@@ -146,7 +154,7 @@ function init() {
   })
   for (let i = 0; i < 6; i++) shape(i, 0)
   setupGlassware(glasses,levels,capacity,shape)
-  if (DEBUG) window.wineState = { glasses, carryingGlass, fillTest(){served=true;levels.fill(125);levels.forEach((_,i)=>shape(i,0))}, levels, remaining, placed, bottles }
+  if (DEBUG) window.wineState = { glasses, guestSeats, checkService, carryingGlass, fillTest(){served=true;levels.fill(125);levels.forEach((_,i)=>shape(i,0))}, levels, remaining, placed, bottles }
 }
 function fillBottle(i) {
   const b = bottles[i],
@@ -291,7 +299,7 @@ function move(b, p, q, scale, t, arc = 0) {
   b.scale.setScalar(T.MathUtils.lerp(motion.scale, scale, t))
 }
 function refillGuest(id) {
-  return id === 2 ? diners[0] : id === 5 ? diners[1] : undefined
+  return diners[guestSeats.indexOf(id)]
 }
 function begin(kind, id) {
   const b = bottles[held]
@@ -339,7 +347,7 @@ export function useWine() {
     bin.open = true
     binSound(bin.position, 'open')
   }
-  if (kind === 'table' && !allGlassesFull()) return
+  if (kind === 'table' && !served) return
   if (kind === 'take') {
     held = id
     spots[id].shade.visible = false
@@ -411,7 +419,7 @@ function animate(dt) {
         levels[m.id] += amount
         if (capacity - levels[m.id] < 0.00001) {
           levels[m.id] = capacity
-          if (!served && allGlassesFull()) { served = true; complete('wine') }
+          checkService()
         }
         if (remaining[held] < 0.00001) remaining[held] = 0
         if (rippling >= 0 && rippling !== m.id) shape(rippling, 0)
@@ -537,7 +545,7 @@ export function updateWine(dt, p, available, atBin, onDiscard, otherAction) {
     action = { kind: 'pour', id: selected }
     return (served ? 'Refill glass ' : 'Pour glass ') + (selected + 1) + ' · ' + Math.ceil(remaining[held]) + ' ml left'
   }
-  if (!allGlassesFull()) return
+  if (!served) return
   if (!kitchen) return
   for (const { base } of glasses) {
     if (Math.abs(base.y-.79)>.02) continue

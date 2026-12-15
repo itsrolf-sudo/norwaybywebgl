@@ -90,14 +90,27 @@ const { chromium } = require('playwright-core')
         throw Error('interrupted pour')
     })
     for (let i of [3, 4, 5, 0, 1, 2]) {
-      await p.evaluate(() => {
-        aimAt(-6.95, -7.4, -6.95, 0.79, -5.7)
+      await p.evaluate((i) => {
+        aimAt(-6.95, -7.4, -6.49, 0.79, -6.41)
         if (
-          document.querySelector('[data-task=wine].done') ||
-          document.getElementById('label').textContent.includes('Set bottle')
+          !!document.querySelector("[data-task=wine].done") !== (i<3) ||
+          document.getElementById("label").textContent.includes("Set bottle") !== (i<3)
         )
-          throw Error('early placement')
-      })
+          throw Error('incorrect service threshold')
+      },i)
+      if (i === 0) {
+        await press(20)
+        await p.evaluate(() => {
+          if (!wineState.placed[0] || wineState.guestSeats.join() !== '3,5') throw Error('Reservation or bottle placement')
+          for (const id of [3, 4, 5]) {
+            glass(id)
+            if ((document.getElementById('label').textContent === 'Pick up glass') !== (id === 4))
+              throw Error('Incorrect glass access ' + id)
+          }
+          aimAt(-6.95, -7.4, -6.948, .927, -6.33)
+        })
+        await press(20)
+      }
       await p.evaluate((i) => glass(i), i)
       await press(100)
     }
