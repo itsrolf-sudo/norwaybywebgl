@@ -642,12 +642,13 @@ async function init() {
   treeLOD.updateTrees(true)
   updateFlock = valleyFlock(scene,U)
   explorer = await import('./explore.js')
+  const greeting = import('./santa.js').then(m=>m.mountSanta()).catch(console.error)
   const loadPet = import('./companion.js').then(async ({ companion }) => {
     pet = await companion(await read('companion.glb.gz'))
     if (DEBUG) window.pet = pet
   }).catch(console.error)
   await stage(92)
-  if (DEBUG) await loadPet
+  if (DEBUG) await Promise.all([loadPet,greeting])
   if (!(DEBUG && location.search.includes('physics'))) draw(0)
   explorer.startTV()
   const testing = DEBUG && location.search.includes('test')

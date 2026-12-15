@@ -5,6 +5,7 @@ const decoded = art.decode().then(()=>true,()=>false)
 const tasks = ['cat','vacuum','groceries','food','wine','lights','music']
 const labels = ['Feed the cat','Start the vacuum cleaner','Get the groceries in the refrigerator','Serve the food','Serve the wine','Dim the living room lights','Start the music']
 let done=0, render
+export const prepared = () => done === 127
 export function complete(task) {
   const index=tasks.indexOf(task)
   if(index<0 || done & (1<<index))return

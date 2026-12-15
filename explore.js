@@ -1,3 +1,4 @@
+import { updateSanta } from './santa.js'
 import {tableSound} from './sound.js'
 export { guestInWay } from './family.js'
 import { advanceFamily, familyBlocks, bottleDiscarded } from './family.js'
@@ -368,6 +369,7 @@ export function advance(dt, t, cat) {
   let indoor =
     p.z < 0 && ((p.z > -10.11 && p.x > -9.11) || (p.z > -16.5 && p.x > -3.23)) && p.x < 4.997 && feet > -0.11
   indoor ||= inBath(p) || inSauna(p)
+  updateSanta(dt,p,feet,active)
   slideBath(p, dt, cat)
   if(birdsPending)birdsPending=flyby(p,feet,performance.now()*.001)
   let open = advanceFamily(dt,p,feet,slide,cat,vacuum.cycle) || abs(p.x) < 1.52 && abs(p.z) < 2.1
