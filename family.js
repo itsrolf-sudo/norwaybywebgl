@@ -752,6 +752,7 @@ function tryBinComment(man) {
   })
 }
 
+export let firstDinnerFinished = false
 export function advanceFamily(dt, player, h, slide, cat, robot) {
   if (!requested || !guests) return false
   if (boyContact && (h < 3 || distance(player, guests[2].p) > 0.67)) boyContact = false
@@ -769,6 +770,7 @@ export function advanceFamily(dt, player, h, slide, cat, robot) {
   }
   const [man,woman,boy] = guests
   advanceEvening(man,woman,dt)
+  if (man.meal?.done && woman.meal?.done) firstDinnerFinished=true
   const meal = man.meal
   if (meal?.binCue && !meal.binPlayed) tryBinComment(man)
   if (meal?.paused === 'second' && !meal.secondBitePlayed) {

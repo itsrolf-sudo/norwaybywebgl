@@ -6,7 +6,8 @@ import { mealFocus } from './dinner.js'
 import { pantryFocus } from './pantry.js'
 import {tableSound} from './sound.js'
 export { guestInWay } from './family.js'
-import { advanceFamily, familyBlocks, bottleDiscarded } from './family.js'
+import { resting, lieDown, sleepStep, wakeFromBed, aimingAtBed } from './sleep.js'
+import { firstDinnerFinished, advanceFamily, familyBlocks, bottleDiscarded } from './family.js'
 import { installChecklist } from './checklist.js'
 import { checklistSound } from './sound.js'
 import { canSip, sipGlass, carryingGlass } from './glass-carry.js'
@@ -163,6 +164,7 @@ function move(x, z) {
   }
 }
 function look(x, y) {
+  if(resting)return
   yaw -= x * 0.00221
   pitch = clamp(pitch - y * 0.00217, -1.459, 1.466)
 }
@@ -177,6 +179,7 @@ function mark(pos,x,y,z,dy=0,strength=1) {
 function showFocus(){
   U.focusPoint.value.w=0
   if(!active || interact<0 || $('tasks').open)return
+  if(interact===1003)return mark(world(-1.86,.63,-12.96),1.2,.42,1.1,0,.48)
   if(interact===1002)return wineFocus(mark)
   if(interact===1001)return mealFocus(mark)
   if(interact===1000)return mark(chassis.position,.198,.087,.198,.071)
@@ -192,6 +195,21 @@ function showFocus(){
   mark(fires[interact],.68,.47,.52,.08)
 }
 function interactNearby() {
+  if(resting)return
+  if(interact===1003){
+    const p=local(camera.position.x,0,camera.position.z)
+    if(!aimingAtBed(p) || body.classList.contains('guide'))return
+    interact=-1
+    keys={}
+    stick=drag=null
+    dx=dz=blend=stride=0
+    velocity.set(0,0,0)
+    $('pad').style.display='none'
+    $('action').hidden=true
+    U.focusPoint.value.w=0
+    lieDown(Math.sign(p.z+12.96))
+    return
+  }
   if (interact === 1002) return useWine()
   if (interact === 1001) return useMeal(tableSound)
   if (interact === 1000) return toggleVacuum()
@@ -276,6 +294,12 @@ export function controls(showChecklist) {
     pendingLook = !document.pointerLockElement
     lockMouse()
   })
+  // Capture input even when the canvas has pointer lock.
+  for (const type of ['keydown','pointerdown','click']) addEventListener(type,e=>{
+    if(!resting)return
+    e.stopImmediatePropagation()
+    if(type==='pointerdown' || (type==='keydown' && !e.repeat && e.key.toLowerCase()==='e')) wakeFromBed()
+  },true)
   installSwitches()
   preloadBirds()
   $('sound').onclick = () => audio(true)
@@ -404,34 +428,37 @@ export function advance(dt, t, cat) {
   let open = advanceFamily(dt,p,feet,slide,cat,vacuum.cycle) || abs(p.x) < 1.52 && abs(p.z) < 2.1
   slide = clamp(slide + dt * (open ? 2.9 : -1.85))
   slider.position.set(-C * slide * 1.702, 0, -S * slide * 1.702)
-  yaw += ((keys.arrowleft || 0) - (keys.arrowright || 0)) * dt * 1.65
-  pitch = clamp(pitch + ((keys.arrowup || 0) - (keys.arrowdown || 0)) * dt * 1.28, -1.46, 1.46)
-  let x = (keys.d || 0) - (keys.a || 0) + dx,
-    z = (keys.s || 0) - (keys.w || 0) + dz
-  let speed = (keys.shift ? 4.36 : 2.18) * (indoor ? 0.882 : 1)
-  tmp
-    .set(x * cos(yaw) + z * sin(yaw), 0, z * cos(yaw) - x * sin(yaw))
-    .clampLength(0, 1)
-    .multiplyScalar(speed)
-  velocity.lerp(tmp, 1 - Math.exp(-dt * 14))
-  let ox = v.x,
-    oz = v.z
-  move(velocity.x * dt, velocity.z * dt)
-  const walked = hypot(ox - v.x, oz - v.z)
-  stride += walked
-  bob += walked * 4.65
-  if (stride > (keys.shift ? 0.849 : 0.681)) {
-    let wood = deck(p) || stairs(p)
-    stride = 0
-    foot *= -1
-    walkSound(wood)
-    if (!wood) step(v.x, v.z, yaw, foot)
+  if(resting) sleepStep(dt)
+  else {
+    yaw += ((keys.arrowleft || 0) - (keys.arrowright || 0)) * dt * 1.65
+    pitch = clamp(pitch + ((keys.arrowup || 0) - (keys.arrowdown || 0)) * dt * 1.28, -1.46, 1.46)
+    let x = (keys.d || 0) - (keys.a || 0) + dx,
+      z = (keys.s || 0) - (keys.w || 0) + dz
+    let speed = (keys.shift ? 4.36 : 2.18) * (indoor ? 0.882 : 1)
+    tmp
+      .set(x * cos(yaw) + z * sin(yaw), 0, z * cos(yaw) - x * sin(yaw))
+      .clampLength(0, 1)
+      .multiplyScalar(speed)
+    velocity.lerp(tmp, 1 - Math.exp(-dt * 14))
+    let ox = v.x,
+      oz = v.z
+    move(velocity.x * dt, velocity.z * dt)
+    const walked = hypot(ox - v.x, oz - v.z)
+    stride += walked
+    bob += walked * 4.65
+    if (stride > (keys.shift ? 0.849 : 0.681)) {
+      let wood = deck(p) || stairs(p)
+      stride = 0
+      foot *= -1
+      walkSound(wood)
+      if (!wood) step(v.x, v.z, yaw, foot)
+    }
+    blend += (min(1, walked / (dt + 0.001)) - blend) * (1 - Math.exp(-dt * 7))
+    height += (feet - height) * (1 - Math.exp(-dt * 15))
+    v.y = height + 1.663 + (eyeHeight - 1.663) * sm(5, 0, hypot(v.x, v.z)) + 0.026 * sin(bob * 2) * blend
+    if (feet > 2) v.y = Math.min(v.y, 6.432 - Math.abs(p.x) * 0.49)
+    camera.rotation.set(pitch + 0.00181 * sin(bob * 2) * blend, yaw, 0.0032 * sin(bob) * blend, 'YXZ')
   }
-  blend += (min(1, walked / (dt + 0.001)) - blend) * (1 - Math.exp(-dt * 7))
-  height += (feet - height) * (1 - Math.exp(-dt * 15))
-  v.y = height + 1.663 + (eyeHeight - 1.663) * sm(5, 0, hypot(v.x, v.z)) + 0.026 * sin(bob * 2) * blend
-  if (feet > 2) v.y = Math.min(v.y, 6.432 - Math.abs(p.x) * 0.49)
-  camera.rotation.set(pitch + 0.00181 * sin(bob * 2) * blend, yaw, 0.0032 * sin(bob) * blend, 'YXZ')
   U.exterior.value = indoor ? 0 : 1
   U.expGain.value += ((indoor ? 1.079 : 1) - U.expGain.value) * (1 - Math.exp(-dt * 1.98))
   interact = -1
@@ -497,6 +524,14 @@ export function advance(dt, t, cat) {
   if (wine) {
     interact = 1002
     msg = wine
+  }
+  if(resting){
+    interact=-1
+    msg=''
+  } else if(firstDinnerFinished && interact<0 && feet<.3 && !handsBusy() && !carryingWine() &&
+            !holdingMeal() && aimingAtBed(p)){
+    interact=1003
+    msg='Go to sleep'
   }
   showFocus()
   $('sip').hidden = !active || !canSip() || msg==='Drink wine'

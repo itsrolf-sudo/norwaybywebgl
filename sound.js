@@ -657,3 +657,7 @@ export function tableSound(position, event) {
   }
   setTimeout(()=>pan.disconnect(),600)
 }
+
+export function sleepVolume(quiet) {
+  if (ctx && enabled) master.gain.setTargetAtTime(quiet ? .39 : .75,ctx.currentTime,quiet ? 1.3 : .48)
+}
