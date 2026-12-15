@@ -154,12 +154,17 @@ void main(){
 // delay, transit time, height, distance from glass, wingbeats/sec, species
 const flight=[[0,3.56,2.04,.62,10.6,true],[.20,3.61,1.74,.42,8.3,false],
   [.33,3.48,1.35,.69,11.2,true],[.58,3.76,1.92,.56,8.9,false]]
-let flock, shapes, map, entered
+const bedroomPass={}, kitchenPass={}
+let shapes, map
 function prepare(){
-  if(flock||entered===null)return
+  if(shapes)return
   shapes=[birdShape(false),birdShape(true)]
   map=plumage()
-  flock=new T.Group()
+  bedroomPass.flock=createFlock()
+  kitchenPass.flock=createFlock()
+}
+function createFlock(){
+  const flock=new T.Group()
   flock.matrixAutoUpdate=false
   flock.matrix.copy(cabinFrame)
   for(const row of flight){
@@ -169,40 +174,52 @@ function prepare(){
     bird.scale.setScalar(row[5]?.00091:.00105)
     flock.add(bird)
   }
+  return flock
 }
 export function preloadBirds(){
   if(window.requestIdleCallback)window.requestIdleCallback(prepare,{timeout:1200})
   else setTimeout(prepare,50)
 }
 export function flyby(p,feet,now){
-  if(entered===null)return false
-  if(entered===undefined){
-    const doorway=p.x>3.408 && p.x<4.504 && p.z<=-9.89 && p.z>=-10.18
-    const bedroom=p.z< -10.18 && p.z>=-16.5 && p.x>=-3.23 && p.x<=4.9
-    if(feet<-.1 || feet>.4 || !(doorway || bedroom))return true
-    entered=now
+  const ground=feet>=-.1 && feet<=.4
+  const doorway=p.x>3.408 && p.x<4.504 && p.z<=-9.89 && p.z>=-10.18
+  const bedroom=p.z< -10.18 && p.z>=-16.5 && p.x>=-3.23 && p.x<=4.9
+  const kitchen=p.x< -4.97 && p.x> -9.1 && p.z< -1 && p.z> -10.05
+  // Advance both even if a viewpoint jump activates them in quick succession.
+  const bedPending=advancePass(bedroomPass,ground && (doorway || bedroom),now)
+  const kitchenPending=advancePass(kitchenPass,ground && kitchen,now)
+  return bedPending || kitchenPending
+}
+function advancePass(pass,inside,now){
+  if(pass.entered===null)return false
+  if(pass.entered===undefined){
+    if(!inside)return true
+    pass.entered=now
     prepare()
   }
-  // Skip the approach behind the wall so the first bird is over the glass at entry.
-  const elapsed=now-entered+1.32
+  const kitchen=pass===kitchenPass, flock=pass.flock
+  const elapsed=now-pass.entered+(kitchen?0:1.32)
   if(elapsed>=4.34){
     flock.removeFromParent()
-    entered=null
+    pass.entered=null
     return false
   }
   if(!flock.parent)scene.add(flock)
-  for(let i=0;i<4;i++){
+  for(let i=0;i<flight.length;i++){
     const [delay,duration,height,depth,hz,tit]=flight[i],bird=flock.children[i]
     const t=elapsed-delay,u=t/duration
     bird.visible=u>=0&&u<1
     if(!bird.visible)continue
-    const x=-6.55+15.3*u,phase=5*u+i*2.1,beat=2*PI*t*hz+i
+    const x=kitchen?-3.9+12.65*u:-6.55+15.3*u,phase=5*u+i*2.1,beat=2*PI*t*hz+i
     const flap=T.MathUtils.smoothstep(sin(t*6.8+i*2),-.92,-.46)
     const y=height+.16*sin(phase)+.085*cos(13*u+i)+.008*flap*cos(beat)
     const z=-16.49-depth-.10*sin(phase)-.23*Math.max(0,-3-x)**2-.072*Math.max(0,x-5)**2
-    bird.position.set(x,y,z)
+    // Follow the west glazing from the rear corner, then bank over the deck.
+    if(kitchen)bird.position.set(z+7.383,y+.17,x-6.55)
+    else bird.position.set(x,y,z)
     bird.rotation.set(.18*sin(phase),Math.atan(.032*cos(phase)-.46*Math.max(0,-3-x)+.144*Math.max(0,x-5)),
       .11+.052*cos(phase)-.072*sin(13*u+i),'YXZ')
+    if(kitchen)bird.rotation.y=-PI/2-bird.rotation.y
     bird.material.uniforms.stroke.value.set(beat,flap)
     if(i!==1&&!bird.userData.called&&u>.39+i*.063){
       bird.userData.called=true
@@ -213,7 +230,9 @@ export function flyby(p,feet,now){
 }
 
 export function resetFlyby(){
-  entered=undefined
-  flock?.removeFromParent()
-  for(const bird of flock?.children ?? []) bird.userData.called=false
+  for(const pass of [bedroomPass,kitchenPass]){
+    pass.entered=undefined
+    pass.flock?.removeFromParent()
+    for(const bird of pass.flock?.children ?? [])bird.userData.called=false
+  }
 }
