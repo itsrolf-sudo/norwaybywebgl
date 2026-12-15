@@ -81,7 +81,7 @@ function rest(i){
   shadows.instanceMatrix.needsUpdate=glassMesh.instanceMatrix.needsUpdate=true
   shape(i,0)
 }
-function reachable(p,x,z,y) {
+export function reachable(p,x,z,y) {
   if(camera.position.y<y+.24 || camera.position.y-y>2.15)return false
   for(const o of obstacles){
     if(Math.abs(o.x-x)<o.w && Math.abs(o.z-z)<o.d)continue
@@ -110,24 +110,35 @@ export function glassTarget(p,best){
 }
 
 export const placementPoint=()=>destination
-function site(p){
+const yarnTops=[...tops,[-6.85,-9.47,.9655,4.2,.75,[
+  [-8.54,-9.312,.21,.19],[-7.711,-9.51,.37,.29],[-6.9,-9.44,.21,.24],
+  [-6.331,-9.363,.17],[-6.32,-9.76,.26,.08],[-5.635,-9.466,.465,.315],[-4.95,-9.59,.21]
+]]]
+export const yarnRest=V(0,-10,0)
+export function yarnSite(p,out){
+  camera.getWorldDirection(dir)
+  return site(p,.083,out)
+}
+function site(p,r=.052,out=destination){
   if(dir.y>-.13)return false
-  for(const [cx,cz,y,width,depth,props] of tops){
+  for(const [cx,cz,y,width,depth,props] of (out===destination?tops:yarnTops)){
     const t=(y-camera.position.y)/dir.y
     if(t<=0||t>2.22)continue
     const x=p.x+t*(dir.x*C+dir.z*S),z=p.z+t*(dir.z*C-dir.x*S)
     const dx=Math.abs(x-cx),dz=Math.abs(z-cz)
-    if(depth ? dx>width*.5-.052||dz>depth*.5-.052 : Math.hypot(dx,dz)>width*.5-.052)continue
+    if(depth ? dx>width*.5-r||dz>depth*.5-r : Math.hypot(dx,dz)>width*.5-r)continue
     if(!reachable(p,x,z,y))continue
-    if(props.some(([a,b,w,d])=>d ? Math.abs(x-a)<w+.052&&Math.abs(z-b)<d+.052 : Math.hypot(x-a,z-b)<w+.052))continue
-    if(glasses.some((g,i)=>i!==id&&Math.abs(g.base.y-y)<.23&&Math.hypot(x-g.x,z-g.z)<.108))continue
+    if(props.some(([a,b,w,d])=>d ? Math.abs(x-a)<w+r&&Math.abs(z-b)<d+r : Math.hypot(x-a,z-b)<w+r))continue
+    if(glasses.some((g,i)=>i!==id&&Math.abs(g.base.y-y)<.23&&Math.hypot(x-g.x,z-g.z)<r+.056))continue
+    if(out===destination && Math.abs(y-yarnRest.y)<.16 && Math.hypot(x-yarnRest.x,z-yarnRest.z)<.14)continue
     let h=y
     if(props===dining){
       const matX=Math.abs(x+6.948)-.299
       const matZ=z+5.128-.941*Math.round((z+5.128)/.941)
       if(Math.abs(matX)<.196 && Math.abs(matZ)<.2965)h+=.006
     }
-    destination.copy(world(x,h,z))
+    if(out===destination)destination.copy(world(x,h,z))
+    else out.set(x,h,z)
     return true
   }
   return false

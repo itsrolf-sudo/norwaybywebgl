@@ -933,6 +933,7 @@ export function advanceFamily(dt, player, h, slide, cat, robot) {
 export function resetFamily(){
   requested=boyContact=firstDinnerFinished=false
   clock=dialogueStage=retries=0
+  if(!initialGuests)return
   guests=initialGuests.map((base,i)=>{
     const g=guests[i]
     if(g.meal){

@@ -1,3 +1,4 @@
+import {resetYarn} from './yarn.js'
 // Reset only mutable session data. Keep the renderer, scene, decoded media,
 // skeletons and event listeners owned by the original game instance.
 import { resetDaylight, U } from './main.js'
@@ -30,6 +31,7 @@ export function restartDay(){
   resetCutlery()
   resetDinner()
   resetWine()
+  resetYarn()
   resetPantry()
   resetVacuum()
   resetBin()

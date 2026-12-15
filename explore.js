@@ -1,3 +1,4 @@
+import {resetYarn,updateYarn,useYarn,yarnFocus} from './yarn.js'
 import { restartDay } from './replay.js'
 import { switches } from './switches.js'
 import { doorOffset, stove } from './sauna.js'
@@ -180,6 +181,7 @@ function mark(pos,x,y,z,dy=0,strength=1) {
 function showFocus(){
   U.focusPoint.value.w=0
   if(!active || interact<0 || $('tasks').open)return
+  if(interact===1004)return yarnFocus(mark)
   if(interact===1003)return mark(world(-1.86,.63,-12.96),1.2,.42,1.1,0,.48)
   if(interact===1002)return wineFocus(mark)
   if(interact===1001)return mealFocus(mark)
@@ -198,6 +200,7 @@ function showFocus(){
 }
 function interactNearby() {
   if(resting)return
+  if(interact===1004)return useYarn()
   if(interact===1003){
     const p=local(camera.position.x,0,camera.position.z)
     if(!aimingAtBed(p) || body.classList.contains('guide'))return
@@ -282,6 +285,7 @@ export function activate() {
   enableTVSound()
 }
 export function controls(showChecklist) {
+  resetYarn()
   installChecklist(checklistSound, () => {
     pendingLook = false
     keys = {}
@@ -541,6 +545,8 @@ export function advance(dt, t, cat) {
     interact = 1002
     msg = wine
   }
+  const yarnLabel=updateYarn(dt,t,p,feet,!handsBusy()&&!holdingMeal()&&!carryingWine())
+  if(yarnLabel){interact=1004;msg=yarnLabel}
   if(resting){
     interact=-1
     msg=''

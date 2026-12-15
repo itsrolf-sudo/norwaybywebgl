@@ -1,3 +1,4 @@
+import {setYarnNav,yarnTarget,batYarn} from './yarn.js'
 import { yieldRoute } from './cat-priority.js'
 import { bowl, installFood, consume } from './feeding.js'
 import { catSize } from './finishes.js'
@@ -106,7 +107,22 @@ export function navigation(height = .38) {
     for (let n = goal.id; n !== start.id; n = parent[n]) route.push(cells[n])
     return route.reverse()
   }
-  return { path, nearest }
+  // Reuse the cat grid for ball confinement. Only allow floor cells
+  // connected to the living room, excluding the stair flight itself.
+  function playable(x,z,y){
+    const cell=grid.get(key(Math.round(x/step),Math.round(z/step),y?1:0))
+    return !!cell?.reachable && cell.y===y && !stair(x,z)
+  }
+  if(height===.38){
+    let end=1
+    const home=nearest({x:-.63,y:0,z:-2.37})
+    home.reachable=true
+    queue[0]=home.id
+    for(let i=0;i<end;i++)for(const n of cells[queue[i]].links){
+      if(!n.reachable){n.reachable=true;queue[end++]=n.id}
+    }
+  }
+  return { path, nearest, playable }
 }
 
 export async function companion(bytes) {
@@ -129,6 +145,7 @@ export async function companion(bytes) {
   const head = model.getObjectByName('Head')
   installFood(scene)
   const nav = navigation()
+  setYarnNav(nav)
   const station = new T.Vector3(bowl.x + 0.317, 0, bowl.z)
   let feeding = false,
     settled = 0,
@@ -177,6 +194,22 @@ export async function companion(bytes) {
   const frustum = new T.Frustum(),
     clip = new T.Matrix4()
   let retryGuest = 0, nextScan = 0, resumeAt = 0, yielding = false, destination
+  let playing=false,planAt=0,attack=-1,wait=0,paw=0,hit=false
+  const tail=model.getObjectByName('Tail2')
+  const target=new T.Vector3(), tip=new T.Vector3(), base=new T.Vector3(), aim=new T.Vector3()
+  const rotation=new T.Quaternion(), inverse=new T.Quaternion(), desired=new T.Quaternion()
+  // Swing the lower leg toward the sphere in joint-local space. The
+  // mixer supplies a fresh base pose each frame, including on the stairs.
+  function reach(toe,weight){
+    for(let j=toe.parent,k=0;k<3;k++,j=j.parent){
+      j.getWorldPosition(base)
+      j.getWorldQuaternion(inverse).invert()
+      toe.getWorldPosition(tip).sub(base).normalize().applyQuaternion(inverse)
+      aim.copy(target).sub(base).normalize().applyQuaternion(inverse)
+      rotation.setFromUnitVectors(tip,aim)
+      j.quaternion.rotateTowards(desired.copy(j.quaternion).multiply(rotation),.44*weight)
+    }
+  }
   function update(dt, now = performance.now(), guestInWay, guests) {
     clock += dt
     const eye = local(camera.position.x, camera.position.y, camera.position.z)
@@ -202,7 +235,36 @@ export async function companion(bytes) {
       }
     }
     const gap = distance(p, player)
-    if (!yielding) {
+    const ball=yarnTarget()
+    const play=!!ball && !yielding && !feeding && !bowl.full
+    if(playing!==play){
+      if(!yielding)route=[]
+      else destination=null
+      playing=play;attack=-1;planAt=wait=0;following=false;nextPlan=0
+    }
+    let crouch=0,leap=0,swipe=0
+    if(play){
+      const d=distance(p,ball)
+      const angle=atan2(ball.x-p.x,ball.z-p.z)-yaw
+      const turn=atan2(sin(angle),cos(angle))
+      if(d<.386 && abs(p.y-ball.y)<.22 && !stair(p.x,p.z)){
+        route=[]
+        yaw+=clamp(turn,-dt*4,dt*4)
+        if(attack<0 && clock>=wait && abs(turn)<.26 && speed<.12){
+          attack=clock;hit=false;paw=Math.random()<.5?0:1
+        }
+      }else if(attack<0 && clock>=planAt){
+        planAt=clock+.37
+        route=nav.path(p,ball,c=>distance(c,player)<.45 || guestInWay?.(p,c.x,c.z))||[]
+      }
+      if(attack>=0){
+        const u=clock-attack
+        crouch=sin(Math.PI*min(1,u/.42))
+        leap=sin(Math.PI*clamp((u-.31)/.42,0,1))
+        swipe=sin(Math.PI*clamp((u-.38)/.43,0,1))
+        if(u>.82){attack=-1;wait=clock+.35+Math.random()*1.2;planAt=clock+.16}
+      }
+    }else if (!yielding) {
       if (!feeding && bowl.full && now >= bowl.readyAt) {
         route = nav.path(p, station)
         route.push(station)
@@ -242,10 +304,10 @@ export async function companion(bytes) {
       if (yielding) pivot = min(1,abs(turn))
       const turnLimit = (yielding ? 5.8 : 4) * dt
       yaw += clamp(turn, -turnLimit, turnLimit)
-      const cruise = yielding ? 1.65 : feeding ? 1.04 : following ? clamp((gap - 0.72) * 1.1, 0.38, 1.27) : 0.52
+      const cruise = yielding ? 1.65 : play ? 1.35 : feeding ? 1.04 : following ? clamp((gap - 0.72) * 1.1, 0.38, 1.27) : 0.52
       const stairPace = yielding ? 1.18 : feeding ? 0.68 : 0.48
       pace = min(stair(p.x, p.z) ? stairPace : cruise, route.length * 0.24) * max(0, cos(turn))
-      if (!yielding && !feeding && indoors && gap < 0.61 * size) {
+      if (!yielding && !feeding && !play && indoors && gap < 0.61 * size) {
         pace = 0
         route = []
       }
@@ -276,7 +338,7 @@ export async function companion(bytes) {
         d = hypot(n.x - p.x, n.z - p.z),
         f = min(1, (speed * dt) / max(0.001, d))
       const x = p.x + (n.x - p.x) * f, z = p.z + (n.z - p.z) * f
-      if (guestInWay?.(p,x,z)) {
+      if (guestInWay?.(p,x,z) || (play && gap<.5 && hypot(player.x-x,player.z-z)<gap && abs(p.y-player.y)<.6)) {
         speed = 0
         // A second human may have entered the escape path since the
         // previous scan. Replan from here, keeping the original activity.
@@ -299,9 +361,10 @@ export async function companion(bytes) {
     walk.weight = blend
     walk.timeScale = (max(speed,pivot*.36) * Math.hypot(1, ramp ? 0.694 : 0)) / (scale * 1.07)
     mixer.update(dt)
-    const delta = atan2(player.x - p.x, player.z - p.z) - yaw
+    const watch = play ? ball : player
+    const delta = atan2(watch.x - p.x, watch.z - p.z) - yaw
     const gaze =
-      indoors && gap < 2.8 ? clamp(atan2(sin(delta), cos(delta)), -0.58, 0.58) : 0.32 * sin(clock * 1.37)
+      play || indoors && gap < 2.8 ? clamp(atan2(sin(delta), cos(delta)), -0.58, 0.58) : 0.32 * sin(clock * 1.37)
     head.rotateY(gaze * (1 - settled) * (1 - blend) * 0.66)
     const rug =
       p.y < 0.1 && abs(p.x - 0.38) < 2.46 && abs(p.z + 3.69) < 1.86
@@ -314,6 +377,26 @@ export async function companion(bytes) {
     body.position.set(p.x, p.y + rug + size * 0.011 + incline * 0.085, p.z)
     body.rotation.set(pitch, yaw, 0, 'YXZ')
     model.position.z = size * (-0.072 - 0.088 * blend)
+    if(play){
+      const dip=clamp(1.6-distance(p,ball),0,1)
+      head.rotateX(.21*dip)
+      tail?.rotateZ(.14*sin(6*clock))
+      body.position.y+=.047*leap-.028*crouch
+      body.rotateX(.11*crouch+.06*leap)
+      model.position.z+=.092*leap
+      if(swipe>0){
+        target.copy(ball).applyMatrix4(cabinFrame)
+        const toe=toes[paw]
+        reach(toe,swipe)
+        toe.getWorldPosition(tip)
+        if(!hit && swipe>.48 && tip.distanceToSquared(target)<.0104){
+          const a=yaw+(paw?1:-1)*(.18+Math.random()*.47)
+          const push=.98+.46*swipe+Math.random()*.55
+          batYarn(sin(a)*push,cos(a)*push)
+          hit=true
+        }
+      }
+    }
     // Sample the final blended pose after applying the body pitch and stride
     // offset. Share the same world matrices used to skin this frame.
     rig.updateMatrixWorld(true)
@@ -335,6 +418,7 @@ export async function companion(bytes) {
   }
   update(0)
   function reset(){
+    playing=hit=false;attack=-1;wait=planAt=0
     yielding=false; nextScan=resumeAt=0; destination=null
     feeding=following=false
     settled=speed=clock=nextPlan=blend=retryGuest=0
