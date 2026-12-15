@@ -667,6 +667,7 @@ export function sleepVolume(quiet) {
 }
 
 export function resetSound(){
+  resetMeows()
   audioDay++
   queue=Promise.resolve()
   responsePending=false
@@ -686,4 +687,83 @@ export function resetSound(){
   music.gain.setTargetAtTime(.18,ctx.currentTime,.15)
   musicBus.gain.setTargetAtTime(1,ctx.currentTime,.15)
   updateHearing(0,performance.now()*.001)
+}
+
+// Twelve calls trimmed to 1.2 s slots. Decode once, off the startup path.
+let calls, envelope, loadingCalls, call, hungry=false, fed=false, nextMeow=0, lastMeow=-1
+export function hungryEntry(){
+  if(fed || hungry)return
+  hungry=true
+  loadCalls()
+}
+let retryMeow=0
+function loadCalls(){
+  if(!calls && !loadingCalls && ctx && ctx.currentTime>=retryMeow){
+    loadingCalls=fetch(resources['hungry-cat.mp3']).then(r=>r.arrayBuffer())
+      .then(data=>ctx.decodeAudioData(data)).then(buffer=>{
+        const samples=buffer.getChannelData(0)
+        const levels=new Float32Array(720)
+        for(let i=0;i<levels.length;i++){
+          const start=Math.floor(i*buffer.sampleRate/50)
+          const end=Math.min(samples.length,Math.floor((i+1)*buffer.sampleRate/50))
+          let power=0
+          for(let j=start;j<end;j++)power+=samples[j]*samples[j]
+          levels[i]=Math.min(1,9*Math.sqrt(power/Math.max(1,end-start)))
+        }
+        envelope=levels
+        calls=buffer
+      }).catch(()=>{loadingCalls=null;retryMeow=ctx.currentTime+10})
+  }
+}
+function quietCat(){
+  if(!call)return
+  const t=ctx.currentTime
+  call.gain.gain.setTargetAtTime(0,t,.022)
+  call.source.stop(t+.11)
+  call=null
+  nextMeow=t+2
+}
+export function finishFeeding(){
+  fed=true
+  hungry=false
+  quietCat()
+}
+function resetMeows(){
+  quietCat()
+  fed=hungry=false
+  retryMeow=nextMeow=0
+  lastMeow=-1
+}
+export function catCall(head,blocked){
+  if(!hungry || !ctx)return 0
+  if(!calls){
+    if(!loadingCalls)loadCalls()
+    return 0
+  }
+  if(blocked || !enabled || speaking || ctx.state!=='running'){
+    quietCat()
+    return 0
+  }
+  const time=ctx.currentTime
+  if(!call && time>=nextMeow){
+    const index=(lastMeow+1+Math.floor(Math.random()*11))%12
+    lastMeow=index
+    const source=ctx.createBufferSource(),pan=ctx.createPanner(),gain=ctx.createGain()
+    source.buffer=calls
+    pan.refDistance=1.55
+    gain.gain.value=.49
+    source.connect(pan).connect(gain).connect(master)
+    call={source,pan,gain,index,time}
+    source.onended=()=>{
+      if(call?.source===source)call=null
+      source.disconnect();pan.disconnect();gain.disconnect()
+    }
+    source.start(time,index*1.2,1.2)
+    nextMeow=time+6+Math.random()*6
+  }
+  if(!call)return 0
+  head.getWorldPosition(mouthPosition)
+  call.pan.setPosition(mouthPosition.x,mouthPosition.y,mouthPosition.z)
+  const frame=Math.floor((time-call.time)*50)
+  return frame<60 ? envelope[call.index*60+frame] : 0
 }

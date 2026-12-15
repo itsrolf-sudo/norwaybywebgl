@@ -1,3 +1,4 @@
+import {catCall,finishFeeding} from './sound.js'
 import {setYarnNav,yarnTarget,batYarn} from './yarn.js'
 import { yieldRoute } from './cat-priority.js'
 import { bowl, installFood, consume } from './feeding.js'
@@ -143,6 +144,8 @@ export async function companion(bytes) {
     .map((c) => mixer.clipAction(c).play())
   walk.weight = 0
   const head = model.getObjectByName('Head')
+  const jaw=model.getObjectByName('Jaw')
+  let vocal=0
   installFood(scene)
   const nav = navigation()
   setYarnNav(nav)
@@ -323,6 +326,7 @@ export async function companion(bytes) {
           const progress = clamp((now - started) / 10000, 0, 1)
           consume(progress, now)
           if (progress === 1) {
+            finishFeeding()
             feeding = false
             started = null
             rest = clock + 1.5
@@ -361,6 +365,12 @@ export async function companion(bytes) {
     walk.weight = blend
     walk.timeScale = (max(speed,pivot*.36) * Math.hypot(1, ramp ? 0.694 : 0)) / (scale * 1.07)
     mixer.update(dt)
+    const volume=catCall(head,play || yielding || feeding || bowl.full || settled>0 || ramp)
+    vocal+=(volume-vocal)*(1-Math.exp(-dt*(volume>vocal?26:13)))
+    if(vocal>.001){
+      jaw.rotateX(.15*vocal)
+      head.rotateX(-.075*vocal)
+    }
     const watch = play ? ball : player
     const delta = atan2(watch.x - p.x, watch.z - p.z) - yaw
     const gaze =
@@ -418,6 +428,7 @@ export async function companion(bytes) {
   }
   update(0)
   function reset(){
+    vocal=0
     playing=hit=false;attack=-1;wait=planAt=0
     yielding=false; nextScan=resumeAt=0; destination=null
     feeding=following=false
