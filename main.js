@@ -735,7 +735,8 @@ async function init() {
   else {
     meter.value = 100
     await new Promise(resolve => setTimeout(resolve, 200))
-    document.getElementById('loadtext').remove()
+    // The start button is live throughout the fade, even on slow image connections.
+    setTimeout(() => document.getElementById('loadPanel')?.remove(), 500)
     loading.setAttribute('aria-label', 'Start Norway by WebGL')
     loading.addEventListener('click', enter, { once: true })
     loading.disabled = false
