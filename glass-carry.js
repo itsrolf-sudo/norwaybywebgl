@@ -1,0 +1,195 @@
+import * as T from 'three'
+import { camera, scene, V } from './main.js'
+import { world, local, C, S, transparent, obstacles } from './geo.js'
+import { tableSound } from './sound.js'
+import { finishSip } from './wine-vision.js'
+
+// Cabin-local tops, usable widths and depths. Last column describes fixed
+// objects as circles or rectangles (half extents), before glass clearance.
+const dining = [
+  [-6.948,-5.078,.14,.254],[-6.938,-5.501,.042],[-6.938,-4.639,.042],
+  ...[-6.33,-6.12,-5.95,-4.23,-4.02].map(z=>[-6.948,z,.048])
+]
+for (const s of [-1,1]) for (let row=-1;row<=1;row++) {
+  const z=-5.128+row*.941
+  dining.push([-6.948+s*.299,z,.153])
+  for (const u of [-.198,.19,.231]) dining.push([-6.948+s*.35,z-s*u,.084,.019])
+}
+const tops = [
+  [-6.943,-5.178,.786,1.073,2.946,dining],
+  [.288,-3.48,.444,1.348,.862,[[.112,-3.39,.227,.18],[.68,-3.615,.13],[.723,-3.258,.052],[-.156,-3.705,.1]]],
+  [.138,-7.855,3.581,.802,.542,[[.316,-7.838,.133]]],
+  [1.003,-15.058,.502,.674,0,[[.929,-15.106,.053],[1.097,-14.922,.117]]],
+  [-2.719,-11.53,.574,.489,.686,[[-2.723,-11.465,.138,.19],[-2.66,-11.698,.05]]],
+  [-2.719,-14.39,.574,.489,.686,[[-2.762,-14.432,.102],[-2.607,-14.226,.092]]],
+  [4.548,-15.066,.7825,.714,1.801,[[4.73,-14.761,.09,.2],[4.554,-15.561,.15,.19],[4.554,-14.501,.108],[4.421,-15.15,.095]]],
+  [-1.425,-15.658,.76,2.35,.75,[[-1.52,-15.84,.48,.16],[-1.489,-15.526,.48,.205],[-2.14,-15.53,.14,.106],[-2.053,-15.828,.08],[-.83,-15.486,.09],[-.54,-15.84,.23,.16]]]
+]
+const ids=[0,1,3,4], smooth=(t,a=0,b=1)=>T.MathUtils.smoothstep(t,a,b)
+const pose=new T.Matrix4(), transform=new T.Matrix4(), shadowPose=new T.Matrix4()
+const q=new T.Quaternion(), rot=new T.Euler(), scale=V(), pos=V(), point=V(), dir=V()
+const last=V(), forward=V(), destination=V()
+let glassMesh, shadows, glasses, levels, capacity, shape
+let id=-1, state='', time=0, phase=0, sway=0, speed=0, from=0, amount=0
+export const carryingGlass=()=>id>=0
+export const canSip=()=>id>=0 && !state && levels[id]>0
+
+export function setupGlassware(items, amounts, ml, reshape) {
+  glasses=items; levels=amounts; capacity=ml; shape=reshape
+  // Same bowl profile as the guest place settings, with a rolled lip and
+  // glass foot in one instanced surface. No copying the lodge vertex buffer.
+  const profile=[[0,0],[.036,0],[.038,.002],[.036,.004],[.008,.008],
+    [.0038,.015],[.0038,.085],[.006,.091],[.032,.101],[.046,.124],
+    [.046,.165],[.038,.22],[.0365,.22],[.0365,.218]]
+  const geo=new T.LatheGeometry(profile.map(p=>new T.Vector2(...p)),32)
+  const surface=new T.BufferAttribute(new Float32Array(geo.attributes.position.count*4),4)
+  for(let i=0;i<surface.count;i++){
+    const k=i%profile.length
+    surface.setXYZW(i,1,1,1,k<7||k>=12?9:8)
+  }
+  geo.setAttribute('surface',surface)
+  glassMesh=new T.InstancedMesh(geo,transparent,4)
+  const disk=new T.PlaneGeometry(.145,.145).rotateX(-Math.PI/2)
+  shadows=new T.InstancedMesh(disk,new T.ShaderMaterial({
+    transparent:true,depthWrite:false,
+    vertexShader:'varying vec2 st; void main(){st=uv;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}',
+    fragmentShader:'varying vec2 st; void main(){float r=length(st-.5);gl_FragColor=vec4(.025,.012,.009,.32*(1.-smoothstep(.13,.49,r)));}'
+  }),4)
+  glassMesh.frustumCulled=shadows.frustumCulled=false
+  glassMesh.renderOrder=2
+  scene.add(glassMesh,shadows)
+  for(const i of ids) {
+    glasses[i].base.y=.792
+    glasses[i].rim.y=1.012
+    rest(i)
+  }
+}
+function rest(i){
+  const p=glasses[i].base, slot=ids.indexOf(i)
+  glassMesh.setMatrixAt(slot,pose.identity().setPosition(p))
+  shadows.setMatrixAt(slot,shadowPose.makeTranslation(p.x,p.y+.001,p.z))
+  shadows.instanceMatrix.needsUpdate=glassMesh.instanceMatrix.needsUpdate=true
+  shape(i,0)
+}
+function reachable(p,x,z,y) {
+  if(camera.position.y<y+.24 || camera.position.y-y>2.15)return false
+  for(const o of obstacles){
+    if(Math.abs(o.x-x)<o.w && Math.abs(o.z-z)<o.d)continue
+    if(o.hi<y+.28 || o.low>camera.position.y || o.hi-o.low<1.3 || (o.w<.4 && o.d<.4))continue
+    const dx=x-p.x||1e-8,dz=z-p.z||1e-8
+    const u=(o.x-p.x)/dx,v=(o.z-p.z)/dz,w=o.w/Math.abs(dx),d=o.d/Math.abs(dz)
+    if(Math.max(0,u-w,v-d)<Math.min(1,u+w,v+d))return false
+  }
+  return true
+}
+export function glassTarget(p,best){
+  if(!glasses||id>=0)return -1
+  camera.getWorldDirection(dir)
+  let selected=-1
+  for(const i of ids){
+    const g=glasses[i]
+    point.copy(g.base).sub(camera.position)
+    if(point.lengthSq()>5.3)continue
+    point.y+=.169
+    const score=point.normalize().dot(dir)
+    if(score>best && reachable(p,g.x,g.z,g.base.y)){
+      selected=i; best=score
+    }
+  }
+  return selected
+}
+
+function site(p){
+  if(dir.y>-.13)return false
+  for(const [cx,cz,y,width,depth,props] of tops){
+    const t=(y-camera.position.y)/dir.y
+    if(t<=0||t>2.22)continue
+    const x=p.x+t*(dir.x*C+dir.z*S),z=p.z+t*(dir.z*C-dir.x*S)
+    const dx=Math.abs(x-cx),dz=Math.abs(z-cz)
+    if(depth ? dx>width*.5-.052||dz>depth*.5-.052 : Math.hypot(dx,dz)>width*.5-.052)continue
+    if(!reachable(p,x,z,y))continue
+    if(props.some(([a,b,w,d])=>d ? Math.abs(x-a)<w+.052&&Math.abs(z-b)<d+.052 : Math.hypot(x-a,z-b)<w+.052))continue
+    if(glasses.some((g,i)=>i!==id&&Math.abs(g.base.y-y)<.23&&Math.hypot(x-g.x,z-g.z)<.108))continue
+    let h=y
+    if(props===dining){
+      const matX=Math.abs(x+6.948)-.299
+      const matZ=z+5.128-.941*Math.round((z+5.128)/.941)
+      if(Math.abs(matX)<.196 && Math.abs(matZ)<.2965)h+=.006
+    }
+    destination.copy(world(x,h,z))
+    return true
+  }
+  return false
+}
+
+export function pickGlass(i){
+  if(id>=0||!ids.includes(i))return
+  id=i; state='lift'; time=speed=sway=0
+  last.copy(camera.position)
+  camera.getWorldDirection(forward)
+  shadows.setMatrixAt(ids.indexOf(id),shadowPose.makeScale(0,0,0))
+  shadows.instanceMatrix.needsUpdate=true
+}
+export function sipGlass(){
+  if(!canSip())return
+  state='sip';time=0;from=levels[id];amount=Math.min(from,capacity/4)
+}
+export function putGlass(){
+  if(id>=0&&!state){state='lower';time=0}
+}
+export function updateGlass(dt,p){
+  const g=glasses[id], prev=time
+  time+=dt
+  camera.getWorldDirection(dir)
+  const turn=forward.z*dir.x-forward.x*dir.z
+  sway=T.MathUtils.damp(sway,T.MathUtils.clamp(turn/Math.max(dt,.001),-2,2),6,dt)
+  speed=T.MathUtils.damp(speed,Math.min(1,camera.position.distanceTo(last)/Math.max(.001,dt*2)),7,dt)
+  forward.copy(dir);last.copy(camera.position)
+  phase+=dt*(1.7+6.8*speed)
+  const sip=state==='sip'
+  const raise=sip?smooth(time,0,.49)*(1-smooth(time,.98,1.52)):0
+  const tilt=sip?smooth(time,.32,.75)*(1-smooth(time,.9,1.26)):0
+  if(sip){
+    if(prev<.59&&time>=.59)tableSound(camera.position,'sip')
+    levels[id]=from-amount*smooth(time,.57,.93)
+    if(prev<.93&&time>=.93)finishSip(amount/capacity,performance.now()*.001)
+    if(time>=1.52)state=''
+  }
+  const lift=state==='lift'?smooth(time,0,.52):state==='lower'?1-smooth(time,0,.51):1
+  const half=.19*Math.tan(camera.fov*Math.PI/360)
+  const size=half*Math.min(3.52,camera.aspect*6.35)
+  const wobble=(.008+.024*speed)*Math.sin(phase)
+  q.setFromEuler(rot.set(.09+tilt*(.85+.31*(1-from/capacity)),0,-sway*.019+wobble))
+  // Rotate about the near lip, then bring that lip towards the camera.
+  pos.set(0,-.22,.037).applyQuaternion(q).multiplyScalar(size)
+  pos.add(point.set((.63*Math.min(camera.aspect,1.75)-.018*sway+wobble)*half,
+    half*(-.355+.017*Math.sin(phase*2)*speed),-.19).lerp(dir.set(0,-.28*half,-.114),raise))
+  pos.applyQuaternion(camera.quaternion).add(camera.position)
+  q.premultiply(camera.quaternion)
+  const base=state==='lower'?destination:g.base
+  pos.lerp(base,1-lift)
+  pos.y+=.17*Math.sin(lift*Math.PI)
+  q.slerp(identity,1-lift)
+  pose.compose(pos,q,scale.setScalar(1+(size-1)*lift))
+  glassMesh.setMatrixAt(ids.indexOf(id),pose)
+  glassMesh.instanceMatrix.needsUpdate=true
+  if(levels[id]||sip){
+    transform.makeTranslation(-g.base.x,-g.base.y,-g.base.z).premultiply(pose)
+    shape(id,.16+speed*.42+Math.abs(sway)*.16,transform)
+  }
+  if(state==='lower'&&lift===0){
+    g.base.copy(destination);g.rim.copy(destination);g.rim.y+=.22
+    const c=local(destination.x,0,destination.z)
+    g.x=c.x;g.z=c.z
+    rest(id);tableSound(g.base,'glass')
+    id=-1;state=''
+    return
+  }
+  if(state==='lift'&&lift===1)state=''
+  if(!state){
+    dir.copy(forward)
+    if(site(p))return 'put'
+    if(canSip())return 'sip'
+  }
+}
+const identity=new T.Quaternion()

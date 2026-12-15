@@ -4,6 +4,7 @@ export { guestInWay } from './family.js'
 import { advanceFamily, familyBlocks, bottleDiscarded } from './family.js'
 import { installChecklist } from './checklist.js'
 import { checklistSound } from './sound.js'
+import { canSip, sipGlass, carryingGlass } from './glass-carry.js'
 import { updateWine, useWine, carryingWine, discardingWine } from './wine-service.js'
 import { updateMeal, useMeal, holdingMeal } from './dinner.js'
 import { handsBusy } from './pantry.js'
@@ -255,6 +256,7 @@ export function controls(showChecklist) {
   $('help').onclick = help
   $('close').onclick = help
   $('action').onclick = interactNearby
+  $('sip').onclick = sipGlass
   document.querySelectorAll('[data-pos]').forEach(
     (button) =>
       (button.onclick = () => {
@@ -322,6 +324,7 @@ export function controls(showChecklist) {
     if (k === 'h' || k === '?') help()
     if (k === 'f') full()
     if (k === 'e') interactNearby()
+    if (k === 'r') sipGlass()
     if (k === 'm') audio(true)
     if (k === 'v') {
       body.classList.toggle('walking')
@@ -434,7 +437,7 @@ export function advance(dt, t, cat) {
   const target = updateTaps(dt,p)
   if (target >= 0) interact = target + 4
   updatePantry(dt,pantrySound,camera)
-  kitchenLabel=feet<1&&!holdingMeal()&&!carryingWine()?pantryPrompt(p,camera):""
+  kitchenLabel=feet<1&&!holdingMeal()&&(!carryingWine()||carryingGlass())?pantryPrompt(p,camera,carryingGlass()):""
   if(kitchenLabel)interact=bowlId+1
   let msg = kitchenLabel || (target >= 0 ? (taps[target].on ? 'Turn tap off' : 'Turn tap on') :
     interact === bowlId ? 'Fill Cat Bowl' :
@@ -464,11 +467,12 @@ export function advance(dt, t, cat) {
     interact = 1001
     msg = meal
   }
-  const wine = updateWine(dt,p,feet<.3 && !handsBusy() && !holdingMeal(),atBin,bottleDiscarded)
+  const wine = updateWine(dt,p,!handsBusy() && !holdingMeal(),atBin,bottleDiscarded,interact>=0)
   if (wine) {
     interact = 1002
     msg = wine
   }
+  $('sip').hidden = !active || !canSip() || msg==='Take a sip'
   if ($('label').textContent !== msg) $('label').textContent = msg
   $('action').hidden = interact < 0 || !active
   // Tint the prompt surround, keeping label contrast independent of exposure.

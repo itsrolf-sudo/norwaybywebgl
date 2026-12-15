@@ -1,5 +1,5 @@
-import { finishSip } from './wine-vision.js'
-import { diners, taste, consuming, plateScore, playerSeat } from './dinner.js'
+import { setupGlassware, glassTarget, pickGlass, updateGlass, carryingGlass, sipGlass, putGlass } from './glass-carry.js'
+import { diners, consuming, plateScore, playerSeat } from './dinner.js'
 import { complete } from './checklist.js'
 import * as T from 'three'
 import { camera, scene, U, V } from './main.js'
@@ -43,7 +43,7 @@ let held = -1,
   rippling = -1,
   ripple = 0
 export const discardingWine = () => motion?.kind === 'discard'
-export const carryingWine = () => held >= 0 || !!motion
+export const carryingWine = () => held >= 0 || !!motion || carryingGlass()
 
 function init() {
   for (const s of [-1, 1])
@@ -78,11 +78,11 @@ function init() {
      float sun=lightAt(w+N*.004)*sunlit(w);
      vec3 ref=textureCube(envMapLocal,r).rgb;
      vec3 through=textureCube(envMapLocal,refract(-v,N,.74)).rgb;
-     float key=roomLights.y;
+     float key=mix(roomLights.x,roomLights.y,smoothstep(3.,5.,-dot(w.xz-vec2(6.32,-19.6),vec2(.92491,.38019))));
      float glow=pow(sat(dot(r,normalize(vec3(.27,.89,-.34)))),42.);
-     vec3 body=vec3(.042,.00055,.003)*(.43+.69*key+.15*roomLights.x+sun*.81);
+     vec3 body=vec3(.073,.00055,.004)*(.43+.69*key+.15*roomLights.x+sun*.81);
      body+=vec3(.24,.002,.008)*(.08+through.r)*(.08+f);
-     gl_FragColor=vec4(body+ref*(.012+.5*f)+vec3(1.,.75,.55)*(key*.68*glow+sun*pow(sat(dot(r,solar)),96.)),1.);
+     gl_FragColor=vec4(body+ref*(.006+.36*f)+vec3(1.,.75,.55)*(key*.68*glow+sun*pow(sat(dot(r,solar)),96.)),1.);
    }`,
   })
   // Each cross-section follows the inside of the existing lathed glass.
@@ -103,7 +103,17 @@ function init() {
   liquid.geometry = new T.BufferGeometry()
   liquid.geometry.setAttribute('position', pos)
   liquid.geometry.setIndex(index)
-  liquid.geometry.boundingSphere = new T.Sphere(world(-6.948, 0.92, -5.128), 1.3)
+  // Recompute and upload only the reshaped glass, even while other guests sip.
+  const normals=new T.BufferAttribute(new Float32Array(pos.array.length),3)
+  liquid.geometry.setAttribute('normal',normals)
+  const length=g.attributes.position.array.length
+  glasses.forEach((item,i)=>{
+    const part=item.part=new T.BufferGeometry()
+    part.setIndex(g.index)
+    for(const [key,attr] of [['position',pos],['normal',normals]])
+      part.setAttribute(key,new T.BufferAttribute(attr.array.subarray(i*length,(i+1)*length),3))
+  })
+  liquid.frustumCulled = false
   liquid.name = 'Six wine levels'
   scene.add(liquid)
   flow = new T.Mesh(new T.CylinderGeometry(1, 1, 1, 10, 16, true), mat)
@@ -135,7 +145,8 @@ function init() {
     fillBottle(i)
   })
   for (let i = 0; i < 6; i++) shape(i, 0)
-  if (DEBUG) window.wineState = { fillTest(){served=true;levels.fill(125);levels.forEach((_,i)=>shape(i,0))}, levels, remaining, placed, bottles }
+  setupGlassware(glasses,levels,capacity,shape)
+  if (DEBUG) window.wineState = { glasses, carryingGlass, fillTest(){served=true;levels.fill(125);levels.forEach((_,i)=>shape(i,0))}, levels, remaining, placed, bottles }
 }
 function fillBottle(i) {
   const b = bottles[i],
@@ -219,9 +230,14 @@ function shape(i, amp, transform) {
       }
     }
   }
-  a.needsUpdate = true
+  const part=glasses[i].part
+  part.computeVertexNormals()
+  const count=part.attributes.position.array.length
+  for (const attr of [a,g.attributes.normal]){
+    if (!attr.updateRanges.some(range=>range.start===i*count))attr.addUpdateRange(i*count,count)
+    attr.needsUpdate=true
+  }
   liquid.visible = levels.some((v) => v > 0)
-  if (liquid.visible) g.computeVertexNormals()
   return h
 }
 const matrix = new T.Matrix4()
@@ -295,19 +311,14 @@ export function useWine() {
   }
   if (!action) return
   const { kind, id } = action
-  if (kind === 'sip') {
-    action = null
-    if (!served || !playerSeat(id) || !levels[id] || held >= 0) return
-    const from = levels[id], amount = Math.min(from, capacity / 4)
-    let finished = false
-    taste('sip', t => {
-      if (finished) return
-      drink(id, (from - amount * t) / capacity)
-      if (t === 1) {
-        finished = true
-        finishSip(amount / capacity, performance.now() * .001)
-      }
-    })
+  action = null
+  if (kind === 'sip') return sipGlass()
+  if (kind === 'put') return putGlass()
+  if (kind === 'pickup') {
+    if(served && held < 0 && playerSeat(id)){
+      if(rippling===id)rippling=-1
+      pickGlass(id)
+    }
     return
   }
   if (kind === 'take' ? held >= 0 || !bottles[id].visible :
@@ -438,7 +449,7 @@ function score(point, max) {
   if (delta.lengthSq() > max * max) return -1
   return delta.normalize().dot(dir)
 }
-export function updateWine(dt, p, available, atBin, onDiscard) {
+export function updateWine(dt, p, available, atBin, onDiscard, otherAction) {
   if (!liquid) init()
   age += dt
   action = null
@@ -465,11 +476,21 @@ export function updateWine(dt, p, available, atBin, onDiscard) {
       return 'Discard empty bottle'
     }
   }
-  if (consuming || !available || p.x > -4.56 || p.z > -2.1 || p.z < -8.68) return
+  if (carryingGlass()) {
+    const kind=updateGlass(dt,p)
+    if(kind==='put'||(kind==='sip'&&!otherAction)){
+      action={kind}
+      return kind==='put'?'Put down glass':'Take a sip'
+    }
+    return
+  }
+  if (consuming || !available) return
+  const kitchen=p.x<=-4.56 && p.z<=-2.1 && p.z>=-8.68
+  if(!kitchen&&!served)return
   camera.getWorldDirection(dir)
   if (held < 0) {
     let best = 0.986
-    bottles.forEach((b, id) => {
+    if(kitchen)bottles.forEach((b, id) => {
       if (!b.visible) return
       const d = score(b.position, placed[id] ? 1.95 : 1.55)
       if (d > best) {
@@ -478,20 +499,16 @@ export function updateWine(dt, p, available, atBin, onDiscard) {
       }
     })
     if (served) {
-      best = Math.max(best, plateScore)
-      glasses.forEach(({rim}, id) => {
-        const d = score(rim, 1.94)
-        if (d > best && playerSeat(id) && levels[id] > 0) {
-          best = d
-          action = {kind:'sip', id}
-        }
-      })
-      if (action?.kind === 'sip') return 'Drink wine'
+      const id=glassTarget(p,Math.max(best,plateScore))
+      if(id>=0){
+        action={kind:'pickup',id}
+        return 'Pick up glass'
+      }
     }
     if (action) return 'Pick up ' + names[action.id] + ' · ' + Math.round(remaining[action.id]) + ' ml'
     return
   }
-  if (score(homes[held].p, 1.75) > 0.89) {
+  if (kitchen && score(homes[held].p, 1.75) > 0.89) {
     action = { kind: 'rack' }
     return 'Return bottle to rack'
   }
@@ -509,7 +526,9 @@ export function updateWine(dt, p, available, atBin, onDiscard) {
     return (served ? 'Refill glass ' : 'Pour glass ') + (selected + 1) + ' · ' + Math.ceil(remaining[held]) + ' ml left'
   }
   if (!allGlassesFull()) return
+  if (!kitchen) return
   for (const { base } of glasses) {
+    if (Math.abs(base.y-.79)>.02) continue
     if (score(base, 2.14) > 0.78) {
       action = { kind: 'table' }
       return 'Set bottle on table'

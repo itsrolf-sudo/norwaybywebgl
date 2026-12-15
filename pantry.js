@@ -111,12 +111,12 @@ function doorArc(p){
 export function pantryBlocks(p){
   return (opened||action===open||action===close||(action&&atShelf))&&doorArc(p)
 }
-export function pantryPrompt(p,camera){
+export function pantryPrompt(p,camera,doorOnly=false){
   if(!bag||action||p.z> -6.13||p.z< -9.1||p.x> -1.4)return ''
   const view=camera.getWorldDirection(point)
   const aim=(x,y,z)=>world(x,y,z).sub(camera.position).normalize().dot(view)
   const distance=Math.hypot(p.x-home[0],p.z-home[2])
-  if(!stored&&distance<3.15&&Math.abs(p.x-home[0])<1.82){
+  if(!doorOnly&&!stored&&distance<3.15&&Math.abs(p.x-home[0])<1.82){
     const score=aim(home[0],1.25,home[2])
     // Give the tap priority only when looking directly at it.
     const tap=aim(-7.71,1.26,-9.51)

@@ -363,6 +363,7 @@ export function workshop(a, b) {
       ;(batch.placeRanges ??= []).push({first, end: batch.p.length, side, key})
     }
     const solid = a.p.length, clear = b.p.length
+    const stemStart=a.i.length, bowlStart=b.i.length
     let u = x - s * 0.133,
       v = z - s * 0.211
     Y(u, y + 0.012, v, 0.038, 0.005, 0xb3afb0, metal, null, 0.038, 16)
@@ -382,6 +383,10 @@ export function workshop(a, b) {
     if (dishes && z > -4.3) {
       track(a, solid, s, 'stem')
       track(b, clear, s, 'bowl')
+    } else if(dishes) {
+      // Retain the baked vertex offsets. Player glasses are instanced separately.
+      a.i.length=stemStart
+      b.i.length=bowlStart
     }
   }
   return {

@@ -34,12 +34,12 @@ nav{position:fixed;top:max(23px,env(safe-area-inset-top));right:24px;display:fle
 nav button,#close{display:grid;place-items:center;border-radius:50%;width:39px;height:39px;padding:0}
 svg{width:18px;height:18px;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round;fill:none}
 .audio #mute,#loud,.touch{display:none}.audio #loud{display:block}
-#hint,#action{position:fixed;bottom:max(28px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);display:flex;gap:18px;align-items:center;border:1px solid #fff3;border-radius:100px;backdrop-filter:blur(18px);background:#1715209c;font:500 12px/1 system-ui;letter-spacing:.016em;white-space:nowrap;padding:12px 20px;transition:opacity .4s}
+#hint,#action,#sip{position:fixed;bottom:max(28px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);display:flex;gap:18px;align-items:center;border:1px solid #fff3;border-radius:100px;backdrop-filter:blur(18px);background:#1715209c;font:500 12px/1 system-ui;letter-spacing:.016em;white-space:nowrap;padding:12px 20px;transition:opacity .4s}
 #hint{pointer-events:none}#hint span{display:flex;align-items:center;gap:8px}#hint i{height:15px;width:1px;background:#fff3}#hint svg{width:16px}
 kbd{font:500 11px/1 system-ui;border:1px solid #fff7;padding:4px 6px;min-width:20px;text-align:center;border-radius:4px;display:inline-block;letter-spacing:.025em}
 #hint kbd{margin-right:-6px}#hint kbd:last-of-type{margin-right:0}
 .walking nav,.walking #hint,.guide #hint{opacity:0;pointer-events:none}
-#action{gap:9px}#action[hidden]{display:none}#pad{position:fixed;display:none;transform:translate(-50%,-50%);border-radius:50%;width:94px;height:94px;border:1px solid #fff8;pointer-events:none}#pad div{margin:30px;background:#fff7;border-radius:50%;width:32px;height:32px}
+#sip{bottom:calc(max(28px,env(safe-area-inset-bottom)) + 58px);gap:9px}#sip[hidden],.guide #sip{display:none}#action{gap:9px}#action[hidden]{display:none}#pad{position:fixed;display:none;transform:translate(-50%,-50%);border-radius:50%;width:94px;height:94px;border:1px solid #fff8;pointer-events:none}#pad div{margin:30px;background:#fff7;border-radius:50%;width:32px;height:32px}
 aside{display:none;position:fixed;inset:0;place-items:center;background:#100c1945}
 .guide aside{display:grid}.guide #action{display:none}
 section{width:min(438px,92vw);padding:32px 34px;border:1px solid #ffffff38;background:#171822dc;backdrop-filter:blur(22px);border-radius:20px;max-height:91dvh;overflow:auto;box-shadow:0 12px 90px #07041454}
@@ -48,7 +48,7 @@ section p{font-size:13px;color:#dfdce5;line-height:1.66;margin:20px 0}
 #close{float:right;width:32px;height:32px;font-size:19px}
 section .list{display:grid;grid-template-columns:1fr;margin-top:12px}section .list button{display:flex;align-items:center;justify-content:space-between;background:none;border:none;border-top:1px solid #fff2;padding:10px 0;backdrop-filter:none;font-size:13px}
 section .list button:hover{color:#ffcf96}
-@media(pointer:coarse){.touch{display:block}.desk,#action kbd,#hint.desk{display:none}nav{top:15px;right:14px}.walking nav{opacity:.72;pointer-events:auto}}
+@media(pointer:coarse){.touch{display:block}.desk,#action kbd,#sip kbd,#hint.desk{display:none}nav{top:15px;right:14px}.walking nav{opacity:.72;pointer-events:auto}}
 @media(max-width:540px){#hint{font-size:11px;padding:10px 14px;gap:11px}#hint span{gap:6px}#hint .long{display:none}section{padding:22px}}
 </style>
 <style>
@@ -86,7 +86,7 @@ section .list button:hover{color:#ffcf96}
 <button id="full" aria-label="Full screen" title="Full screen · F"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg></button>
 </nav>
 <div id="hint"><div class="desk"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</span></div><i class="desk"></i><div class="desk"><span><svg viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v4"/></svg>Click to look</span></div><i class="desk long"></i><div class="desk long"><span><kbd>H</kbd> Viewpoints</span></div><div class="touch">Drag left to walk · Drag right to look</div></div>
-<div id="pad"><div></div></div><button hidden id="action"><kbd>E</kbd> <span id="label"></span></button>
+<div id="pad"><div></div></div><button hidden id="sip"><kbd>R</kbd> Take a sip</button><button hidden id="action"><kbd>E</kbd> <span id="label"></span></button>
 <aside><section><button id="close" aria-label="Close">×</button><h1>Norway by WebGL <small>Winter Version 2026</small></h1>
 <p class="desk">Click to look around. Walk with WASD and hold Shift to move faster. Press Q for the Christmas checklist. Press Esc to release the mouse. Use M for sound, F for full screen, V to hide the controls and E near a light switch, a fire, a sink tap, the loft TV, or the kitchen bin.</p>
 <p class="touch">Tap the paper for your Christmas checklist. Drag on the left to walk and on the right to look around. Tap the prompt near a light switch, a fire, a sink tap, the loft TV, or the kitchen bin to interact.</p>
