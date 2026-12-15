@@ -53,6 +53,9 @@ section .list button:hover{color:#ffcf96}
 </style>
 <style>
 #checklist{position:fixed;top:max(17px,env(safe-area-inset-top));left:max(18px,env(safe-area-inset-left));width:clamp(53px,min(8.2vw,12dvh),94px);aspect-ratio:475/598;transform:rotate(-4deg);padding:0;border:0;background:none;backdrop-filter:none;filter:drop-shadow(1px 3px 5px #10080066)}
+@media(pointer:fine){
+  #checklist:not(:empty)::after{content:"Press Q to open";position:absolute;top:calc(100% + 9px);left:50%;transform:translateX(-50%) rotate(4deg);white-space:nowrap;font:500 11px/1.4 system-ui,sans-serif;letter-spacing:normal;text-transform:none;color:#fff9f1;background:#171520b8;border-radius:12px;padding:3px 8px;pointer-events:none}
+}
 #checklist:hover,#checklist:focus-visible{transform:rotate(-1deg) scale(1.06)}
 .guide #checklist{visibility:hidden}
 .paper{width:100%;height:100%;display:block;stroke:none;pointer-events:none}
