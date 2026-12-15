@@ -188,9 +188,15 @@ const { chromium } = require('playwright-core')
       await press(110)
     }
     await p.evaluate(() => {
+      if(family.some(g=>g.lounge || g.meal?.departed)) throw Error('Left before seconds')
       console.log("Refill check",wineState.remaining[1],portion.x,portion.y)
       if (Math.abs(wineState.remaining[1] - 500) > .00001 || portion.x <= 0 || portion.y <= 0) throw Error('Refill failed')
-      for (let j = 0; j < 4000; j++) advanceFamily(0.04, { x: 0, z: 0 }, 0, 0)
+      const adults = family.slice(0,2)
+      for (let j = 0; j < 4000 && !adults[0].meal.departed; j++) {
+        advanceFamily(.04,{x:0,z:0},0,0)
+        if (adults.some(g=>g.meal.departed) && adults.some(g=>!g.meal.done || g.talking != null))
+          throw Error('Departure during meal or speech')
+      }
       if (
         !family.slice(0, 2).every((g) => g.meal.done) ||
         portion.lengthSq() ||
@@ -198,7 +204,41 @@ const { chromium } = require('playwright-core')
       )
         throw Error('Second meal failed')
       if (eveningPhase() !== 1) throw Error('Refills reset night')
+      if (!adults.every(g=>g.meal.departed && g.meal.secondPlate)) throw Error('Missing departure')
       console.log('Second meal complete')
+      // Temporarily occupy the woman's aisle, then block the direct route.
+      const aisle = adults[1].anchor.clone()
+      for(let j=0;j<40;j++) advanceFamily(.04,aisle,0,0)
+      if(adults[1].settle!==1) throw Error('Stepped into player')
+      camera.position.copy(world(.1,1.4,-3.48))
+      camera.lookAt(world(2.25,.9,-3.48))
+      for(let j=0;j<850;j++){
+        const player = {x:-1.2,z:-2.9}, cat = {x:.5,y:0,z:-2.72}
+        advanceFamily(.04,player,0,0,cat)
+        for(const {p} of adults){
+          if(Math.hypot(p.x-player.x,p.z-player.z)<.48 || Math.hypot(p.x-cat.x,p.z-cat.z)<.4 ||
+             p.y>.04 || !Number.isFinite(p.x)) throw Error('Unsafe lounge route')
+        }
+        if(adults[0].p.distanceTo(adults[1].p)<.57)throw Error('Guests overlapped')
+      }
+      if(!adults.every(g=>g.lounge && g.settle===1 && g.seat.x>2 && g.p.z===g.seat.z &&
+        g.legs.every(leg=>leg.every(b=>Number.isFinite(b.quaternion.w)))) || family[2].lounge)
+        throw Error('Sofa seating')
+      console.log('Both guests settled')
+    })
+    await p.evaluate(()=>rack(1))
+    await press(24)
+    await p.evaluate(()=>{
+      go(6)
+      camera.position.copy(world(-1.6,1.66,-11.31))
+      look((.643+.39)/.00221,.431/.00217)
+      ticks(3)
+      if(label.textContent!=='Go to sleep')throw Error('Sleep after seconds')
+      action.click()
+      ticks(180)
+      if(family.some(g=>g.lounge || g.meal || g.departAt || g.settle || g.active) ||
+        family[0].seat.x>-7 || family[1].seat.x>-5) throw Error('Day reset')
+      console.log('Restored dining seats')
     })
   } finally {
     await browser.close()

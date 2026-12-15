@@ -182,7 +182,7 @@ export function useMeal(tableSound) {
   }
   if (action === refill) {
     const diner = diners[refillSeat]
-    if (diner && diner.food === 8 && !diner.newFood) {
+    if (diner && diner.food === 8 && !diner.newFood && !diner.secondPlate) {
       diner.newFood = true
       portions.setComponent(refillSeat,1)
     }
@@ -238,7 +238,7 @@ export function updateMeal(camera, dt, available, tableSound) {
       } else {
         refillSeat = guestSeats.indexOf(i)
         const diner = diners[refillSeat]
-        action = diner?.food === 8 && !diner.newFood ? refill : ''
+        action = diner?.food === 8 && !diner.newFood && !diner.secondPlate ? refill : ''
       }
     }
     return action

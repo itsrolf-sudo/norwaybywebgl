@@ -48,6 +48,8 @@ let held = -1,
   sound = 0,
   rippling = -1,
   ripple = 0
+export const servingGuest = () =>
+  (motion?.kind === 'pour' || motion?.kind === 'recover') && guestSeats.includes(motion.id)
 export const discardingWine = () => motion?.kind === 'discard'
 export const carryingWine = () => held >= 0 || !!motion || carryingGlass()
 
@@ -297,7 +299,8 @@ function move(b, p, q, scale, t, arc = 0) {
   b.scale.setScalar(T.MathUtils.lerp(motion.scale, scale, t))
 }
 function refillGuest(id) {
-  return diners[guestSeats.indexOf(id)]
+  const diner = diners[guestSeats.indexOf(id)]
+  return diner?.departed ? undefined : diner
 }
 function begin(kind, id) {
   const b = bottles[held]

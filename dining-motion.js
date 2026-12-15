@@ -191,6 +191,7 @@ export function dine(g, dt, plant) {
   // Only change servings between gestures, after the one-time dinner dialogue.
   if (m.seconds && (m.done || m.t < 0) && (m.newFood || m.newWine)) {
     if (m.newFood) {
+      m.secondPlate = true
       m.food = 0
       m.nextSip = 1 + g.i
     }

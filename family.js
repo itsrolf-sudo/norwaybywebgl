@@ -1,3 +1,4 @@
+import { servingGuest } from './wine-service.js'
 import { places, guestSeats } from './seating.js'
 import { television } from './lodge.js'
 import { advanceEvening } from './evening.js'
@@ -351,7 +352,8 @@ export function familyBlocks(p, h, playerStep = false) {
     boyContact = true
     exchange([boy], 4)
   }
-  return guests?.some((g) => g.active && abs(g.p.y - h) < 1.4 && distance(g.p, p) < 0.46)
+  return guests?.some((g) => g.active && abs(g.p.y - h) < 1.4 &&
+    (distance(g.p,p) < .46 || (g.shins && distance(g.shins,p) < .39)))
 }
 // Test the swept step, including the space a guest is moving into at a chair.
 export function guestInWay(p, x, z) {
@@ -360,6 +362,10 @@ export function guestInWay(p, x, z) {
     if (!g.active || abs(g.p.y - p.y) > .65) continue
     const d = hypot(x - g.p.x, z - g.p.z)
     if (d < .44 && d < distance(p, g.p)) return true
+    if (g.shins) {
+      const gap = hypot(x - g.shins.x, z - g.shins.z)
+      if (gap < .36 && gap < distance(p,g.shins)) return true
+    }
   }
   return false
 }
@@ -392,7 +398,9 @@ function passOutside(g, player) {
   }
 }
 function routeInside(g, avoid) {
-  const path = nav.path(g.p, g.target, avoid)
+  const path = nav.path(g.p, g.target, g.lounge
+    ? n => n.y > 0 || (n.x > -4.49 && n.x < -3.48 && n.z < -1.93) || avoid?.(n)
+    : avoid)
   if (!path.length) return
   g.route = path
   g.inside = true
@@ -481,7 +489,7 @@ function chairSteps(g, phase) {
       second = sm(start + 0.22, start + 0.345, phase)
     const stride = 0.5 * (first + second)
     const lift = sin(PI * first) + sin(PI * second)
-    const lateral = g.side * (side ? 1 : -1)
+    const lateral = g.side * (side ? -1 : 1)
     const z = g.anchor.z + (g.seat.z - g.anchor.z) * stride + lateral * 0.112
     const reach = (g.i ? 0.28 : 0.31) + (lead ? 0.025 : -0.025)
     const target = world(g.seat.x - g.side * reach, g.p.y + 0.112 * g.scale + 0.067 * lift, z)
@@ -524,7 +532,55 @@ function groundStride(g) {
     plant(leg,target,forward,a,b,c,a.distanceTo(b),b.distanceTo(c),orientation)
   }
 }
+// Reverse the actual chair approach, including the alternating foot plants.
+// Reserve the deeper sofa place for the first guest through the narrow aisle.
+function leaveTable(g) {
+  g.lounge = true
+  g.anchor = null
+  g.model.position.x = 0
+  g.seat = point(g.i ? 2.225 : 2.265, g.i ? -4.08 : -2.88, .455)
+  g.target = point(1.60, g.seat.z)
+  g.speed = g.wait = g.retryAt = 0
+  for (const foot of g.stance) foot.cycle = -1
+  routeInside(g)
+}
+
+// As the pelvis retreats to the cushion, keep the heels on the rug.
+// Set one foot a little farther forward and let the knees open slightly.
+function sofaPose(g, phase) {
+  const facing = g.body.getWorldQuaternion(new T.Quaternion())
+  const rest = sm(.38,.92,phase)
+  for (const [index, leg] of g.legs.entries()) {
+    const sign = index ? -1 : 1
+    const [hip, knee, foot] = leg
+    const a = hip.getWorldPosition(new T.Vector3())
+    const b = knee.getWorldPosition(new T.Vector3())
+    const c = foot.getWorldPosition(new T.Vector3())
+    const shift = index === g.i ? 0 : .12
+    const weight = sm(shift, shift+.18, phase)
+    const forward = new T.Vector3(.12 * sign, 0, 1).applyQuaternion(facing)
+    if (weight < 1) forward.lerp(b.clone().sub(a).normalize(), 1-weight)
+    const target = world(1.795 + .46 * shift,
+      g.p.y + .119 * g.scale + .042 * sin(PI*weight), g.seat.z + sign * (g.i ? .123 : .16))
+    const q = foot.getWorldQuaternion(new T.Quaternion()).slerp(facing.clone().multiply(g.boots[index]), weight)
+    plant(leg, c.clone().lerp(target, weight), forward, a, b, c, a.distanceTo(b), b.distanceTo(c), q)
+    if (!rest) continue
+    // Keep the seated clip's palm orientation, bringing each wrist down
+    // onto the thigh as the torso settles against the backrest.
+    const arm = g.meal.arms[index].joints
+    arm[0].getWorldPosition(a)
+    arm[1].getWorldPosition(b)
+    arm[2].getWorldPosition(c)
+    target.set(sign * (g.i ? .144 : .181), g.i ? .619 : .649,
+      .116 + shift * .31).applyMatrix4(g.body.matrixWorld)
+    const pole = forward.set(.62 * sign,-.82,-.91).applyQuaternion(facing)
+    if (rest < 1) pole.lerp(b.clone().sub(a).normalize(), 1-rest)
+    plant(arm,c.clone().lerp(target,rest),pole,a,b,c,a.distanceTo(b),b.distanceTo(c))
+  }
+}
+
 function update(g, dt, player, h, slide, cat, robot) {
+  if (g.meal?.departed && !g.lounge && !g.settle) leaveTable(g)
   const { p, i, body, seat } = g
   const nearPlayer = (q) => abs(q.y - h) < 1.45 && distance(q, player) < 0.49
   if (!g.active) {
@@ -542,7 +598,7 @@ function update(g, dt, player, h, slide, cat, robot) {
   const stair = p.x < -3.48 && p.x > -4.49 && p.z < -1.93 && p.z > -6.5
   const porch = p.z > 3.95 && p.z < 5.94
   const gap = next ? distance(next, p) : 0
-  const heading = next ? bearing(g, stair || porch ? 0.32 : 0.6) : (i === 2 ? .43 : -g.side * PI / 2)
+  const heading = next ? bearing(g, stair || porch ? 0.32 : 0.6) : (g.lounge ? -PI / 2 : i === 2 ? .43 : -g.side * PI / 2)
   const delta = wrap(heading - g.yaw)
   // Damped yaw. The head leads the shoulders into the bend.
   const rate = clamp(7 * delta, -2.65, 2.65)
@@ -570,10 +626,14 @@ function update(g, dt, player, h, slide, cat, robot) {
     check(player, .51, h)
     check(cat, .43)
     check(robot, .41)
-    for (const other of guests)
-      if (other !== g && other.active) check(other.p, other.i === 2 || i === 2 ? .53 : .61)
+    for (const other of guests) {
+      if (other === g || !other.active) continue
+      check(other.p, other.i === 2 || i === 2 ? .53 : .61)
+      if (other.shins) check(other.shins, .40)
+    }
     if (slide < .85 && p.z >= 0) free = min(free, max(0, p.z - .54))
-    const desired = min(pace * turn * braking, Math.sqrt(4.6 * free))
+    const pivot = g.lounge ? 1 - sm(.65, 1.6, abs(delta)) : 1
+    const desired = min(pace * turn * braking * pivot, Math.sqrt(4.6 * free))
     g.speed += clamp(desired - g.speed, -3.6 * dt, 2.15 * dt)
     const step = min(gap, dt * g.speed, free)
     if (free < .015) {
@@ -583,17 +643,23 @@ function update(g, dt, player, h, slide, cat, robot) {
         g.retryAt = clock + .7
       }
       if (g.wait > .55 && g.inside && !stair && clock >= g.retryAt) {
-        routeInside(g, n => nearPlayer(n) ||
+        routeInside(g, n => (abs(n.y - h)<1.45 && distance(n,player)<.56) ||
           (cat && abs(n.y - cat.y) < .7 && distance(n, cat) < .49) ||
           (robot && n.y < .7 && distance(n, robot) < .47) ||
-          guests.some(o => o !== g && o.active && abs(n.y - o.p.y) < 1.25 && distance(n,o.p) < .66))
+          guests.some(o => o !== g && o.active && abs(n.y - o.p.y) < 1.25 &&
+            (distance(n,o.p) < .66 || (o.shins && distance(n,o.shins) < .45))))
         g.retryAt = clock + .7
       }
     } else {
       g.wait = 0
-      const q = point(p.x + dx * step, p.z + dz * step)
-      q.y = floor(q)
-      p.copy(q)
+      p.x += dx * step
+      p.z += dz * step
+      if (g.lounge) {
+        // Skip stair height on the living room side and ease up onto the rug.
+        p.y = p.x < -5.4 ? .021 * sm(-3.1,-3.35,p.z)
+          : .03 * sm(-2.2,-2.1,p.x) * sm(-1.8,-1.9,p.z) * sm(-5.6,-5.5,p.z)
+        g.travel += abs(g.turnRate) * dt * .16 * (1 - pivot) / g.cycle
+      } else p.y = floor(p)
       const phase = g.travel
       g.travel += step / (stair ? 0.53 : porch ? 0.758 : g.cycle)
       if (
@@ -602,23 +668,36 @@ function update(g, dt, player, h, slide, cat, robot) {
       )
         walkSound(p.z <= 6, world(p.x, p.y, p.z))
     }
+  } else if (g.meal?.departed && !g.lounge) {
+    // Don't step sideways into an occupied aisle.
+    const clear = !nearPlayer(g.anchor) &&
+      !(cat && abs(cat.y-p.y)<.65 && distance(cat,g.anchor)<.47) &&
+      !(robot && distance(robot,g.anchor)<.43) &&
+      !guests.some(other => other!==g && other.active && abs(other.p.y-p.y)<1 && distance(other.p,g.anchor)<.6)
+    if (clock >= g.departAt && clear) {
+      g.settle = max(0, g.settle - dt * (i ? .36 : .395))
+      p.lerpVectors(g.anchor, seat, sm(.035,.455,g.settle))
+      p.y = g.anchor.y
+    }
   } else if (g.settle < 1) {
     if (!g.anchor) g.anchor = p.clone()
+    // Keep a small footprint at the knees when the root moves into the sofa.
+    if (g.lounge && !g.shins) g.shins = point(1.76,seat.z)
     if (!g.settle) g.travel += (abs(g.turnRate) * dt * 0.175) / g.cycle
     const occupied = nearPlayer(seat) ||
       (cat && abs(cat.y - p.y) < .65 && distance(cat, seat) < .43) ||
       (robot && p.y < .7 && distance(robot, seat) < .41)
     if (abs(delta) < 0.15 && !occupied && (g.settle > .46 ||
         !nearPlayer({x:(g.anchor.x+seat.x)/2, y:p.y, z:(g.anchor.z+seat.z)/2})))
-      g.settle = min(1, g.settle + dt * (i === 2 ? 0.74 : i === 0 ? 0.39 : 0.315))
+      g.settle = min(1, g.settle + dt * (g.lounge ? (i ? .47 : .51) : i === 2 ? 0.74 : i === 0 ? 0.39 : 0.315))
     const t = g.settle * g.settle * (3 - 2 * g.settle)
-    p.lerpVectors(g.anchor, seat, i === 2 ? t : sm(0.035, 0.455, g.settle))
+    p.lerpVectors(g.anchor, seat, g.lounge ? sm(.09,.86,g.settle) : i === 2 ? t : sm(0.035, 0.455, g.settle))
     p.y = g.anchor.y
   }
   g.rest = T.MathUtils.damp(g.rest, next && g.wait > .08 && !stair && !porch ? 1 : 0, 9, dt)
   const phase = g.settle
-  const dining = i < 2 && phase > 0
-  const t = dining ? sm(0.49, 0.87, phase) : phase * phase * (3 - 2 * phase)
+  const dining = i < 2 && !g.lounge && phase > 0
+  const t = g.lounge ? sm(.23,.84,phase) : dining ? sm(0.49, 0.87, phase) : phase * phase * (3 - 2 * phase)
   const brace = dining ? sm(0.34, 0.62, phase) * (1 - sm(0.72, 1, phase)) : 0
   body.position.copy(p)
   body.rotation.y = g.yaw
@@ -634,7 +713,8 @@ function update(g, dt, player, h, slide, cat, robot) {
     g.voice.y = max(level, g.voice.y * Math.exp(-dt * 5))
     if (g.voice.y < 0.001) g.voice.y = 0
   }
-  if (!body.visible && (!g.meal || g.meal.done || g.meal.paused)) return
+  const refill = g.meal?.seconds && (g.meal.newFood || g.meal.newWine)
+  if (!body.visible && !refill && (!g.meal || g.meal.done || g.meal.paused)) return
   const handling = d < 4 && g.meal && !g.meal.done && g.meal.t >= 0
   const interval = !body.visible ? .095 : d > 14 ? .05 : d > 9 || (g.settle === 1 && !handling) ? .032 : 0
   if (g.elapsed < interval) return
@@ -651,7 +731,7 @@ function update(g, dt, player, h, slide, cat, robot) {
   for (const { bone, rotation } of g.pose) bone.quaternion.copy(rotation)
   g.mixer.update(0)
   for (const { bone, rotation } of g.pose) rotation.copy(bone.quaternion)
-  if (!g.meal) {
+  if (!g.meal || g.meal.departed) {
     g.blinkIn -= step
     g.blink.value = sm(0,.075,g.blinkIn) * (1 - sm(.075,.155,g.blinkIn))
     if (g.blinkIn < 0) g.blinkIn = 2.7 + Math.random()*3.5
@@ -669,7 +749,21 @@ function update(g, dt, player, h, slide, cat, robot) {
     g.chest.rotateZ(-.035 * sway)
     g.chest.rotateX(0.29 * brace)
     g.head.rotateX(-0.15 * brace + 0.075 * sm(0.15, 0.39, phase) * (1 - t))
+    if (g.meal?.departed) {
+      const rise = sm(.55,.83,phase) * (1-sm(.83,1,phase))
+      g.meal.spine.rotateX(.25*rise)
+      g.head.rotateX(-.11*rise)
+      g.model.position.z += .046*rise
+    }
     chairSteps(g, phase)
+  } else if (g.lounge && phase) {
+    const lean = sm(.04,.38,phase) * (1-sm(.48,.9,phase))
+    const settle = sm(.72,.86,phase) * (1-sm(.86,1,phase))
+    g.model.position.y -= .045*lean + .014*settle
+    g.model.position.z += .05*lean
+    g.meal.spine.rotateX(.29*lean - .095*t)
+    g.chest.rotateX(.16*lean)
+    g.head.rotateX(-.19*lean + .055*t)
   }
   const moving = 1 - sm(0, 0.31, phase)
   g.head.rotateY(0.52 * g.lead * moving)
@@ -730,7 +824,14 @@ function update(g, dt, player, h, slide, cat, robot) {
     g.chest.rotateX(0.037 * emphasis)
     g.arm.rotateX(-0.11 * emphasis * t)
   }
-  if (g.meal) dine(g,step,plant)
+  if (g.lounge && t) {
+    const ease = sm(.25,.91,phase), side = i ? 1 : -1
+    g.chest.rotateZ(.028 * ease * sin(u * .41))
+    g.head.rotateY(side * .34 * glance * ease)
+    g.head.rotateZ(.035 * ease * sin(u * .53))
+  }
+  if (g.lounge && phase) sofaPose(g,phase)
+  if (g.meal && !g.meal.departed) dine(g,step,plant)
   const lamps = U.roomLights.value
   const light = p.y > 2 || p.z > 0 ? 1 : p.x < -4.6 ? lamps.y : lamps.x
   g.mesh.material.color.setScalar(0.63 + 0.54 * light)
@@ -755,6 +856,11 @@ function tryBinComment(man) {
     m.paused = previous
     man.voice.set(0, 0, 0, 0)
   })
+}
+
+function finishedSeconds(g) {
+  const m=g.meal
+  return m?.secondPlate && m.done && !m.newWine && !m.paused && !m.conversing && g.talking == null
 }
 
 export let firstDinnerFinished = false
@@ -802,6 +908,12 @@ export function advanceFamily(dt, player, h, slide, cat, robot) {
   if (dialogueStage === 4 && man.meal?.done) {
     dialogueStage = 5
     Promise.resolve(exchange([man],6)).then(()=>{ man.meal.seconds = woman.meal.seconds = true })
+  }
+  if (dialogueStage === 5 && finishedSeconds(man) && finishedSeconds(woman) && !servingGuest()) {
+    dialogueStage = 6
+    man.meal.departed = woman.meal.departed = true
+    woman.departAt = clock + .85
+    man.departAt = clock + 2.55
   }
   // Undefined on first sitting, then react only to a falling power edge.
   if (boy.settle === 1) {
