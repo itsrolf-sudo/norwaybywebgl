@@ -260,7 +260,7 @@ export function bathroom(a, b) {
     B(7.654, 0.676, -13.884, 0.081, 0.038, 0.06, linen, ceramic, null, 0.016)
     candle(7.672, 0.645, -14.49, 0.085, 0.043)
   })
-  B(7.415, 0.011, -12.714, 0.981, 0.018, 0.494, linen, cloth, null, 0.008)
+  B(7.13, 0.011, -12.714, 0.981, 0.018, 0.494, linen, cloth, null, 0.008)
 
   // Shower fittings, rain head, handheld shower and thermostatic bar.
   block(6.72, -14.055, 0.032, 1.95, 0, 2.23)
