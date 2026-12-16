@@ -127,10 +127,12 @@ export function refreshSettings(){
   for(const o of items)if(o.active)refreshContact(o)
 }
 export function resetProps(){
+  insertion=null
   held=target=null;phase='';place=false
   propActions.reset?.(items)
   for(const o of items){
     o.pos.copy(o.home)
+    if(o.label==="book")o.supportY=undefined
     if(o.changed)sync(o,true)
     o.changed=false
     if(o.contact)refreshContact(o)
@@ -140,6 +142,68 @@ export function propFocus(mark){
   if(propActions.focus)return propActions.focus(mark)
   if(held&&place)return mark(focus,held.w,.024,held.d)
   if(target)mark(focus,target.w+.01,target.h*.55+.01,target.d+.01)
+}
+const flatBook=o=>o.label==='book' && o.h<.09
+const sameColumn=(a,b)=>Math.abs(a.x-b.x)<.075 && Math.abs(a.z-b.z)<.075
+let insertion=null
+function stackAbove(base){
+  const above=[]
+  let top=base.pos.y+base.h
+  for(;;){
+    const next=items.find(o=>o!==held && !above.includes(o) &&
+      (flatBook(o)||o.label==='bowl'||o.label==='pen') &&
+      sameColumn(o.pos,base.pos) && Math.abs(o.pos.y-top)<.009)
+    if(!next)return above
+    above.push(next)
+    top=next.pos.y+next.h
+  }
+}
+// Aim at the solid cover or the vacant original slot, including vertical spines.
+export function bookSnap(out,clear){
+  insertion=null
+  if(held?.label!=='book')return null
+  const h=held, home=h.home
+  camera.getWorldDirection(dir)
+  boxRay.set(point.copy(camera.position).applyMatrix4(inv),dir.transformDirection(inv))
+  let nearest=2.45, support=null, original=false
+  function test(o,p,isHome){
+    const pad=isHome?.024:.012
+    box.min.set(p.x-o.w-pad,p.y-pad,p.z-o.d-pad)
+    box.max.set(p.x+o.w+pad,p.y+o.h+pad,p.z+o.d+pad)
+    if(!boxRay.intersectBox(box,focus))return
+    const distance=focus.distanceTo(point)
+    if(distance>=nearest && !(isHome && distance<2.45 && support && sameColumn(support.pos,home)))return
+    nearest=distance
+    original=isHome
+    support=o
+  }
+  const flat=flatBook(h)
+  let elevated=false,under=false
+  if(flat)for(const o of items){
+    if(o===h||!flatBook(o))continue
+    if(sameColumn(home,o.home)&&Math.abs(o.home.y+o.h-home.y)<.009)elevated=true
+    if(sameColumn(home,o.pos)&&Math.abs(o.pos.y+o.h-home.y)<.009)under=true
+    if(o.w>=h.w*.55 && o.d>=h.d*.55)test(o,o.pos,false)
+  }
+  if(!elevated||under)test(h,home,true)
+  if(!support)return null
+  if(original)out.copy(home)
+  else {out.copy(support.pos);out.y+=support.h}
+  // A lower original volume can slide back under its settled neighbours.
+  const lift=original && flat ? items.filter(o=>o!==h && sameColumn(o.home,home) &&
+    (flatBook(o)||o.label==='bowl'||o.label==='pen') && o.home.y>home.y &&
+    sameColumn(o.pos,o.home) && Math.abs(o.pos.y+h.h-o.home.y)<.008) : []
+  const vacant=(item,p)=>!items.some(o=>o!==h && !lift.includes(o) && active(o) &&
+    o.pos.y<p.y+item.h-.002 && o.pos.y+o.h>p.y+.002 &&
+    Math.abs(o.pos.x-p.x)<item.w+o.w-.001 && Math.abs(o.pos.z-p.z)<item.d+o.d-.001 &&
+    !(original && o.pos.equals(o.home)))
+  if(!vacant(h,out)||!clear(out,h,original))return false
+  for(const o of lift){
+    const p=point.copy(o.pos);p.y+=h.h
+    if(!vacant(o,p)||!clear(p,o,true))return false
+  }
+  insertion=lift
+  return true
 }
 export function useProp(plateOnly=false){
   if(phase)return
@@ -159,6 +223,15 @@ export function useProp(plateOnly=false){
   if(propActions.busy)return
   if(held){
     if(!place)return
+    if(held.label==='book' && insertion){
+      for(const o of insertion){
+        o.pos.y+=held.h
+        o.supportY=o.pos.y
+        o.changed=true
+        sync(o)
+      }
+      insertion=null
+    }
     phase='lower'
     propActions.lower?.(held)
   }else if(target){
@@ -167,12 +240,14 @@ export function useProp(plateOnly=false){
     held.changed=true
     phase='lift'
     contact(held,false)
-    // Settle the remaining stack when a lower volume is removed.
-    if(held.label==='book' && held.h<.09 && held.pos.distanceToSquared(held.home)<.08){
-      for(const o of items)if(o!==held && ((o.label==='book'&&o.h<.09)||o.label==='bowl'||o.label==='pen') && o.home.y>held.home.y && o.home.distanceToSquared(o.pos)<.08 &&
-        o.pos.y>held.pos.y+.009 && o.pos.y<held.pos.y+.26 &&
-        Math.abs(o.pos.x-held.pos.x)<.09 && Math.abs(o.pos.z-held.pos.z)<.09){
-        o.pos.y-=held.h;o.changed=true;sync(o)
+    held.supportY=undefined
+    if(flatBook(held)){
+      const above=stackAbove(held)
+      for(const o of above){
+        o.pos.y-=held.h
+        o.changed=true
+        o.supportY=o.pos.y
+        sync(o)
       }
     }
   }else return
@@ -197,7 +272,7 @@ export function updateProps(dt,p,free,site,reachable){
     o.pos.lerpVectors(from,to,t);o.pos.y+=.105*Math.sin(t*Math.PI)
     if(t===1){
       phase=''
-      if(down)held=null
+      if(down){if(o.label==='book')o.supportY=o.pos.y;held=null}
     }
     propActions.path?.(o,down,t)
     sync(o)

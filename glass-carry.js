@@ -1,7 +1,7 @@
 import {obstructed} from './placement.js'
 import {fromWorld,vessel,hide,receivers} from './contacts.js'
 import {diners} from './dinner.js'
-import {occupied,reserved} from './props.js'
+import {occupied,reserved,bookSnap} from './props.js'
 import { playerSeats as ids, playerSeat, placeIndex } from './seating.js'
 import * as T from 'three'
 import { camera, scene, U, V } from './main.js'
@@ -193,6 +193,21 @@ function preview(x,y,z,w,d,ok){
   blockedSite=!ok
 }
 function site(p,r=.052,out=destination,rz=r,prop=false,height=.22,recheck=false){
+  if(prop && out!==destination){
+    const snapped=bookSnap(out,(q,o,home)=>{
+      const {x,y,z}=q
+      if(!reachable(p,x,z,y,true) || (!home && obstructed(x,y,z,o.w,o.d,o.h)))return false
+      const overlaps=(a,b,c,w,h)=>b<y+o.h && b+h>y && Math.abs(a-x)<o.w+w && Math.abs(c-z)<o.d+w
+      return !glasses.some(g=>overlaps(g.x,g.base.y,g.z,.052,.23)) &&
+        !bottleBases.some(b=>b&&overlaps(b.x,b.y,b.z,.049,.32)) &&
+        !overlaps(yarnRest.x,yarnRest.y-.08,yarnRest.z,.078,.16)
+    })
+    if(snapped!=null){
+      preview(out.x,out.y,out.z,r,rz,snapped)
+      if(snapped&&!recheck)Object.assign(candidate,{r,rz,height,prop,point:candidate.point.copy(out)})
+      return snapped
+    }
+  }
   if(dir.y>-.13)return false
   for(const [cx,cz,y,width,depth,props] of yarnTops){
     const t=(y-camera.position.y)/dir.y
