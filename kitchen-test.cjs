@@ -11,11 +11,23 @@ function load(name,extra=''){
   const source=fs.readFileSync(name+'.js','utf8')+extra
   const mod={}
   new Function('module','require','DEBUG',require('esbuild').transformSync(source,{format:'cjs'}).code)(mod,k=>mocks[k]||require(k),false)
-  return mocks[key]=mod.exports
+  return mocks[key]=name==="bite-surfaces"?{...mod.exports}:mod.exports
 }
-for(const name of ['troll-shadow','speaker-scale','crystal','finishes','shaders','geo','contacts','seating','dinner','props','kitchen-sink','snacks','washing','marzipan','matpakke','riskrem','cookie-plate']){
+for(const name of ['troll-shadow','speaker-scale','crystal','finishes','shaders','geo','contacts','seating','dinner','props','kitchen-sink','bite-surfaces','snacks','washing','marzipan','matpakke','riskrem','cookie-plate']){
   load(name,name==='props'?'\nexport {items}':name==='dinner'?'\nexport {plate,playerFood}\nexport function serveNow(){crockery={};settings={};action=serve;useMeal()}':'')
 }
+const recipes=new Map(),api=mocks['./bite-surfaces.js']
+if(process.env.BAKE_BITES){
+  const {bake}=load('bake-bites'),prepare=api.prepareBites
+  api.prepareBites=(g,food,key,total)=>{
+    const data=bake(g,total)
+    const header=new Uint16Array([key,data.length&65535,data.length>>>16])
+    const bytes=Buffer.concat([Buffer.from(header.buffer),Buffer.from(data.buffer)])
+    recipes.set(key,bytes)
+    api.installBites(bytes)
+    return prepare(g,food,key)
+  }
+}else api.installBites(read('bites'))
 const {world,local,Batch,cabinFrame,surface}=mocks['./geo.js']
 const {items,register,record,mountProps,initContacts,updateProps,useProp,resetProps,propActions:hooks,carryingProp}=mocks['./props.js']
 const a=new Batch(cabinFrame);a.panels=[]
@@ -43,9 +55,34 @@ function aim(x,y,z,d=.65){
 function tick(t=.05){
   return updateProps(t,local(...camera.position),true,()=>false,()=>true)
 }
+// Count directed edge uses after welding UV seams by exact position.
+function verifySolid(){
+ const mesh=scene.children.find(o=>o.isGroup&&o.children[0]?.geometry?.attributes.crumbKind).children[0]
+ const g=mesh.geometry,p=g.attributes.position,idx=g.index.array
+ const map=new Map(), edges=new Map(),keys=[]
+ for(let i=0;i<p.count;i++){
+   let k=p.getX(i)+','+p.getY(i)+','+p.getZ(i)
+   if(!map.has(k))map.set(k,i)
+   keys.push(map.get(k))
+ }
+ for(let i=0;i<idx.length;i+=3)for(let j=0;j<3;j++){
+   let a=keys[idx[i+j]],b=keys[idx[i+(j+1)%3]]
+   if(a===b)continue
+   const key=Math.min(a,b)*p.count+Math.max(a,b)
+   edges.set(key,(edges.get(key)||0)+(a>b?1:-1))
+ }
+ assert(idx.length>0 && idx.every(i=>i<p.count))
+ assert([...edges.values()].every(x=>x===0),'Open boundary or flipped face')
+ assert.equal(g.groups.reduce((sum,r)=>sum+r.count,0),idx.length)
+ if(process.env.SHADERS){
+   const m=mesh.material[1]
+   fs.writeFileSync('../bite-crumb.json',JSON.stringify([m.vertexShader,m.fragmentShader]))
+ }
+}
 function eat(n){
   for(let bite=0;bite<n;bite++){
     assert.equal(tick(.5),'Eat')
+    verifySolid()
     useProp()
     assert.equal(tick(.44),'')
     tick(.64)
@@ -74,7 +111,7 @@ function take(o,n){
   assert.equal(tick(),'Pick up '+o.food)
   useProp()
   if(process.env.SHADERS){
-    const m=scene.children.at(-1).children[0].material
+    const m=scene.children.at(-1).children[0].material[0]
     fs.writeFileSync('../bite-'+o.food+'.json',JSON.stringify([m.vertexShader,m.fragmentShader]))
   }
   eat(n)
@@ -105,7 +142,7 @@ assert.equal(tick(),'Eat')
 assert(hooks.serve)
 useProp(true);tick(.5)
 assert.equal(clean.serving.count,1)
-assert.equal(clean.serving.piece.material.uniforms.bite.value,.5)
+assert(clean.serving.piece.geometry.groups[1].count>0)
 assert.equal(tick(),'Pick up pepperkake')
 useProp();eat(1)
 assert(clean.dirty&&!clean.serving)
@@ -145,7 +182,7 @@ for(let i=0;i<8;i++){
   assert.equal(dinner.updateMeal(camera,.05,true,()=>{}),'Pick up a bite')
   dinner.useMeal(()=>{})
   if(process.env.SHADERS && i===0){
-    const m=scene.children.at(-1).children[0].material
+    const m=scene.children.at(-1).children[0].material[0]
     fs.writeFileSync('../bite-dinner.json',JSON.stringify([m.vertexShader,m.fragmentShader]))
   }
   assert.equal(dinner.playerFood.value,1-(i+1)/8)
@@ -156,3 +193,8 @@ assert.deepEqual(dinner.portions.toArray(),[1,1])
 resetProps();dinner.resetDinner()
 assert(!player.dirty && dinner.playerFood.value===1)
 console.log('Eight bites, guest reservations and restored dinner passed')
+
+if(process.env.BAKE_BITES){
+  assert.equal(recipes.size,22)
+  fs.writeFileSync('bites.gz',require('node:zlib').gzipSync(Buffer.concat([...recipes.values()]),{level:9}))
+}

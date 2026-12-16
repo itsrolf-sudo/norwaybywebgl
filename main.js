@@ -620,6 +620,7 @@ async function init() {
     tex('wine.webp'),
     tex('stock.webp'),
     tex("away.webp"),read("pepperkaker.gz"),
+    read("bites.gz").then(async bytes=>(await import("./bite-surfaces.js")).installBites(bytes)),
     preloadMedia('loft-tv.mp4', 'video/mp4'),
     preloadMedia('music-for-speaker.mp3', 'audio/mpeg'),
   ].map(async (asset, _, assets) => {

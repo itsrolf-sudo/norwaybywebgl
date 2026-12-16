@@ -1,3 +1,4 @@
+import {prepareBites,cutBite,crumbMaterial} from './bite-surfaces.js'
 import * as T from 'three'
 import {world} from './geo.js'
 import {scene,camera,U} from './main.js'
@@ -56,33 +57,13 @@ function extract(g,ids){
   sub.computeBoundingBox()
   return sub
 }
-// Retain one free program per source, including between dinner bites.
-// A piece set down for later keeps its own bite uniform.
-const spare=new WeakMap()
-function bitten(source,box){
-  const cached=spare.get(source)
-  if(cached){
-    spare.delete(source)
-    cached.uniforms.bite.value=0
-    box.getCenter(cached.uniforms.mouthCentre.value)
-    box.getSize(cached.uniforms.mouthSize.value)
-    return cached
-  }
-  const m=new T.ShaderMaterial({
-    defines:source.defines,side:T.DoubleSide,
-    uniforms:{...source.uniforms,bite:{value:0},mouthCentre:{value:box.getCenter(new T.Vector3())},
-      mouthSize:{value:box.getSize(new T.Vector3())}},
-    vertexShader:'varying vec3 morsel;uniform vec3 mouthCentre,mouthSize;\n'+source.vertexShader.replace(
-      'void main(){','void main(){morsel=(position-mouthCentre)/max(mouthSize,vec3(.000001));'),
-    fragmentShader:'varying vec3 morsel;uniform float bite;\n'+source.fragmentShader.replace(
-      'void main(){',`void main(){
-        // Scalloped cutting front in food space follows the piece through turns.
-        float x=morsel.x+.11*morsel.z;
-        float edge=morsel.z+.14*morsel.y+.087*cos(6.1*x)+.015*cos(44.*x)+.006*sin(121.*x);
-        if(bite>0. && edge>.555-1.16*bite)discard;
-        if(!gl_FrontFacing){gl_FragColor=vec4(.154,.064,.023,1.);return;}`)
-  })
-  return m
+const skins=new WeakMap()
+function skin(source){
+  if(!skins.has(source))skins.set(source,new T.ShaderMaterial({
+    defines:source.defines,side:T.DoubleSide,uniforms:source.uniforms,
+    vertexShader:source.vertexShader,fragmentShader:source.fragmentShader
+  }))
+  return skins.get(source)
 }
 function take(o,i){
   if(held || o.taken?.has(i))return
@@ -104,7 +85,7 @@ function take(o,i){
     refreshContact(o)
     actions.soil(o)
   }
-  hold(part,mesh,o.food,bites[o.food])
+  hold(part,mesh,o.food,bites[o.food],i)
 }
 // The player's course uses the same bite order as the instanced dinner
 // shader. Extract one component, leaving the two guest instances untouched.
@@ -139,12 +120,14 @@ export function dinnerBite(plate,pose,portion){
   }
   const source=new T.Mesh(g,plate.material)
   source.applyMatrix4(pose)
-  hold(part,source,'dinner',1)
+  hold(part,source,'dinner',1,number)
   return true
 }
-function hold(part,mesh,food,total){
+function hold(part,mesh,food,total,index){
   const center=part.boundingBox.getCenter(new T.Vector3())
-  const piece=new T.Mesh(part,bitten(mesh.material,part.boundingBox))
+  const key=({pepperkake:0,dinner:16,riskrem:32,"marzipan pig":33,"brunost toast":34})[food]+index
+  const cuts=prepareBites(part,food,key,total)
+  const piece=new T.Mesh(part,[skin(mesh.material),crumbMaterial()])
   piece.position.copy(center).negate()
   pivot.position.copy(mesh.localToWorld(center))
   pivot.quaternion.copy(mesh.quaternion)
@@ -153,7 +136,7 @@ function hold(part,mesh,food,total){
   pivot.add(piece)
   scene.add(pivot)
   const size=part.boundingBox.getSize(v).multiply(mesh.scale)
-  held={piece,source:mesh.material,height:size.y,start:pivot.position.clone(),rotation:pivot.quaternion.clone(),scale:mesh.scale.clone(),
+  held={piece,source:part,cuts,extent:size.length()*.5,height:size.y,start:pivot.position.clone(),rotation:pivot.quaternion.clone(),scale:mesh.scale.clone(),
     radius:.5*Math.max(size.x,size.z),food,total,count:0,lift:0,eating:0}
   hStart()
   tableSound(pivot.position,'ceramic')
@@ -189,7 +172,7 @@ function putOn(o){
   h.start.copy(pivot.position)
   h.fromRotation=pivot.quaternion.clone()
   const box=h.piece.geometry.boundingBox
-  h.restY=(o.food==='riskrem'?.011:.0096)+(box.max.y-box.min.y)*h.scale.y*.5
+  h.restY=(o.food==='riskrem'?.011:.0096)-(box.min.y+h.piece.position.y)*h.scale.y
 }
 function placeServing(h,dt){
   const o=h.placing
@@ -258,8 +241,6 @@ function release(){
   pivot.remove(held.piece)
   pivot.removeFromParent()
   held.piece.geometry.dispose()
-  if(spare.has(held.source))held.piece.material.dispose()
-  else spare.set(held.source,held.piece.material)
   hide(cast)
   held=null
   actions.busy=false
@@ -296,7 +277,11 @@ export function snackTick(dt,clean){
     const before=h.eating
     h.eating+=dt
     if(before<.41 && h.eating>=.41){
-      h.piece.material.uniforms.bite.value=++h.count/h.total
+      if(++h.count<h.total){
+        const next=cutBite(h.source,h.cuts)
+        h.piece.geometry.dispose()
+        h.piece.geometry=next
+      }
       tableSound(camera.position,sound[h.food]||'chew')
     }
     if(before<.69 && h.eating>=.69)tableSound(camera.position,'chew')
@@ -307,7 +292,11 @@ export function snackTick(dt,clean){
   }
   const bite=ease(h.eating,0,.43)*(1-ease(h.eating,.55,.96))
   const fit=Math.max(.32,h.radius*1.38/(camera.aspect*Math.tan(camera.fov*Math.PI/360)))
-  end.set(.075*(1-bite),-.103+.046*bite,-fit*(1-bite)-.058*bite).applyQuaternion(camera.quaternion).add(camera.position)
+  // Approach below the sightline, leaving enough depth for the entire
+  // rotating bite even at the closest point of the animation.
+  const mouth=camera.near+.006+h.extent
+  end.set(.075*(1-bite),-.103*(1-bite)-(.052+h.extent*.75)*bite,-fit*(1-bite)-mouth*bite)
+    .applyQuaternion(camera.quaternion).add(camera.position)
   pivot.position.lerpVectors(h.start,end,f);pivot.position.y+=.08*Math.sin(Math.PI*f)
   pivot.quaternion.copy(h.rotation).slerp(goal.copy(camera.quaternion).multiply(tilt),f)
   pivot.rotateX(bite*.46)

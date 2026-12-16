@@ -79,7 +79,7 @@ export function matpakke(a, x, y, z) {
           idx.push(...(side?quad.reverse():quad))
         }
         if(side){
-          const connect=(a,b)=>idx.push(a,b,b-layer,b-layer,a-layer,a)
+          const connect=(a,b)=>idx.push(b,a,a-layer,a-layer,b-layer,b)
           if(i&&j===0)connect(k-row,k)
           if(i&&j===m)connect(k,k-row)
           if(j&&i===0)connect(k,k-1)
