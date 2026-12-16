@@ -1,0 +1,74 @@
+import * as T from 'three'
+import fs from 'node:fs'
+import assert from 'node:assert/strict'
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+
+// Use the shipped skin, clip and LOD in Node. Image transcoding and actual
+// draws require a graphics context, so stub only these and file transport.
+const b=fs.readFileSync('troll.glb'),len=b.readUInt32LE(12)
+const j=JSON.parse(b.subarray(20,20+len))
+assert.equal(j.images.length,3)
+assert(j.images.every(img=>img.mimeType==='image/ktx2'))
+delete j.textures;delete j.images;j.materials=[{}]
+b.fill(32,20,20+len);b.write(JSON.stringify(j),20)
+const lod=fs.readFileSync('troll.lod')
+const U={moonDir:{value:new T.Vector3(-.381,.373,-1).normalize()},trollMatrix:{value:new T.Matrix4()}}
+for(const name of ['dusk','trollScale','trollDepth','trollFade'])U[name]={value:0}
+let loads=0,draws=0
+class Loader extends GLTFLoader{
+  async loadAsync(){
+    loads++
+    return this.parseAsync(b.buffer.slice(b.byteOffset,b.byteOffset+b.length),'')
+  }
+}
+class Basis{
+  setWorkerLimit(){return this}
+  detectSupport(){return this}
+  dispose(){}
+}
+const gl={compileAsync:async()=>{},getRenderTarget(){},setRenderTarget(){},render(model){
+  draws++
+  model.updateMatrixWorld()
+  const {geometry,skeleton}=model.getObjectByProperty('isSkinnedMesh',true)
+  assert.equal(geometry.index.count,9462*3)
+  assert(geometry.index.array.every(i=>i<geometry.attributes.footing.count))
+  skeleton.update()
+  assert(skeleton.boneMatrices.every(Number.isFinite))
+}}
+const scene=new T.Scene(),camera=new T.PerspectiveCamera(46,2,.055,16500)
+const code=fs.readFileSync('troll.js','utf8').replace(/^import .*$/gm,'').replaceAll('export ','')
+const test=new Function('T','U','camera','scene','gl','MeshoptDecoder','GLTFLoader','KTX2Loader','fetch',
+  'const trollShadow="",resources={};'+code+';return {encounter,resetEncounter,center,ready:()=>pending}')(
+  T,U,camera,scene,gl,MeshoptDecoder,Loader,Basis,async()=>new Response(lod))
+function tick(t,phase,face=true){
+  U.dusk.value=phase
+  camera.lookAt(face?test.center:new T.Vector3(3,1,-40))
+  camera.updateMatrixWorld()
+  test.encounter(t)
+}
+for(let cycle=0;cycle<3;cycle++){
+  camera.position.set(6,1.7,-19)
+  tick(0,0)
+  tick(20,.85)
+  await test.ready()
+  assert.equal(scene.children.length,1)
+  const model=scene.children[0], mesh=model.getObjectByProperty('isSkinnedMesh',true)
+  tick(21,.999)
+  tick(22,1)
+  assert(!model.visible)
+  tick(24,1)
+  assert(model.visible&&U.trollFade.value>0&&U.trollFade.value<1)
+  assert.equal(mesh.geometry.index.count,41816*3)
+  const n=draws
+  tick(26,1,false)
+  assert(!model.visible&&draws===n&&U.trollFade.value===0)
+  camera.position.z=-60
+  tick(36,1)
+  assert.equal(U.trollScale.value,.5)
+  assert.equal(U.trollFade.value,1)
+  test.resetEncounter()
+  assert(!model.visible&&U.trollFade.value===0)
+}
+assert.equal(loads,1)
+console.log('Three midnight cycles, culling, LOD, shadow poses and rewind passed')

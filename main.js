@@ -116,6 +116,7 @@ add({
   shadowStep: 86/shadowSize,
   shadowRise: 52/shadowSize,
   ...guestUniforms(shadows.depthTexture),
+  trollDepth: shadows.depthTexture, trollMatrix: new T.Matrix4(), trollScale:1, trollFade:0,
   stagDepth: shadows.depthTexture,
   stagMatrix: new T.Matrix4().makeTranslation(10, 0, 0).multiply(new T.Matrix4().makeScale(0,0,0)),
   hdr: img.texture,
@@ -275,6 +276,7 @@ export function updateShadow(view=light,tile=U.shadowPair.value.x) {
     scene.add(near)
   }
 }
+let nightVisitor
 let updateChristmas, updateFlock, updateDrinks, updateDeer
 function draw(t, previewPhase = false) {
   if (paused()) return
@@ -307,6 +309,7 @@ function draw(t, previewPhase = false) {
     screen(cm, weather)
     weatherDirty = false
   }
+  nightVisitor?.encounter(t)
   renderGuestShadows(gl,U,camera,software || scale<.85 || navigator.maxTouchPoints>0)
   gl.setRenderTarget(img)
   lodge.bedroomVisibility(camera.position)
@@ -831,6 +834,7 @@ async function init() {
   updateFlock = valleyFlock(scene,U)
   explorer = await import('./explore.js')
   explorer.setupFloor()
+  nightVisitor = await import("./troll.js")
   const loadPet = import('./companion.js').then(async ({ companion }) => {
     pet = await companion(await read('companion.glb.gz'))
     if (DEBUG) window.pet = pet
@@ -907,6 +911,7 @@ init().catch((e) => {
 })
 
 export function resetDaylight(){
+  nightVisitor?.resetEncounter()
   U.doorPose.value.set(0,1,0,-10.9)
   U.fittings.value.set(0,0)
   time=U.tm.value=0

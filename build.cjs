@@ -12,7 +12,7 @@ const code = esbuild.buildSync({
 let files = {}
 for (const n of [
   'family0.glb','family1.glb','family2.glb','family0.lod','family1.lod','family2.lod','basis_transcoder.js','basis_transcoder.wasm',
-  'deer.glb','deer.lod',
+  'deer.glb','deer.lod','troll.glb','troll.lod',
   'companion.glb.gz',
   'vinyl.gz', 'vinyl.jpg', 'vinyl-detail.jpg',
   'desktop.jpg',

@@ -1,0 +1,176 @@
+import { trollShadow } from "./troll-shadow.js"
+// Distant, non-colliding encounter. The only time source is the dinner cycle.
+import * as T from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js'
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { camera, gl, scene, U } from './main.js'
+
+// Matched against the two peaks on the southwest skyline. Coordinates are
+// in world space, independent of the rotated cabin and its collision grid.
+const origin = new T.Vector3(-27.207, -6.49, 30.001)
+const size = 11.39
+const center = origin.clone().add(new T.Vector3(0, .925 * size, 0))
+const bounds = new T.Sphere(center, 13.7)
+const clip = new T.Matrix4(), frustum = new T.Frustum()
+const vertex = `
+#include <skinning_pars_vertex>
+attribute vec4 joints_1, weights_1;
+attribute float footing;
+varying vec3 wp, wn;
+varying vec2 tex;
+void main(){
+  #include <skinbase_vertex>
+  // GLTFLoader normalizes the first four influences independently. Restore
+  // their share before blending the remaining nonzero weights in this rig.
+  mat4 pose=boneMatX*skinWeight.x+boneMatY*skinWeight.y+boneMatZ*skinWeight.z+boneMatW*skinWeight.w;
+  pose*=1.-dot(weights_1,vec4(1.));
+  for(int i=0;i<4;i++)if(weights_1[i]>0.)pose+=weights_1[i]*getBoneMatrix(joints_1[i]);
+  mat4 frame=modelMatrix*bindMatrixInverse*pose*bindMatrix;
+  wp=(frame*vec4(position,1.)).xyz;
+  wp.y+=footing/64.;
+  wn=mat3(frame)*normal;
+  tex=uv;
+  gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
+}`
+const fragment = `
+uniform sampler2D stone,relief,orm,weather;
+uniform vec3 solar,skyRatio,sunTint;
+uniform float trollFade;
+varying vec3 wp,wn;
+varying vec2 tex;
+${trollShadow}
+void main(){
+  vec3 n=normalize(wn),v=normalize(cameraPosition-wp);
+  vec3 dx=dFdx(wp),dy=dFdy(wp);
+  vec2 a=dFdx(tex),b=dFdy(tex);
+  vec3 r=cross(dy,n),s=cross(n,dx);
+  vec3 t=r*a.x+s*b.x,u=r*a.y+s*b.y;
+  float k=inversesqrt(max(1.e-22,max(dot(t,t),dot(u,u))));
+  vec3 detail=texture2D(relief,tex).xyz*2.-1.;
+  vec3 N=normalize(detail.z*n+k*(detail.x*t+detail.y*u));
+  vec3 base=texture2D(stone,tex).rgb;
+  vec2 rm=texture2D(orm,tex).gb;
+  float rough=clamp(rm.x,.32,1.);
+  vec3 halfDir=normalize(v+solar);
+  float nh=max(0.,dot(N,halfDir)),nl=max(0.,dot(N,solar));
+  float alpha=rough*rough;
+  float denom=nh*nh*(alpha*alpha-1.)+1.;
+  float spec=alpha*alpha/(3.14159*denom*denom+.001);
+  vec3 F=mix(vec3(.04),base,rm.y);
+  F+=(1.-F)*pow(1.-max(0.,dot(halfDir,v)),5.);
+  float sky=.19+.12*N.y;
+  float cloud=texture2D(weather,(wp.xz-wp.y*vec2(-.52,-1.)/.322)/5600.+.5).r;
+  vec3 ambient=skyRatio*(base*sky+F*.22*pow(1.-abs(dot(N,v)),3.));
+  float lit=trollVisibility(wp+n*.075);
+  vec3 direct=sunTint*nl*mix(.35,1.,cloud)*lit*(3.36*base*(1.-rm.y)+spec*F);
+  gl_FragColor=vec4(ambient+direct,trollFade);
+}`
+
+async function prepare(){
+  const manager=new T.LoadingManager().setURLModifier(url=>resources[url]||url)
+  const basis=new KTX2Loader(manager).setWorkerLimit(1).detectSupport(gl)
+  const loader=new GLTFLoader(manager).setKTX2Loader(basis).setMeshoptDecoder(MeshoptDecoder)
+  const [{scene:model,animations},bytes]=await Promise.all([
+    loader.loadAsync('troll.glb').finally(()=>basis.dispose()),
+    fetch(resources['troll.lod']).then(r=>r.arrayBuffer())
+  ])
+  const mesh=model.getObjectByProperty('isSkinnedMesh',true)
+  const mixer=new T.AnimationMixer(model)
+  mixer.clipAction(animations[0]).play()
+  mixer.update(0)
+  model.position.copy(origin)
+  model.rotation.y=2.38
+  model.scale.setScalar(size)
+  model.updateMatrixWorld(true)
+  const high=mesh.geometry, low=new T.BufferGeometry()
+  const indices=new Uint32Array(new DataView(bytes).getUint32(0,true))
+  // The LOD stream ends with a signed byte per shared vertex. These
+  // snow offsets were sampled on the terrain triangles in the idle pose.
+  const feet=bytes.byteLength-high.attributes.position.count
+  MeshoptDecoder.decodeIndexBuffer(new Uint8Array(indices.buffer),indices.length,4,new Uint8Array(bytes,4,feet-4))
+  low.setIndex(new T.BufferAttribute(new Uint16Array(indices),1))
+  high.setAttribute('footing',new T.BufferAttribute(new Int8Array(bytes,feet),1))
+  for(const [name,attr] of Object.entries(high.attributes))low.setAttribute(name,attr)
+  const original=mesh.material
+  const material=new T.ShaderMaterial({
+    vertexShader:vertex,fragmentShader:fragment,transparent:true,
+    uniforms:{...U,stone:{value:original.map},relief:{value:original.normalMap},orm:{value:original.roughnessMap}}
+  })
+  mesh.material=material
+  original.dispose()
+  mesh.renderOrder=-100
+  mesh.frustumCulled=false // Conservative animated sphere tested before the mixer.
+  model.visible=false
+  const caster=new T.ShaderMaterial({vertexShader:vertex,fragmentShader:'void main(){gl_FragColor=vec4(0.);}',side:T.DoubleSide,colorWrite:false})
+  // Prepare both programs while the model is detached from the world.
+  await gl.compileAsync(model,camera,scene)
+  mesh.material=caster
+  await gl.compileAsync(model,camera,scene)
+  mesh.material=material
+  scene.add(model)
+  const maxSize=navigator.maxTouchPoints>0?384:512
+  const depth=new T.DepthTexture(maxSize,maxSize,T.UnsignedShortType)
+  depth.compareFunction=T.LessEqualCompare
+  depth.minFilter=depth.magFilter=T.LinearFilter
+  const tile=new T.WebGLRenderTarget(maxSize,maxSize,{format:T.RedFormat,depthTexture:depth})
+  tile.scissorTest=true
+  const lens=new T.OrthographicCamera(-14,14,14,-14,.1,130)
+  lens.position.copy(center).addScaledVector(U.moonDir.value,30)
+  lens.lookAt(center)
+  lens.updateMatrixWorld()
+  U.trollMatrix.value.multiplyMatrices(lens.projectionMatrix,lens.matrixWorldInverse)
+  let last=-Infinity,far=false
+  function cast(){
+    const prev=gl.getRenderTarget(),pixels=maxSize*(far?.5:1)
+    tile.viewport.set(0,0,pixels,pixels)
+    tile.scissor.copy(tile.viewport)
+    U.trollScale.value=pixels/maxSize
+    try{
+      mesh.material=caster
+      mesh.geometry=low
+      gl.setRenderTarget(tile)
+      gl.render(model,lens)
+      U.trollDepth.value=depth
+    }finally{
+      gl.setRenderTarget(prev)
+      mesh.material=material
+      mesh.geometry=far?low:high
+    }
+  }
+  return (elapsed,visible)=>{
+    model.visible=visible
+    if(!visible){last=-Infinity;return}
+    const distance=camera.position.distanceTo(center)
+    const next=distance>(far?72:80)
+    if(elapsed-last<1/(next?15:30)&&far===next)return
+    far=next
+    mixer.setTime(elapsed%animations[0].duration)
+    model.updateMatrixWorld(true)
+    cast()
+    last=elapsed
+  }
+}
+let pending,actor,midnight
+export function encounter(time){
+  const phase=U.dusk.value
+  if(phase>=.8&&!pending){
+    pending=prepare().then(fn=>{actor=fn}).catch(e=>console.warn('Mountain encounter unavailable',e))
+  }
+  if(phase<1){
+    if(midnight!==undefined)resetEncounter()
+    return
+  }
+  if(!actor)return
+  midnight??=time
+  const elapsed=time-midnight
+  frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+  const visible=elapsed>0&&frustum.intersectsSphere(bounds)
+  U.trollFade.value=visible?T.MathUtils.smoothstep(elapsed,0,9):0
+  actor(elapsed,visible)
+}
+export function resetEncounter(){
+  midnight=undefined
+  actor?.(0,false)
+  U.trollFade.value=0
+}

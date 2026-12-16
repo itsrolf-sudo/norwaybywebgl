@@ -1,3 +1,4 @@
+import { trollShadow } from './troll-shadow.js'
 import { crystal } from './crystal.js'
 import { definitions, materials } from './finishes.js'
 import * as T from 'three'
@@ -364,6 +365,8 @@ uniform vec4 focusPoint;
 uniform vec3 focusScale;
 #endif
 #ifdef GROUND
+${trollShadow}
+uniform float trollFade;
 uniform sampler2DShadow stagDepth;
 uniform mat4 stagMatrix;
 #endif
@@ -579,6 +582,7 @@ void main(){
  vec3 plane=normalize(N);
  float occ=surfaceShadow(w,plane);
  #ifdef GROUND
+ if(trollFade>0.)occ*=mix(1.,trollVisibility(w),trollFade);
  vec3 stag=(stagMatrix*vec4(w,1.)).xyz*.5+.5;
  if(all(lessThan(abs(stag-.5),vec3(.49)))){
    vec2 stepUV=vec2(.003, .0015);
