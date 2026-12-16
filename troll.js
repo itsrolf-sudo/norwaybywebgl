@@ -165,6 +165,8 @@ async function prepare(){
   }
 }
 let pending,actor,midnight,fadeAt,departed=false
+// Midnight is set on actual spawn and survives culling and departure.
+export function hasSpawned(){return midnight!==undefined}
 // returning is latched by leavePatio. Wait until both bodies have
 // cleared the slider, even if the player blocks one guest on the deck.
 function indoors(g){

@@ -293,7 +293,6 @@ function draw(t, previewPhase = false) {
   updateChristmas?.(camera)
   updateDrinks?.(camera)
   updateFlock?.(t,camera)
-  updateDeer?.(t)
   U.tm.value = t
   updateTorches?.(t,camera.position,camera.quaternion)
   updateVision(U.wineVision.value, U.wineOptics.value, performance.now() * .001, camera.quaternion)
@@ -311,6 +310,7 @@ function draw(t, previewPhase = false) {
     weatherDirty = false
   }
   nightVisitor?.encounter(t, explorer.movingFamily())
+  updateDeer?.(t,nightVisitor?.hasSpawned())
   renderGuestShadows(gl,U,camera,software || scale<.85 || navigator.maxTouchPoints>0)
   gl.setRenderTarget(img)
   lodge.bedroomVisibility(camera.position)

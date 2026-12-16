@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { camera, gl, scene, V, U } from './main.js'
-import { world, clamp, obstacle } from './geo.js'
+import { world, clamp, rounds } from './geo.js'
 import { ground } from './land.js'
 import { cabinSkin } from './companion.js'
 
@@ -111,7 +111,9 @@ export async function mountDeer() {
   model.rotation.y = -0.39 - 0.86
   model.scale.setScalar(0.96 * 1.15)
   scene.add(model)
-  obstacle(model.position.x, model.position.z, 0.45 * 1.15)
+  const collider={x:model.position.x,z:model.position.z,r:.45*1.15}
+  rounds.push(collider)
+  let hidden=false
   const { shadow, offsets } = grounding(model)
   const { points, phase } = vapor()
   const face = new T.Vector3()
@@ -202,7 +204,21 @@ export async function mountDeer() {
     twitch = 4,
     side = 1,
     look = 6
-  return (t) => {
+  return (t, trollSpawned=false) => {
+    if (hidden !== trollSpawned) {
+      hidden=trollSpawned
+      if (hidden) {
+        model.visible=shadow.visible=points.visible=false
+        const index=rounds.indexOf(collider)
+        if(index>=0)rounds.splice(index,1)
+        // Reject the cached depth tile even when the deer was off camera.
+        U.stagMatrix.value.makeScale(0,0,0).setPosition(10,0,0)
+      } else {
+        rounds.push(collider)
+        last=Infinity
+      }
+    }
+    if(hidden)return
     if (t < last) { last=castTime=-Infinity; blink=3; twitch=4; side=1; look=6 }
     const d = camera.position.distanceTo(center)
     camera.updateMatrixWorld()
