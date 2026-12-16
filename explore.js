@@ -245,7 +245,6 @@ function mark(pos,x,y,z,dy=0,strength=1) {
 }
 // Share the selection pass's world position without changing the aim prompt.
 const feedTarget=world(bowl.x,.04,bowl.z)
-const musicTarget=world(4.06,.578*a9Scale-.0015,-1.12)
 function guideTarget(pos,x,y,z,dy=0){
   U.taskTarget.value.set(pos.x,pos.y+dy,pos.z,U.taskTarget.value.w)
   U.taskScale.value.set(1/x,1/y,1/z)
@@ -265,8 +264,6 @@ function guideChecklist(time){
     case 'groceries': groceryGuide(guideTarget);break
     case 'food': U.servingCue.value=pulse;break
     case 'wine': servingGuide(guideTarget,pulse);break
-    case 'lights': guideTarget(switches[0].position,.042,.06,.058);break
-    case 'music': guideTarget(musicTarget,.54,.67,.36);break
   }
   if(!U.taskScale.value.x)target.w=0
 }

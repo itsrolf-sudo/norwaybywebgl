@@ -2,7 +2,6 @@ import { wineAudio } from './wine-audio.js'
 import { intensity } from './wine-vision.js'
 let updateHearing
 import { speech } from './speech.js'
-import { complete } from './checklist.js'
 import { fires } from './effects.js'
 import { V, U, camera } from './main.js'
 let music, soundtrack, musicBus,
@@ -322,7 +321,6 @@ export function toggleSpeaker(position) {
   if (!player) {
     player = new Audio(resources['music-for-speaker.mp3'])
     player.loop = true
-    player.addEventListener('playing', () => { if (speakerOn) complete('music') })
     const pan = ctx.createPanner()
     pan.refDistance = 1.4
     pan.rolloffFactor = 0.75
