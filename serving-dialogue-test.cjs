@@ -53,7 +53,7 @@ async function test(){
   at(0);at(14.99);assert(!end)
   at(15);release();end()
   assert.equal(lines.at(-1),12)
-  for(const id of [12,13,14]){
+  for(const id of [12,13,14,15]){
     const pcm=require('node:child_process').execFileSync('ffmpeg',['-v','error','-i',
       'guest-'+id+'.mp3','-ar','16000','-ac','1','-f','s16le','-'])
     const env=Buffer.from(speech[id],'base64')

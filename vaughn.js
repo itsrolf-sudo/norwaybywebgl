@@ -2,7 +2,7 @@ import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { block } from './geo.js'
 
-const placements = [
+export const placements = [
   [-6.876, 1.722, 1.071],
   [-3.19, 1.319, -0.732],
   [-1.826, 2.076, -1.189],
