@@ -44,3 +44,22 @@ for(const strength of [.49,-.51]){
  assert.equal(anchor.getX(item.shadowId),1)
 }
 console.log('Nine utensils, repeated vessel tilt and removal, round and rectangular contacts passed')
+
+// Remove each layer in turn. Remaining books must move their own contacts,
+// and a reset must restore all three without allocating duplicate shadows.
+for(let layer=0;layer<3;layer++){
+  const props=new Function('T','cabinFrame','project','hide','DEBUG',read('props')+
+    '\nreturn {register,initContacts,resetProps,pick(o){target=o;useProp()}}')(T,cabinFrame,api.project,api.hide,false)
+  const books=[0,1,2].map(i=>props.register('book',new T.Vector3(.112,.444+i*.04,-3.39),.16,.12,.04,()=>{}))
+  props.initContacts()
+  const count=geometry.instanceCount
+  props.pick(books[layer])
+  books.forEach(({shadowId},i)=>{
+    const expected=i===layer?-100:.444+.04*(i>layer?i-1:i)
+    assert(Math.abs(anchor.getY(shadowId)-expected)<1e-5)
+  })
+  props.resetProps()
+  assert.equal(geometry.instanceCount,count)
+  books.forEach(({shadowId},i)=>assert(Math.abs(anchor.getY(shadowId)-(.444+.04*i))<1e-5))
+}
+console.log('Book stack pickup, settlement and reset passed')
