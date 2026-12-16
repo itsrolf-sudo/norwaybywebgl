@@ -27,6 +27,7 @@ import { hearth } from './hearth.js'
 import { kitchenBin } from './bin.js'
 import { monstera } from './monstera.js'
 import { patioChairs } from './vaughn.js'
+import { cookiePlate } from './cookie-plate.js'
 import { marzipan } from './marzipan.js'
 import { brunost } from './brunost.js'
 import { bonsaiSofa } from './sofa.js'
@@ -97,7 +98,7 @@ export function bedroomVisibility(eye) {
   // bed from this part of the lodge. Always include it in the solar pass.
   bedding.visible = !(p.z > -9.92 && p.x > -8.95 && p.x < 3.27 && p.y < 3.1 && p.y > 0.04)
 }
-export function lodge(samples, sculpture, circuits) {
+export function lodge(samples, sculpture, circuits, cookies) {
   let a = new Batch(cabinFrame),
     b = new Batch(cabinFrame)
   a.panels = []
@@ -1224,6 +1225,12 @@ export function lodge(samples, sculpture, circuits) {
       v = V()
     for (let i of bed.index.array) bounds.expandByPoint(v.fromBufferAttribute(pos, i))
     bed.boundingSphere = bounds.getBoundingSphere(new T.Sphere())
+    const tray=cookiePlate(cookies,surface({LODGE:1,MOVED_PROP:1},{side:T.FrontSide}))
+    const home=V(-.04,3.581,-7.875)
+    tray.position.copy(world(...home))
+    tray.rotation.y=Math.PI-.39+.08
+    scene.add(tray)
+    register("pepperkaker",home,.14,.14,.043,pos=>tray.position.copy(pos))
     const dessert=riskrem()
     scene.add(dessert)
     register("dessert",V(1.097,.502,-14.922),.111,.111,.104,pos=>dessert.position.copy(pos),{contact:true})

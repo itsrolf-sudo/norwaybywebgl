@@ -583,7 +583,7 @@ async function init() {
     detail,
     field,
     heights,
-    powder, spruceTips, grocery, dinnerData, dinnerMap, frostData, frostColor, frostNormal, riskremMap, wine, stock, away,
+    powder, spruceTips, grocery, dinnerData, dinnerMap, frostData, frostColor, frostNormal, riskremMap, wine, stock, away, cookies,
   ] = await Promise.all([
     tex('desktop.jpg'),
     tex('joinery.jpg', true),
@@ -619,7 +619,7 @@ async function init() {
     tex('riskrem.webp'),
     tex('wine.webp'),
     tex('stock.webp'),
-    tex("away.webp"),
+    tex("away.webp"),read("pepperkaker.gz"),
     preloadMedia('loft-tv.mp4', 'video/mp4'),
     preloadMedia('music-for-speaker.mp3', 'audio/mpeg'),
   ].map(async (asset, _, assets) => {
@@ -791,7 +791,7 @@ async function init() {
   // The sculpture is baked last, but culled separately at runtime.
   const vinylStart = samples.length - 3 * new DataView(vinylData.buffer).getUint16(0, true)
   const split = circuits.length - (samples.length - vinylStart) / 3
-  lodge.lodge(samples.subarray(0, vinylStart), undefined, circuits.subarray(0, split))
+  lodge.lodge(samples.subarray(0, vinylStart), undefined, circuits.subarray(0, split), cookies)
   ;(await import("./jul.js")).jul()
   counterDinner(dinnerData, geo, scene, U.mealState)
   const { displayVinyl } = await import('./vinyl.js')

@@ -578,22 +578,37 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    if(m==51.){
      // Underglaze pine sprigs and clusters of three berries. Lathe U
      // repeats exactly at the seam. V is signed radius in millimetres.
-     float r=uv.y;
+     // Batch flips the lathe V coordinate. The loft service carries a
+     // second U offset to select the narrower gilt border.
+     bool gilt=uv.x>1.5;
+     float r=1.-uv.y;
      float aa=clamp(fwidth(r)*.48,.24,1.5);
      if(r>100.){
-       float x=abs(fract(uv.x*8.+.5)-.5)*94.;
+       float x=abs(fract(uv.x*(gilt?6.:8.)+.5)-.5)*(gilt?125.:94.);
        float y=r-119.-.002*x*x;
        float branch=max(abs(y)-.52,x-34.);
        float dx=mod(x+3.,5.4)-2.7;
        float leaf=max(length(vec2((dx-.63*abs(y)+2.3)*.83,(abs(y)-3.)*.32))-1.,abs(x-17.)-15.);
        float green=(1.-smoothstep(-aa,aa,min(leaf,branch)))*(1.-smoothstep(.85,2.7,aa));
+       if(gilt){
+         // Short secondary sprays fan out along the gold service.
+         vec2 q=vec2(x-19.,abs(y)-4.);
+         float needle=abs(fract(.31*q.x-.23*q.y)-.5);
+         float spray=length(vec2(q.x*.068,(q.y-.24*q.x)*.235));
+         green=max(green,(1.-smoothstep(.72,1.04,spray))*(.25+.52*(1.-smoothstep(.08,.38,needle))));
+       }
        base=mix(base,vec3(.063,.148,.036),green);
        vec2 b=vec2(x-36.,y);
        float berry=min(length(b-vec2(3.,0.)),length(vec2(b.x+1.,abs(b.y)-3.1)));
-       float red=min(berry-1.81,abs(r-137.)-1.12);
+       float red=gilt?berry-1.81:min(berry-1.81,abs(r-137.)-1.12);
        base=mix(base,vec3(.55,.012,.008),1.-smoothstep(-aa,aa,red));
      }
      rough=.265;strength=0.;shine=.066;
+     if(gilt){
+       float gold=1.-smoothstep(-aa,aa,abs(r-138.)-.83);
+       base=mix(base,vec3(.76,.392,.072),gold);
+       shine+=.36*gold;
+     }
    }else{
      // Stable, object-local microrelief from the existing compressed
      // normal/height atlas, with a finer temper on dipped chocolate.
@@ -605,6 +620,13 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
      strength=glaze?.075:m==56.?.86:.41;
      shine=glaze?.071:.036;
      fuzz=m==56.?.18:.04;
+     if(m==54. && uv.x>9.){
+       vec3 crumb=texture(twill,uv*3.47).rgb;
+       float pores=crumb.b-.5;
+       base*=clamp(.99+.72*grit+pores*.84,.45,1.42);
+       dat.rg+=.63*(crumb.rg-.5);
+       rough=.73+.19*pores;strength=.92;shine=.024;
+     }
    }
  }else if(m>=47. && m<=50.){
    // Original printed artwork on the paper, with fine independent grain.
