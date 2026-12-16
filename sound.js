@@ -830,8 +830,8 @@ export function mountainBreath(position, strength) {
     if (mountainLoop) {
       const {source, gain} = mountainLoop
       if (mountainLoop.stopAt === undefined) {
-        gain.setTargetAtTime(0, now, .14)
-        mountainLoop.stopAt = now + 1.1
+        gain.setTargetAtTime(0, now, .055)
+        mountainLoop.stopAt = now + .4
         mountainLoop.last = -1
       }
       // A quick step outside reverses the fade on the same source.
@@ -842,7 +842,7 @@ export function mountainBreath(position, strength) {
     return
   }
   if (!mountainClip) {
-    loadingMountain ??= fetch(resources['mountain-breath.mp3'])
+    loadingMountain ??= fetch(resources['troll-breath.mp3'])
       .then(r => r.arrayBuffer()).then(bytes => ctx.decodeAudioData(bytes))
       .then(buffer => { mountainClip = buffer })
       .catch(e => console.warn('Mountain audio unavailable', e))
@@ -854,10 +854,10 @@ export function mountainBreath(position, strength) {
     source.buffer = mountainClip
     source.loop = true
     filter.type = 'lowpass'
-    filter.frequency.value = 1250
+    filter.frequency.value = 1800
     filter.Q.value = -.8
     pan.setPosition(position.x, position.y, position.z)
-    pan.refDistance = 22
+    pan.refDistance = 32
     pan.rolloffFactor = 1
     level.gain.value = 0
     source.connect(filter).connect(pan).connect(level).connect(master)
@@ -873,7 +873,7 @@ export function mountainBreath(position, strength) {
   }
   mountainLoop.stopAt = undefined
   if (Math.abs(strength - mountainLoop.last) > .005) {
-    mountainLoop.gain.setTargetAtTime(.29 * strength, now, .45)
+    mountainLoop.gain.setTargetAtTime(.75 * strength, now, .45)
     mountainLoop.last = strength
   }
 }
