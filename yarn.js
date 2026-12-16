@@ -5,7 +5,7 @@ import {common} from './shaders.js'
 import {blockedByDoor} from "./bath-view.js"
 import {pantryBlocks} from "./pantry.js"
 import {cabinFrame,local,C,S,obstacles} from './geo.js'
-import {reachable,yarnSite,yarnRest} from './glass-carry.js'
+import {reachable,yarnSite,yarnRest,blockedSite} from './glass-carry.js'
 import {guestInWay} from './family.js'
 
 const probe={x:0,z:0}
@@ -162,6 +162,7 @@ export function updateYarn(dt,t,player,feet,free){
     if(yarnSite(player,site)){
       site.y+=R;action='place';return 'Place yarn ball'
     }
+    if(blockedSite)return "Aim at clear space"
     deck=feet>2.95?3.13:0
     camera.getWorldDirection(dir)
     const x=dir.x*C+dir.z*S,z=dir.z*C-dir.x*S

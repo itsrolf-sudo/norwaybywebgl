@@ -129,6 +129,7 @@ export class Batch {
         tiling * (sy > sx && sy > sz ? a + d : b + (Math.min(sx, sz) / Math.max(sx, sz)) * (a - d)),
       )
     }
+    if(this.ranges)this.ranges.push(this.i.length,offset,this.p.length/3)
     if (I) for (let j = 0; j < I.count; j++) this.i.push(I.getX(j) + offset)
     else for (let j = 0; j < P.count; j++) this.i.push(j + offset)
     return this

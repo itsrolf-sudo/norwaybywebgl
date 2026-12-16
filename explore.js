@@ -4,7 +4,7 @@ import { initCutlery } from './dining-motion.js'
 import {setupFloor,updateFloor,floorFocus,useFloor,carryingFloor,rotateFloor} from './floor-move.js'
 import {plateContact} from "./contacts.js"
 import {propActions,initContacts,refreshSettings,updateProps,carryingProp,useProp,propFocus,register} from './props.js'
-import {propSite,reachable} from './glass-carry.js'
+import {propSite,reachable,clearPlacement,releaseClear} from './glass-carry.js'
 import {mountMeals,consuming} from './dinner.js'
 let rotating=false,movePlate=false
 import {hungryEntry} from './sound.js'
@@ -297,6 +297,7 @@ function showFocus(){
 }
 function interactNearby() {
   if(resting)return
+  if((interact===1002 || interact===1004 || interact===1005) && !releaseClear())return
   if(interact===1009){
     interact=-1
     useSpa()
@@ -663,6 +664,7 @@ export function advance(dt, t, cat) {
     interact=1000
     msg=vacuum.running?'Stop MATRIX':'Start MATRIX'
   }
+  clearPlacement()
   const meal = updateMeal(camera, dt, !carryingFloor()&&!carryingProp() && !handsBusy() && !carryingWine(), tableSound)
   if (meal) {
     interact = 1001

@@ -1,3 +1,5 @@
+import {indexSurfaces} from './placement.js'
+import {yarnTops} from './glass-carry.js'
 import {floorItems} from './floor-data.js'
 import {record,mountProps,register} from './props.js'
 import { installScratcher } from './scratcher.js'
@@ -101,6 +103,7 @@ export function bedroomVisibility(eye) {
 export function lodge(samples, sculpture, circuits, cookies) {
   let a = new Batch(cabinFrame),
     b = new Batch(cabinFrame)
+  if(samples)a.ranges=[]
   a.panels = []
   let B = (...args) => a.box(...args),
     L = (...args) => a.ball(...args),
@@ -1263,6 +1266,7 @@ export function lodge(samples, sculpture, circuits, cookies) {
     for(const item of floorItems)if(item.node)item.node.userData.liveShadow=true
     scene.add(chassis)
     near.add(bedding)
+    indexSurfaces(a.ranges,pos.array,idx,cabinFrame.clone().invert(),yarnTops)
     partition(mesh, 6, 6, -19.6)
     fitBath(g, mesh.material, idx.slice(bathStart), idx.slice(lining,bathStart))
   }

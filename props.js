@@ -104,8 +104,8 @@ function active(o){return !o.active||o.active()||(o.changed&&o.label==='plate')}
 function overlap(o,x,z,w,d){
   return Math.abs(o.pos.x-x)<o.w+w+.004 && Math.abs(o.pos.z-z)<o.d+d+.004
 }
-export function occupied(x,y,z,w,d){
-  return items.some(o=>o!==held && active(o) && Math.abs(o.pos.y-y)<.18 && overlap(o,x,z,w,d))
+export function occupied(x,y,z,w,d,h=.22){
+  return items.some(o=>o!==held && active(o) && o.pos.y<y+h+.005 && o.pos.y+o.h>y-.003 && overlap(o,x,z,w,d))
 }
 function sync(o,reset=false){
   if(o.label==="sandwich plate")U.lunchBase.value.copy(o.pos)
@@ -208,7 +208,7 @@ export function updateProps(dt,p,free,site,reachable){
         return message
       }
     }
-    if(!phase && site(p,o.w,o.d,aim)){
+    if(!phase && site(p,o.w,o.d,aim,o.h)){
       to.copy(aim);focus.copy(to).applyMatrix4(cabinFrame);place=true
       return 'Place '+o.label
     }

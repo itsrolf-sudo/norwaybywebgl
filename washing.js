@@ -3,7 +3,7 @@ import {scene,camera,U} from './main.js'
 import {Batch,surface,world,cabinFrame} from './geo.js'
 import {taps} from './taps.js'
 import {sinkX,sinkZ,drainZ} from './kitchen-sink.js'
-import {propActions as hooks,refreshContact} from './props.js'
+import {propActions as hooks,refreshContact,occupied} from './props.js'
 import {retrieveServing,moveServing,dinnerBite,snackPrompt,snackTick,resetSnack} from './snacks.js'
 import {tableSound} from './sound.js'
 
@@ -226,6 +226,7 @@ function site(o,out){
   if(o.mealEmpty?.() && !o.dirty && ray.direction.y<-.08){
     const d=(o.home.y-ray.origin.y)/ray.direction.y
     if(d>0 && d<2.22 && ray.at(d,point).distanceTo(o.home)<.18){
+      if(occupied(o.home.x,o.home.y,o.home.z,o.w,o.d,o.h))return "Setting occupied"
       out.copy(o.home)
       hooks.destination=true
       return 'Return to place setting'

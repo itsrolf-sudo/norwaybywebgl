@@ -1,3 +1,4 @@
+import {obstructed} from './placement.js'
 import {fromWorld,vessel,hide,receivers} from './contacts.js'
 import {diners} from './dinner.js'
 import {occupied,reserved} from './props.js'
@@ -128,19 +129,22 @@ export function glassTarget(p,best){
 }
 
 export const placementPoint=()=>destination
-const yarnTops=[...tops,[-6.85,-9.47,.9655,4.2,.75,[
-  [-8.54,-9.312,.21,.19],[-7.711,-9.51,.37,.29],[-6.9,-9.44,.21,.24],
+export const yarnTops=[...tops,
+  [8.872,-11.96,.7665,.617,2.642,[]],
+  [7.474,-10.558,.583,1.18,.37,[]],
+  [-6.85,-9.47,.9655,4.2,.75,[
+  [-7.711,-9.51,.37,.29],[-6.9,-9.44,.21,.24],
   [-6.32,-9.76,.26,.08],[-5.635,-9.466,.465,.315]
 ]]]
 receivers(yarnTops)
 export const yarnRest=V(0,-10,0)
 export function yarnSite(p,out){
   camera.getWorldDirection(dir)
-  return site(p,.083,out)
+  return site(p,.083,out,.083,false,.148)
 }
-export function propSite(p,w,d,out){
+export function propSite(p,w,d,out,h=.29){
   camera.getWorldDirection(dir)
-  return site(p,w,out,d,true)
+  return site(p,w,out,d,true,h)
 }
 export const bottleBases=[]
 export function restoreGuestGlasses(){
@@ -153,36 +157,80 @@ export function restoreGuestGlasses(){
     rest(i)
   }
 }
-function site(p,r=.052,out=destination,rz=r,prop=false){
+let marker
+const candidate={point:V()},checkPoint=V()
+// Recheck the last green footprint against live occupancy at input time.
+// Never silently redirect the release if the camera has moved.
+export function releaseClear(){
+  if(!marker?.visible)return true
+  if(blockedSite)return false
+  const {r,rz,height,prop,point}=candidate
+  const eye=camera.position
+  camera.getWorldDirection(dir)
+  const valid=site(local(eye.x,eye.y,eye.z),r,checkPoint,rz,prop,height,true)
+  return valid && point.distanceToSquared(checkPoint)<.0001
+}
+export let blockedSite=false
+export function clearPlacement(){
+  if(marker)marker.visible=false
+  blockedSite=false
+}
+function preview(x,y,z,w,d,ok){
+  if(!marker){
+    marker=new T.Mesh(new T.RingGeometry(.88,1,48),new T.MeshBasicMaterial({
+      transparent:true,opacity:.76,depthWrite:false,depthTest:false,side:T.DoubleSide
+    }))
+    marker.rotation.order='YXZ'
+    marker.rotation.set(-Math.PI/2,-.39,0)
+    marker.layers.enable(1)
+    marker.renderOrder=90
+    scene.add(marker)
+  }
+  marker.visible=true
+  marker.position.copy(world(x,y+.007,z))
+  marker.scale.set(w,d,1)
+  marker.material.color.setHex(ok?0x35ef81:0xff3025)
+  blockedSite=!ok
+}
+function site(p,r=.052,out=destination,rz=r,prop=false,height=.22,recheck=false){
   if(dir.y>-.13)return false
   for(const [cx,cz,y,width,depth,props] of yarnTops){
     const t=(y-camera.position.y)/dir.y
     if(t<=0||t>2.22)continue
     const hitX=p.x+t*(dir.x*C+dir.z*S),hitZ=p.z+t*(dir.z*C-dir.x*S)
     if(Math.abs(hitX-cx)>width/2+.025 || Math.abs(hitZ-cz)>(depth||width)/2+.025)continue
-    // Search outward only on the targeted top, using each object's footprint.
-    for(let k=0;k<37;k++){
-    const offset=.032*Math.sqrt(k)
-    const snap=k===0 && props===dining && r===.155 && Math.hypot(hitX+7.247,hitZ+5.128)<.15
-    const x=snap?-7.247:hitX+offset*Math.cos(k*2.4),z=snap?-5.128:hitZ+offset*Math.sin(k*2.4)
+    preview(hitX,y,hitZ,r,rz,false)
+    const snap= props===dining && r===.155 && Math.hypot(hitX+7.247,hitZ+5.128)<.15
+    const x=snap?-7.247:hitX
+    let z=snap?-5.128:hitZ
+    // Snap just clear of a placemat lip if only the footprint grazes it.
+    if(props===dining){
+      const dz=z+5.128-.941*Math.round((z+5.128)/.941)
+      const gap=.2965+rz+.006-Math.abs(dz)
+      if(gap>0 && gap<.018)z+=Math.sign(dz)*gap
+    }
     const dx=Math.abs(x-cx),dz=Math.abs(z-cz)
-    if(depth ? dx+r>width*.5||dz+rz>depth*.5 : Math.hypot(dx+r,dz+rz)>width*.5)continue
-    if(props.some(([a,b,w,d,seat])=>seat===2 && U.mealState.value===2 ? false : d ? Math.abs(x-a)<w+r&&Math.abs(z-b)<d+rz : Math.hypot(Math.max(0,Math.abs(x-a)-r),Math.max(0,Math.abs(z-b)-rz))<w))continue
-    if(glasses.some((g,i)=>i!==id&&((Math.abs(g.base.y-y)<.23&&Math.abs(x-g.x)<r+.052&&Math.abs(z-g.z)<rz+.052)||(i<2&&props===dining&&Math.abs(x-g.homeX)<r+.052&&Math.abs(z-g.homeZ)<rz+.052))))continue
-    if((prop||out===destination) && Math.abs(y-yarnRest.y)<.16 && Math.hypot(x-yarnRest.x,z-yarnRest.z)<Math.max(r,rz)+.078)continue
-    if(occupied(x,y,z,r,rz)||bottleBases.some(b=>b&&Math.abs(y-b.y)<.1&&Math.abs(x-b.x)<r+.049&&Math.abs(z-b.z)<rz+.049))continue
-    if(!reachable(p,x,z,y))continue
+    if(depth ? dx+r>width*.5||dz+rz>depth*.5 : Math.hypot(dx+r,dz+rz)>width*.5)return false
+    if(props.some(([a,b,w,d,seat])=>seat===2 && U.mealState.value===2 ? false : d ? Math.abs(x-a)<w+r&&Math.abs(z-b)<d+rz : Math.hypot(Math.max(0,Math.abs(x-a)-r),Math.max(0,Math.abs(z-b)-rz))<w))return false
+    if(glasses.some((g,i)=>i!==id&&((Math.abs(g.base.y-y)<.23&&Math.abs(x-g.x)<r+.052&&Math.abs(z-g.z)<rz+.052)||(i<2&&props===dining&&Math.abs(x-g.homeX)<r+.052&&Math.abs(z-g.homeZ)<rz+.052))))return false
+    if((prop||out===destination||recheck&&carryingGlass()) && Math.abs(y-yarnRest.y)<.16 && Math.hypot(x-yarnRest.x,z-yarnRest.z)<Math.max(r,rz)+.078)return false
+    if(occupied(x,y,z,r,rz,height)||bottleBases.some(b=>b&&Math.abs(y-b.y)<.1&&Math.abs(x-b.x)<r+.049&&Math.abs(z-b.z)<rz+.049))return false
+    if(!reachable(p,x,z,y))return false
     let h=y
     if(props===dining){
       const matX=Math.abs(x+6.948)-.299
       const matZ=z+5.128-.941*Math.round((z+5.128)/.941)
       if(Math.abs(matX)<.196 && Math.abs(matZ)<.2965)h+=.006
     }
+    if(obstructed(x,h,z,r,rz,height))return false
+    if(!recheck){
+      candidate.point.set(x,h,z)
+      candidate.r=r;candidate.rz=rz;candidate.height=height;candidate.prop=prop
+    }
+    preview(x,h,z,r,rz,true)
     if(out===destination)destination.copy(world(x,h,z))
     else out.set(x,h,z)
     return true
-    }
-    return false
   }
   return false
 }
@@ -254,7 +302,7 @@ export function updateGlass(dt,p){
   if(!state){
     dir.copy(forward)
     if(site(p))return 'put'
-    if(canSip())return 'sip'
+    if(!blockedSite && canSip())return 'sip'
   }
 }
 const identity=new T.Quaternion()
