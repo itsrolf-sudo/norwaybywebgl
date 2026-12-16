@@ -45,11 +45,8 @@ export function marzipan(batch) {
   const plate=new T.LatheGeometry(profile.map(q=>new T.Vector2(...q)),88)
   const {position:p,uv}=plate.attributes
   for(let i=0;i<p.count;i++)uv.setY(i,(i%profile.length>=9?1:-1)*Math.hypot(p.getX(i),p.getZ(i)))
-  add(plate,0xfff6e9,51,(x,y,z)=>{
-    if(y<8)return 1
-    const feet=exp(-((abs(x)-40)**2)/260)*(exp(-((z-70)**2)/397)+exp(-((z+43)**2)/546))
-    return (1-.51*feet)*(1-.48*exp(-pow(x/59,4)-pow(z/81,4)))
-  })
+  add(plate,0xfff6e9,51)
+  batch.pigEnd=a.i.length
   const soft=t=>Math.sign(t)*pow(abs(t),.86)
   oval([0,54,-11],[54,45,81],almond,52,36,(x,y,z)=>[soft(x),soft(y),soft(z)],
     (x,y,z)=>1-.26*exp(-((z-40)**2)/260)*Math.min(1,y/55))

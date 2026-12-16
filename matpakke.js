@@ -22,6 +22,7 @@ export function matpakke(a, x, y, z) {
   }
   a.put(plate,0,0,0,1,1,1,0xf6ebd9,glaze)
 
+  a.sandwichEnd=a.i.length
   function mesh(vertices,indices,color,material) {
     const g=new T.BufferGeometry()
     g.setAttribute('position',new T.Float32BufferAttribute(vertices,3))

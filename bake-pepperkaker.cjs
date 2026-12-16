@@ -15,7 +15,7 @@ require('esbuild').build({
   pepperkaker(batch)
   pack(batch)
 })
-function pack({p,n,a,u,i:indices}){
+function pack({p,n,a,u,i:indices,cookieEnds}){
   // Rasterize a half-millimetre height field for local, object-space occlusion.
   const width=576,top=new Float32Array(width*width)
   const X=i=>288+p[3*i]*2000,Z=i=>288+p[3*i+2]*2000,Y=i=>p[3*i+1]*1000
@@ -59,7 +59,9 @@ function pack({p,n,a,u,i:indices}){
     remap.push(seen.get(key))
   }
   if(records.length>=65536)throw Error('Index overflow')
-  const count=Buffer.alloc(4)
+  const count=Buffer.alloc(8+cookieEnds.length*4)
+  count.writeUInt32LE(cookieEnds.length,4)
+  cookieEnds.forEach((end,i)=>count.writeUInt32LE(end,8+i*4))
   count.writeUInt32LE(records.length)
   const packed=Buffer.alloc(records.length*24)
   let cursor=0

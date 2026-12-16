@@ -357,7 +357,7 @@ export function workshop(a, b) {
       if (dishes && seat>=0) {
         const first=dishes.length
         dishes.push(...a.i.splice(start))
-        record({i:dishes,props:dishes.props??=[]},first,'plate',{active:()=>!dishes.served})
+        record({i:dishes,props:dishes.props??=[]},first,'plate',{supported:true,active:()=>!dishes.served})
       }
       const napkinX = seat>=0 ? -.274 : .002
       const napkinY = seat>=0 ? .015 : .055

@@ -78,7 +78,9 @@ export function pepperkaker(batch) {
       return [x+s*cos(angle)-t*sin(angle),y+s*sin(angle)+t*cos(angle)]
     }),1.42)
   }
+  batch.cookieEnds=[]
   for(const [i,[id,x,z,angle,h,size,pitch=0]] of layout.entries()){
+    batch.cookieEnds.push(a.i.length)
     a.base=plateFrame.clone().multiply(new T.Matrix4().makeRotationY(angle).setPosition(x,h,z))
       .multiply(new T.Matrix4().makeRotationX(pitch)).scale(new T.Vector3(size,1,size))
     const g=shapes[id],q=g.attributes.position

@@ -642,7 +642,28 @@ export function tableSound(position, event) {
   pan.setPosition(position.x, position.y, position.z)
   pan.connect(master)
   const pitch = .94 + .12 * Math.random()
-  if (event === 'chew' || event === 'sip') {
+  if(['crunch','snap','bread','scrub','splash','wood','ceramic'].includes(event)){
+    if(event==='wood')burst(brown,pan,.13,.17,228*pitch)
+    else if(event==='ceramic'){
+      burst(brown,pan,.056,.093,510)
+      for(const hz of [936,1580,2624]){
+        const osc=ctx.createOscillator(),gain=ctx.createGain()
+        osc.frequency.value=hz*pitch
+        gain.gain.setValueAtTime(.013,ctx.currentTime)
+        gain.gain.exponentialRampToValueAtTime(.00001,ctx.currentTime+.21)
+        osc.connect(gain).connect(pan);osc.start();osc.stop(ctx.currentTime+.23)
+      }
+    }else if(event==='scrub'||event==='splash'){
+      burst(white,pan,.22,.038,(event==='scrub'?1240:2850)*pitch,0,'bandpass')
+      burst(brown,pan,.18,.096,671*pitch,.048,'bandpass')
+    }else{
+      const crunch=event==='crunch',soft=event==='bread'
+      for(let i=0;i<(crunch?8:3);i++)
+        burst(white,pan,soft?.09:.031,(soft?.011:.049)/(1+i*.33),
+          (soft?900:crunch?3300:1920)*pitch*(.7+.6*Math.random()),.024*i,'bandpass')
+      burst(brown,pan,.116,.08,soft?350:720,.018,'bandpass')
+    }
+  }else if (event === 'chew' || event === 'sip') {
     const sip = event === 'sip'
     burst(brown,pan,sip?.36:.105,.052,540*pitch,0,'bandpass')
     burst(white,pan,.082,.012,(sip?730:1630)*pitch,.064,'bandpass')

@@ -1,7 +1,8 @@
-import {initCutlery} from './dining-motion.js'
+import { installWashing } from './washing.js'
+import { initCutlery } from './dining-motion.js'
 import {setupFloor,updateFloor,floorFocus,useFloor,carryingFloor,rotateFloor} from './floor-move.js'
 import {plateContact} from "./contacts.js"
-import {initContacts,refreshSettings,updateProps,carryingProp,useProp,propFocus,register} from './props.js'
+import {propActions,initContacts,refreshSettings,updateProps,carryingProp,useProp,propFocus,register} from './props.js'
 import {propSite,reachable} from './glass-carry.js'
 import {mountMeals,consuming} from './dinner.js'
 let rotating=false,movePlate=false
@@ -383,10 +384,10 @@ export function activate() {
   wake()
   enableTVSound()
 }
-export {setupFloor}
+export {setupFloor,installWashing}
 export function controls(showChecklist) {
   resetYarn()
-  mountMeals(register,local,refreshSettings,plateContact)
+  mountMeals(register,local,refreshSettings,plateContact,propActions)
   initContacts()
   initCutlery()
   installChecklist(checklistSound, () => {
@@ -416,7 +417,7 @@ export function controls(showChecklist) {
   $('help').onclick = help
   $('close').onclick = help
   $('action').onclick = interactNearby
-  $('sip').onclick = ()=>carryingFloor()?rotateFloor():movePlate?useProp():sipGlass()
+  $('sip').onclick = ()=>carryingFloor()?rotateFloor():movePlate?useProp(true):sipGlass()
   document.querySelectorAll('[data-pos]').forEach(
     (button) =>
       (button.onclick = () => {
@@ -485,7 +486,7 @@ export function controls(showChecklist) {
     if (k === 'f') full()
     if (k === 'e') interactNearby()
     if (k === ' ' && chair){e.preventDefault();standUp()}
-    if (k === 'g' && movePlate) useProp()
+    if (k === 'g' && movePlate) useProp(true)
     if (k === 'r') {
       if(carryingFloor())rotateFloor()
       else if(canSip())sipGlass()
@@ -664,12 +665,13 @@ export function advance(dt, t, cat) {
   const yarnLabel=updateYarn(dt,t,p,feet,!carryingFloor()&&!carryingProp()&&!handsBusy()&&!holdingMeal()&&!carryingWine())
   if(yarnLabel){interact=1004;msg=yarnLabel}
   const propLabel=updateProps(dt,p,!carryingFloor()&&!resting&&!consuming&&!handsBusy()&&!holdingMeal()&&!carryingWine()&&!yarnLabel,propSite,reachable)
-  const secondary=!!propLabel && !!meal && !carryingFloor()&&!carryingProp() && !wine && propLabel==='Pick up dinner plate'
+  const dinnerChoice=!!propLabel && !!meal && !carryingFloor()&&!carryingProp() && !wine && propLabel==='Pick up dinner plate'
+  const secondary=propActions.serve?'serve':dinnerChoice||!!propActions.alternate
   if(movePlate!==secondary){
     movePlate=secondary
-    $('sip').innerHTML=secondary?'<kbd>G</kbd> Pick up plate':'<kbd>R</kbd> Drink wine'
+    $('sip').innerHTML=secondary==='serve'?'<kbd>G</kbd> Serve on plate':secondary?'<kbd>G</kbd> Pick up plate':'<kbd>R</kbd> Drink wine'
   }
-  if(propLabel&&!secondary){interact=1005;msg=propLabel}
+  if(propLabel&&!dinnerChoice){interact=1005;msg=propLabel}
   const floorLabel=updateFloor(dt,p,feet,cat,!resting&&!consuming&&!handsBusy()&&!holdingMeal()&&!carryingWine()&&!carryingProp()&&!propLabel&&!yarnLabel&&!wine&&!meal)
   if(floorLabel&&!(sauna===0&&carryingFloor()&&floorLabel==='Aim at clear floor')){interact=1006;msg=floorLabel}
   if(rotating!==carryingFloor()){
@@ -697,6 +699,10 @@ export function advance(dt, t, cat) {
             !holdingMeal() && aimingAtBed(p)){
     interact=1003
     msg='Go to sleep'
+  }
+  if(propActions.busy){
+    interact=propLabel?1005:-1
+    msg=propLabel||''
   }
   showFocus()
   $('sip').hidden = !active || (!rotating&&!movePlate && (!canSip() || msg==='Drink wine'))

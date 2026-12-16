@@ -674,7 +674,7 @@ export function lodge(samples, sculpture, circuits, cookies) {
   for (let i = 0; i < 5 * (4 + 7 * 3); i++) rand()
   const lunchStart=a.i.length
   matpakke(a, 0.316, 3.581, -7.838)
-  record(a,lunchStart,"sandwich plate")
+  record(a,lunchStart,"sandwich plate",{food:"brunost toast",pieces:[a.sandwichEnd-lunchStart]})
   for (let i = 0; i < 5; i++) rand() // Preserve the five former cup UV offsets.
   // Kitchen and dining wing
   B(-6.85, 0.358, -9.534, 4.23, 0.716, 0.81, frame, wood)
@@ -684,9 +684,11 @@ export function lodge(samples, sculpture, circuits, cookies) {
     let x = -8.65 + i * 0.603
     B(x, 0.493, -9.117, 0.598, 0.767, 0.093, 0x79492d, wood, null, 0.003)
     if (i !== 5) B(x, 0.755, -9.043, 0.205, 0.027, 0.074, brass, metal, null, 0.002)
+    const cupboardStart=a.i.length
     B(x, 1.833, -9.478, 0.189, 0.023, 0.067, brass, metal, null, 0.002)
 
     B(x, 2.237, -9.764, 0.599, 1.074, 0.51, tint(0x70432c, 0.87 + rand() * 0.199), wood)
+    if(i===3 && samples)a.i.length=cupboardStart
     B(x + 0.295, 2.246, -9.507, 0.009, 1.052, 0.007, 0x503222, wood)
     B(x, 1.706, -9.571, 0.593, 0.029, 0.061, glow(2), emissive)
   }
@@ -898,7 +900,7 @@ export function lodge(samples, sculpture, circuits, cookies) {
   for (let i = 0; i < 206; i++) rand()
   const dessertStart=a.i.length
   const [pigStart,pigEnd]=marzipan(a)
-  record(a,dessertStart,"marzipan pig")
+  record(a,dessertStart,"marzipan pig",{food:"marzipan pig",pieces:[a.pigEnd-dessertStart]})
   // Keep subsequent irradiance and circuit addresses in the shipped bake.
   // Spare slots have no triangles and never enter depth or picking passes.
   const spare=pigStart+23255-pigEnd
@@ -1230,10 +1232,10 @@ export function lodge(samples, sculpture, circuits, cookies) {
     tray.position.copy(world(...home))
     tray.rotation.y=Math.PI-.39+.08
     scene.add(tray)
-    register("pepperkaker",home,.14,.14,.043,pos=>tray.position.copy(pos))
+    register("pepperkaker",home,.14,.14,.043,pos=>tray.position.copy(pos),{food:"pepperkake",mesh:tray,pieces:tray.userData.pieces})
     const dessert=riskrem()
     scene.add(dessert)
-    register("dessert",V(1.097,.502,-14.922),.111,.111,.104,pos=>dessert.position.copy(pos),{contact:true})
+    register("dessert",V(1.097,.502,-14.922),.111,.111,.104,pos=>dessert.position.copy(pos),{food:"riskrem",mesh:dessert,pieces:dessert.userData.pieces})
     matrixDock(new Batch(cabinFrame), bedding)
     installCatBed(bedding)
     installScratcher(bedding)

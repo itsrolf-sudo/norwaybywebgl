@@ -52,6 +52,7 @@ uniform float mealState,servingCue;
 uniform vec3 utensilEnds[8];
 #endif
 uniform vec3 lunchBase;
+uniform float loafTaken,pigTaken;
 uniform vec3 catJoints[6];
 float catContact(vec3 pos, float up){
  const float scaleCat=1.0/${catSize};
@@ -287,7 +288,7 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
      // Soft occlusion around the irregular outline of the loaf.
      vec2 loaf=abs(mat2(.943,.333,-.333,.943)*d.xz)/vec2(.094,.055);
      float cover=dot(pow(loaf,vec2(2.67)),vec2(1.));
-     base*=.45+.55*smoothstep(.78,1.35,cover);
+     base*=mix(.45+.55*smoothstep(.78,1.35,cover),1.,loafTaken);
    }else if(m==110.){
      dat=micro;
      float satin=texture(joinery,uv*vec2(.45,2.7)).b;
@@ -583,6 +584,12 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
      bool gilt=uv.x>1.5;
      float r=1.-uv.y;
      float aa=clamp(fwidth(r)*.48,.24,1.5);
+     if(!gilt && pigTaken<.5 && r>=0. && r<105.){
+       vec2 pos=vec2(sin(uv.x*6.283185),cos(uv.x*6.283185))*r;
+       vec2 d=pos/vec2(59.,81.);
+       vec2 foot=vec2(abs(pos.x)-40.,min(abs(pos.y-70.),abs(pos.y+43.)));
+       base*=(1.-.51*exp(-dot(foot,foot)/300.))*(1.-.48*exp(-dot(d*d,d*d)));
+     }
      if(r>100.){
        float x=abs(fract(uv.x*(gilt?6.:8.)+.5)-.5)*(gilt?125.:94.);
        float y=r-119.-.002*x*x;

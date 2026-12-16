@@ -172,7 +172,7 @@ export function taste(kind, apply) {
   applyPortion = apply
 }
 let refillSeat = -1, slot = -1
-const eat = 'Eat a bite'
+const eat = 'Pick up a bite'
 const refill = 'Refill plate'
 const take = 'Pick up dinner plate',
   serve = 'Serve all three plates'
@@ -180,10 +180,20 @@ export function useMeal(tableSound) {
   if (!action || consuming) return
   if (action === eat || (action === refill && slot >= 0)) {
     const id = slot, from = playerFood.value
-    if (action === refill) playerFood.value=1
+    if (action === refill) {
+      playerFood.value=1
+      playerDish.h=.08
+      kitchen?.refill(playerDish)
+    }
     else {
       tableSound(point.setFromMatrixPosition(seats[playerSeats[id]]), 'cut')
-      taste('chew', t => playerFood.value = from - t / 8)
+      if(kitchen?.dinnerBite(plate,seats[playerSeats[id]],from)){
+        playerFood.value=Math.max(0,from-1/8)
+        if(!playerFood.value){
+          playerDish.h=.03
+          kitchen.soil(playerDish)
+        }
+      }else taste('chew', t => playerFood.value = from - t / 8)
     }
     action = ''
     return
@@ -214,23 +224,28 @@ export function useMeal(tableSound) {
   plate.boundingSphere = null
   action = ''
 }
-let counterItem
+let playerDish, counterItem, kitchen
 let contacts,projectMeal
-export function mountMeals(register,local,refresh,project){
+export function mountMeals(register,local,refresh,project,actions){
+  kitchen=actions
   projectMeal=project
   counterItem=register('dinner plate',local(counter.x,counter.y,counter.z),.155,.155,.087,()=>{},{
     supported:true,contact:true,active:()=>meal.value===0
   })
   seats.forEach((pose,i)=>{
     const p=new T.Vector3().setFromMatrixPosition(pose)
-    return register('dinner plate',local(p.x,p.y,p.z),.155,.155,.08,pos=>{
+    const item=register('dinner plate',local(p.x,p.y,p.z),.155,.155,.08,pos=>{
       pose.setPosition(pos)
       if(meal.value===2){
         plate.setMatrixAt(i,pose)
         plate.instanceMatrix.needsUpdate=true
         plate.boundingSphere=null
       }
-    },{seat:i,contact:true,active:()=>meal.value===2})
+    },{seat:i,contact:true,active:()=>meal.value===2,supported:!playerSeat(i)})
+    if(playerSeat(i)){
+      playerDish=item
+      item.mealEmpty=()=>playerFood.value<=0
+    }
   })
   contacts=refresh
 }
@@ -262,7 +277,7 @@ export function updateMeal(camera, dt, available, tableSound) {
       slot = -1
       if (playerSeat(i)) {
         slot = playerSeats.indexOf(i)
-        action = playerFood.value > 0 ? eat : refill
+        action = playerFood.value > 0 ? eat : playerDish?.dirty || playerDish?.storageHidden || playerDish?.supportY!=null ? '' : refill
       } else {
         refillSeat = guestSeats.indexOf(i)
         const diner = diners[refillSeat]
@@ -322,6 +337,7 @@ export function resetDinner(){
   diners.length=0
   portions.set(1,1)
   playerFood.value=1
+  if(playerDish)playerDish.h=.08
   consuming=false
   applyPortion=null
   elapsed=lift=meal.value=0

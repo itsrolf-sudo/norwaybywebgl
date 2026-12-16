@@ -101,6 +101,7 @@ export function riskrem(){
       }`
   })
   const bowl=new T.Mesh(mergeGeometries(parts),mat)
+  bowl.userData.pieces=[parts[0].index.count]
   bowl.applyMatrix4(cabinFrame.clone().multiply(new T.Matrix4().makeTranslation(1.097,.502,-14.922)))
   bowl.scale.setScalar(.001)
   return bowl

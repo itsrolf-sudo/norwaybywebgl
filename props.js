@@ -10,7 +10,10 @@ const items=[], inv=cabinFrame.clone().invert()
 const boxRay=new T.Ray()
 const v=()=>new T.Vector3(), point=v(), dir=v(), from=v(), to=v(), focus=v(), aim=v()
 let held, target, phase='', elapsed=0, place=false
-export const carryingProp=()=>!!held
+// Optional handlers installed with the kitchen. All actions share one
+// held slot and the same placement ray, including the mobile action button.
+export const propActions={}
+export const carryingProp=()=>!!held || !!propActions.busy
 export const reserved=i=>i<2 && prepared() && !diners[i]?.departed
 export function record(batch,start,label='book',options={}){
   ;(batch.props??=[]).push({start,end:batch.i.length,first:batch.i[start],label,options})
@@ -19,6 +22,13 @@ export function register(label,pos,w,d,h,move,options={}){
   const item={label,pos:pos.clone(),home:pos.clone(),w,d,h,move,contact:true,...options}
   items.push(item)
   return item
+}
+function movableMaterial(source){
+  if(!materials.has(source))materials.set(source,new T.ShaderMaterial({
+    vertexShader:source.vertexShader,fragmentShader:source.fragmentShader,
+    uniforms:source.uniforms,defines:{...source.defines,MOVED_PROP:1},side:source.side
+  }))
+  return materials.get(source)
 }
 // Keep untouched objects in a single index buffer. Only a picked object
 // needs an independent transform. All vertex attributes remain shared.
@@ -45,6 +55,18 @@ export function mountProps(batch,mesh){
     if(options.animated)continue // The guest rig drives these shared vertices.
     let obj
     const count=end-start
+    if(options.food){
+      const sub=new T.BufferGeometry()
+      for(const [name,attr] of Object.entries(g.attributes))sub.setAttribute(name,attr)
+      sub.setIndex(new T.BufferAttribute(new Uint32Array(indices.slice(begin)),1))
+      indices.length=begin
+      sub.boundingSphere=box.clone().applyMatrix4(basis.clone().invert()).getBoundingSphere(new T.Sphere())
+      obj=new T.Mesh(sub,movableMaterial(mesh.material))
+      obj.applyMatrix4(transform)
+      scene.add(obj)
+      register(label,mid,dim.x/2,dim.z/2,dim.y,pos=>obj.position.setFromMatrixPosition(transform).add(pos).sub(home),{...options,mesh:obj})
+      continue
+    }
     const item=register(label,mid,dim.x/2,dim.z/2,dim.y,(pos,reset)=>{
       if(!obj && reset)return
       const attr=shared.index
@@ -53,12 +75,7 @@ export function mountProps(batch,mesh){
         for(const [name,a] of Object.entries(g.attributes))sub.setAttribute(name,a)
         sub.setIndex(new T.BufferAttribute(attr.array.slice(begin,begin+count),1))
         sub.boundingSphere=box.clone().applyMatrix4(basis.clone().invert()).getBoundingSphere(new T.Sphere())
-        const source=mesh.material
-        if(!materials.has(source))materials.set(source,new T.ShaderMaterial({
-          vertexShader:source.vertexShader,fragmentShader:source.fragmentShader,
-          uniforms:source.uniforms,defines:{...source.defines,MOVED_PROP:1},side:source.side
-        }))
-        obj=new T.Mesh(sub,materials.get(source))
+        obj=new T.Mesh(sub,movableMaterial(mesh.material))
         obj.applyMatrix4(transform)
         scene.add(obj)
       }
@@ -94,12 +111,13 @@ function sync(o,reset=false){
   if(o.label==="sandwich plate")U.lunchBase.value.copy(o.pos)
   o.move(point.copy(o.pos).applyMatrix4(cabinFrame),reset)
   refreshContact(o)
+  propActions.moved?.(o)
 }
 function contact(o,visible){
   if(!visible)return hide(o)
   const book=o.label==='book'||o.label==='pen'
   const ratio=book?1:o.label==='gløgg'?.54:.85
-  project(o,o.pos,o.w*ratio,o.d*ratio,book?-.51:.49,o===held)
+  project(o,o.pos,o.w*ratio,o.d*ratio,book?-.51:.49,o===held,0,o.supportY)
 }
 export function refreshContact(o){
   contact(o,active(o))
@@ -109,6 +127,7 @@ export function refreshSettings(){
 }
 export function resetProps(){
   held=target=null;phase='';place=false
+  propActions.reset?.(items)
   for(const o of items){
     o.pos.copy(o.home)
     if(o.changed)sync(o,true)
@@ -117,16 +136,33 @@ export function resetProps(){
   }
 }
 export function propFocus(mark){
+  if(propActions.focus)return propActions.focus(mark)
   if(held&&place)return mark(focus,held.w,.024,held.d)
   if(target)mark(focus,target.w+.01,target.h*.55+.01,target.d+.01)
 }
-export function useProp(){
+export function useProp(plateOnly=false){
   if(phase)return
+  if(plateOnly && propActions.serve){
+    const put=propActions.serve
+    propActions.serve=propActions.act=null
+    put()
+    return
+  }
+  if(!plateOnly && propActions.act){
+    propActions.serve=null
+    const action=propActions.act
+    propActions.act=null
+    action()
+    return
+  }
+  if(propActions.busy)return
   if(held){
     if(!place)return
     phase='lower'
+    propActions.lower?.(held)
   }else if(target){
     held=target;target=null
+    propActions.lift?.(held)
     held.changed=true
     phase='lift'
     contact(held,false)
@@ -147,6 +183,8 @@ export function updateProps(dt,p,free,site,reachable){
     if(o===held){held=null;phase=''}
     o.pos.copy(o.home);sync(o,true);o.changed=false
   }
+  const message=propActions.tick?.(dt,free,held,phase)
+  if(message!=null)return message
   if(held){
     elapsed+=dt
     const o=held, down=phase==='lower'
@@ -160,8 +198,16 @@ export function updateProps(dt,p,free,site,reachable){
       phase=''
       if(down)held=null
     }
+    propActions.path?.(o,down,t)
     sync(o)
-    if(!held)return ''
+    if(!held){propActions.landed?.(o);return ''}
+    if(!phase && propActions.site){
+      const message=propActions.site(o,aim)
+      if(message){
+        if(propActions.destination){to.copy(aim);focus.copy(to).applyMatrix4(cabinFrame);place=true}
+        return message
+      }
+    }
     if(!phase && site(p,o.w,o.d,aim)){
       to.copy(aim);focus.copy(to).applyMatrix4(cabinFrame);place=true
       return 'Place '+o.label
@@ -169,11 +215,16 @@ export function updateProps(dt,p,free,site,reachable){
     return 'Aim at a clear surface'
   }
   if(!free)return ''
+  if(propActions.retrieve){
+    target=propActions.retrieve
+    focus.copy(target.pos).applyMatrix4(cabinFrame);focus.y+=target.h*.5
+    return 'Retrieve clean plate'
+  }
   camera.getWorldDirection(dir)
   let best=2.45
   const ray=boxRay.set(point.copy(camera.position).applyMatrix4(inv),dir.transformDirection(inv))
   for(const o of items){
-    if(o.supported || !active(o) || (o.seat!=null && reserved(o.seat)))continue
+    if(o.supported || o.storageHidden || !active(o) || (o.seat!=null && reserved(o.seat)))continue
     const a=o.pos
     if(a.distanceToSquared(ray.origin)>7.4)continue
     box.min.set(a.x-o.w-.009,a.y-.006,a.z-o.d-.009)
@@ -183,9 +234,9 @@ export function updateProps(dt,p,free,site,reachable){
     if(dist>=best || !reachable(p,a.x,a.z,a.y,true))continue
     target=o;best=dist
   }
-  if(!target)return ''
+  if(!target)return propActions.empty?.() || ''
   focus.copy(target.pos).applyMatrix4(cabinFrame);focus.y+=target.h*.5
-  return 'Pick up '+target.label
+  return propActions.aim?.(target) || 'Pick up '+target.label
 }
 const box=new T.Box3()
 if(DEBUG)window.props={items,useProp,get held(){return held},get target(){return target}}
