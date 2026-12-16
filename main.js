@@ -58,7 +58,7 @@ function target(w, h, z = false, type = format) {
   return t
 }
 // Two rolling R8 + D16 tiles fit inside the original RGBA8 + D24/32
-// allocation. D16 over 187 m resolves 2.86 mm, well below the 17 mm bias.
+// allocation. D16 over 187 m resolves 2.86 mm, well below the 6.7 mm comparison bias.
 const shadowSize = Math.min(software ? 1536 : 3072, gl.capabilities.maxTextureSize >> 1)
 const shadows = new T.WebGLRenderTarget(shadowSize, 2*shadowSize, {
   format: T.RedFormat, depthTexture: new T.DepthTexture(shadowSize, 2*shadowSize, T.UnsignedShortType),
@@ -108,6 +108,7 @@ add({
   smat: new T.Matrix4().multiplyMatrices(light.projectionMatrix, light.matrixWorldInverse),
   priorMatrix: new T.Matrix4(), shadowPair: new T.Vector2(0,1),
   shadowTex: shadows.depthTexture,
+  shadowStep: 86/shadowSize,
   stagDepth: shadows.depthTexture,
   stagMatrix: new T.Matrix4().makeTranslation(10, 0, 0).multiply(new T.Matrix4().makeScale(0,0,0)),
   hdr: img.texture,
@@ -357,7 +358,7 @@ function tick(ms) {
   time += dt
   explorer.advance(dt, time, pet?.p)
   pet?.update(dt, undefined, explorer.guestInWay, explorer.movingFamily())
-  if (camera.position.distanceToSquared(shadowCenter) > 570) refreshLighting()
+  trackShadowCoverage(dt)
   draw(time)
   frameIndex++
   counter++
@@ -378,9 +379,45 @@ function tick(ms) {
 }
 const shadowCenter = V(3, 0, -15)
 const shadowAxis = sun.clone()
-let startPhase = 0, endPhase = 0
+const cabinFocus = V(7, 1.5, -23)
+const nextCenter = V()
+let startPhase = 0, endPhase = 0, travelBlend = 1
+function chooseCoverage() {
+  // Hysteresis keeps the cache stable while walking along the terrace.
+  const close = camera.position.distanceToSquared(cabinFocus) < (light.zoom>1 ? 17*17 : 13*13)
+  if (close) nextCenter.copy(cabinFocus)
+  else if (light.zoom>1 || camera.position.distanceToSquared(shadowCenter)>570)
+    nextCenter.copy(camera.position).multiplyScalar(.1).round().multiplyScalar(10)
+  else nextCenter.copy(shadowCenter)
+  if (nextCenter.equals(shadowCenter) && close===(light.zoom>1)) return false
+  shadowCenter.copy(nextCenter)
+  light.zoom = close ? 86/48 : 1
+  light.updateProjectionMatrix()
+  U.shadowStep.value=86/(light.zoom*shadowSize)
+  return true
+}
+function trackShadowCoverage(dt) {
+  const pair=U.shadowPair.value
+  if(travelBlend<1){
+    travelBlend=Math.min(1,travelBlend+dt*3)
+    pair.y=travelBlend*travelBlend*(3-2*travelBlend)
+    if(travelBlend===1)setLightPhase(U.dusk.value)
+    return
+  }
+  // During sunset the next scheduled sun sample also handles travel.
+  if(pair.y<1){
+    if(camera.position.distanceToSquared(shadowCenter)>400)projectShadows()
+    return
+  }
+  if(!chooseCoverage())return
+  U.priorMatrix.value.copy(U.smat.value)
+  pair.x=1-pair.x
+  travelBlend=pair.y=0
+  castDirection(sun)
+}
 function setLightPhase(x) {
   illuminate(U,x)
+  if(travelBlend<1)return
   const pair = U.shadowPair.value
   // Sample one projection ahead, then interpolate continuously in meal
   // space. No new casts for a stalled dinner or after moonrise.
@@ -395,19 +432,18 @@ function setLightPhase(x) {
     endPhase = Math.min(.36,x+.004+.003*U.penumbra.value)
     U.priorMatrix.value.copy(U.smat.value)
     pair.x = 1-pair.x
+    chooseCoverage()
     castDirection(sunDirection(shadowAxis,endPhase))
   }
   pair.y = endPhase > startPhase ? (x-startPhase)/(endPhase-startPhase) : 1
 }
 function refreshLighting() {
-  shadowCenter.set(
-    Math.round(camera.position.x / 10) * 10,
-    Math.round(camera.position.y / 10) * 10,
-    Math.round(camera.position.z / 10) * 10,
-  )
+  shadowCenter.copy(camera.position).multiplyScalar(.1).round().multiplyScalar(10)
   projectShadows()
 }
 function projectShadows() {
+  travelBlend=1
+  chooseCoverage()
   const phase = U.dusk.value
   startPhase = endPhase = phase >= .56 ? 1 : phase
   U.shadowPair.value.y = 1
@@ -418,7 +454,7 @@ function castDirection(direction) {
   light.lookAt(shadowCenter)
   light.updateMatrixWorld()
   U.smat.value.multiplyMatrices(light.projectionMatrix, light.matrixWorldInverse)
-  treeLOD.updateTrees(true, true)
+  treeLOD.updateTrees(true, light)
   updateShadow()
   treeLOD.updateTrees(true)
 }

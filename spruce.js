@@ -276,10 +276,11 @@ export function updateTrees(force = false, shadow = false) {
   rot.copy(camera.quaternion)
   prevAspect = camera.aspect
   for (let mesh of batches) mesh.count = 0
-  camera.updateMatrixWorld()
-  view.setFromProjectionMatrix(proj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+  const cullCamera=shadow?.isCamera ? shadow : camera
+  cullCamera.updateMatrixWorld()
+  view.setFromProjectionMatrix(proj.multiplyMatrices(cullCamera.projectionMatrix, cullCamera.matrixWorldInverse))
   for (let t of forest) {
-    if (!shadow && !view.intersectsSphere(t.bounds)) continue
+    if (shadow!==true && !view.intersectsSphere(t.bounds)) continue
     let d = hypot(last.x - t.x, last.z - t.z)
     if (d > (shadow ? 59 : 117)) continue
     let lod = d < 11 ? 0 : d < 35 ? 1 : d < 49 ? 2 : 3

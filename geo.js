@@ -568,10 +568,14 @@ void main(){
    sheen=.56;
  }
  #endif
- float occ=lightAt(w+n*.027);
+ // Use the geometric receiver plane, not the snow's normal-map grain.
+ vec3 plane=normalize(N);
+ vec3 shift=w+plane*.022;
+ float occ=lightAt(shift);
  if(dist<25.){
-  vec3 shift=w+n*.035;float rad=.047+.048*penumbra;
-  occ=(occ+lightAt(shift+vec3(rad,0,0))+lightAt(shift-vec3(rad,0,0))+lightAt(shift+vec3(0,0,rad))+lightAt(shift-vec3(0,0,rad)))*.2;
+   float rad=(.022+.03*penumbra)*(1.-smoothstep(18.,25.,dist));
+   vec3 u=cross(plane,solar)*rad,vv=cross(plane,u);
+   occ=.4*occ+.15*(lightAt(shift+u)+lightAt(shift-u)+lightAt(shift+vv)+lightAt(shift-vv));
  }
  #ifdef GROUND
  vec3 stag=(stagMatrix*vec4(w,1.)).xyz*.5+.5;

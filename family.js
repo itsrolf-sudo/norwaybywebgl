@@ -1,3 +1,4 @@
+import {project,hide} from './contacts.js'
 import { placements } from './vaughn.js'
 import { deckPlanner } from './patio-route.js'
 import { guestBreath } from './guest-breath.js'
@@ -280,7 +281,7 @@ async function prepare() {
         .sub(mesh.position).divide(mesh.scale).applyMatrix4(mesh.bindMatrix)
         .applyMatrix4(mesh.skeleton.boneInverses[mesh.skeleton.bones.indexOf(head)])
       people.push({
-        lipPoint, breathe: guestBreath(scene,U.skyRatio),
+        soles:[{},{}],lipPoint, breathe: guestBreath(scene,U.skyRatio),
         i,
         legs,
         arm,
@@ -628,6 +629,8 @@ function sofaPose(g, phase) {
   }
 }
 
+const footPoint=new T.Vector3()
+const toCabin=cabinFrame.clone().invert()
 function update(g, dt, player, h, slide, cat, robot) {
   if (g.meal?.departed && !g.lounge && !g.settle) leaveTable(g)
   if(g.rising && !g.settle && !g.patio)leaveSofa(g)
@@ -791,6 +794,7 @@ function update(g, dt, player, h, slide, cat, robot) {
     if (g.voice.y < 0.001) g.voice.y = 0
   }
   const refill = g.meal?.seconds && (g.meal.newFood || g.meal.newWine)
+  if (!body.visible || d>10 || stair || porch)g.soles.forEach(hide)
   if (!body.visible && g.talking !== 11 && g.talking !== 14 && g.talking !== 15 && !refill && (!g.meal || g.meal.done || g.meal.paused)) return
   const handling = d < 4 && g.meal && !g.meal.done && g.meal.t >= 0
   const interval = !body.visible ? .095 : d > 14 ? .05 : d > 9 || (g.settle === 1 && !handling) ? .032 : 0
@@ -927,6 +931,17 @@ function update(g, dt, player, h, slide, cat, robot) {
   }
   if (g.lounge && phase) sofaPose(g,phase)
   if (g.meal && !g.meal.departed) dine(g,step,plant)
+  // Reuse the movable contact batch at the rig update rate. The wider
+  // body shadow remains on the cushion when the feet rest on the floor.
+  if(body.visible && d<=10 && !stair && !porch){
+    for(let j=0;j<2;j++){
+      g.legs[j][2].getWorldPosition(footPoint).applyMatrix4(toCabin)
+      footPoint.x+=.048*sin(g.yaw)*g.scale
+      footPoint.z+=.048*cos(g.yaw)*g.scale
+      footPoint.y=max(p.y,footPoint.y-.117*g.scale)
+      project(g.soles[j],footPoint,.079*g.scale,.158*g.scale,.43,true,g.yaw,p.y)
+    }
+  }
   const lamps = U.roomLights.value
   const light = p.y > 2 || p.z > 0 ? 1 : p.x < -4.6 ? lamps.y : lamps.x
   g.mesh.material.color.setScalar(0.63 + 0.54 * light)
@@ -1027,6 +1042,7 @@ export function resetFamily(){
       g.meal.morsel.removeFromParent()
       g.meal.morsel.material.dispose()
     }
+    g.soles.forEach(hide)
     g.breathe(g,0,1,false)
     g.body.visible=false
     g.model.position.setScalar(0)

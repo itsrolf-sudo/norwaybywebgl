@@ -17,6 +17,7 @@ export const materials = `
 varying vec3 irradiance;
 // World-space contact on the visible receiver, including split levels.
 uniform vec3 tvGlow;
+uniform float shadowStep;
 uniform vec3 robotPose;
 uniform float mealState,servingCue;
 #ifdef DINNER
@@ -853,14 +854,12 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
     bake.r=mix(bake.r,.063+.049*roomLights.x,fade);
     ao=mix(ao,.84-.48*exp(-max(0.,p.y-3.83)*6.)*smoothstep(.89,.55,p.x),fade);
  }
- // Cover the bilinear comparison footprint at grazing sun angles, including
- // the raised rug border. Keep the original bias outside the loft receiver.
+ // Scale the normal offset to the actual comparison footprint.
  bool loftFloor=(m==1.||m==4.) && p.y>3.125 && p.y<3.161 && on.y>.99 && p.z< -7.3;
- float bias=.024;
+ float bias=shadowStep*(.62+.41*(1.-abs(dot(on,solar))));
  if(loftFloor){
-   float texel=86./float(textureSize(shadowTex,0).x);
    float lip=.011+.021*(1.-smoothstep(3.13,3.149,p.y));
-   bias=max(bias,texel*sqrt(max(0.,1.-solar.y*solar.y))+lip);
+   bias=max(bias,shadowStep*sqrt(max(0.,1.-solar.y*solar.y))+lip);
  }
  float occ=surfaceShadow(w+on*bias,on)*(.156+.844*sunlit(w));
  float ndl=sat(dot(n,solar)+.022);

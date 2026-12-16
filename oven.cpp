@@ -42,11 +42,18 @@ V world(V p){return {6.32f+.924909f*p.x-.380188f*p.z,p.y,-19.6f+.380188f*p.x+.92
 struct Pixel{unsigned char warm,fire,sky,shares;};
 unsigned char enc(float a){return min(255.f,sqrtf(max(0.f,a))*255+.5f);}
 int quality;
+// The exposed stair panels are close to the eye and lit at grazing angles.
+bool stairPanel(V p,V u,V v){
+ V c=p+(u+v)*.5f;
+ float x=c.x-6.32f,z=c.z+19.6f;
+ float a=x*.924909f+z*.380188f,b=z*.924909f-x*.380188f;
+ return abs(a+4.011f)<.56f && b>-6.55f && b< -1.93f && c.y>0 && c.y<3.13f;
+}
 V hemi[64],disk[32];
-Pixel bake(V p,V n,int id,bool vertex){
+Pixel bake(V p,V n,int id,bool vertex,bool stair=false){
  p=p+n*.004f;
  V t=V{.23f,.84f,.461f}.cross(n).norm(),b=n.cross(t);
- int k=quality?(vertex?32:24):6;
+ int k=stair?64:quality?(vertex?32:24):6;
  float ao=0;
  unsigned seed=unsigned(vertex?int(p.x*3821+p.y*9503+p.z*832):id)*2654435761u;
  float angle=seed*(6.2831853f/4294967296.f);
@@ -72,7 +79,7 @@ Pixel bake(V p,V n,int id,bool vertex){
   if(downlight)att=.045f+2.35f*powf(max(0.f,delta.y*inv),reading?12.f:7.f);
   float w=att*l.k*(.041f+.959f*nl)/((flame?.23f:.073f)+d2);
   if(w<.007f)continue;
-  int count=quality?(w>.11f?10:4):2;
+  int count=stair?32:quality?(w>.11f?10:4):2;
   float r=j>=spots?.048f:flame?.218f:j<11?.052f:j<17?.114f:.16f;
   if(downlight) r=.036f;
   if(j>=14 && j<=16) r=.32f; // living room trio
@@ -143,10 +150,22 @@ int main(int argc,char**argv){
  #pragma omp parallel for schedule(dynamic,1)
  for(int k=0;k<np;k++){
   auto [x,y,w,h,p,u,v,n]=panel[k];
+  bool detail=stairPanel(p,u,v);
   for(int j=0;j<h;j++)for(int i=0;i<w;i++){
     int id=(y+j)*2048+x+i;
     V pt=p+u*((i+.08f)/(w-.84f))+v*((j+.08f)/(h-.84f));
-    map[id]=bake(pt,n,id,false);
+    if(!detail)map[id]=bake(pt,n,id,false);
+    else {
+      // Integrate across the texel, keeping circuit weights per source.
+      int r=0,g=0,b=0,l=0,k=0;
+      for(int s=0;s<4;s++){
+        V offset=u*(((s&1) ? .22f : -.22f)/w)+v*(((s&2) ? .22f : -.22f)/h);
+        auto sample=bake(pt+offset,n,id+7919*s,false,true);
+        r+=sample.warm;g+=sample.fire;b+=sample.sky;l+=sample.shares>>4;k+=sample.shares&15;
+      }
+      int left=(l+2)/4,right=min(15-left,(k+2)/4);
+      map[id]=Pixel{(unsigned char)((r+2)/4),(unsigned char)((g+2)/4),(unsigned char)((b+2)/4),(unsigned char)(left*16+right)};
+    }
   }
   for(int j=-1;j<=h;j++)for(int i=-1;i<=w;i++)if(i<0||i==w||j<0||j==h)
    map[(y+j)*2048+x+i]=map[(y+clamp(j,0,int(h)-1))*2048+x+clamp(i,0,int(w)-1)];

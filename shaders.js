@@ -6,9 +6,11 @@ uniform highp sampler2DShadow shadowTex;
 uniform vec2 shadowPair;
 float projectedKey(mat4 projection,vec3 p,float tile){
  vec3 uv=(projection*vec4(p,1.)).xyz*.5+.5;
- if(max(abs(uv.x-.5),abs(uv.y-.5))>.495)return 1.;
+ float border=max(abs(uv.x-.5),abs(uv.y-.5));
+ if(border>=.495)return 1.;
  uv.y=(uv.y+tile)*.5;
- return texture(shadowTex,uv-vec3(0,0,.00009));
+ float vis=texture(shadowTex,uv-vec3(0,0,.000036));
+ return max(vis,clamp((border-.435)*16.66667,0.,1.));
 }
 float lightAt(vec3 p){
  float s=projectedKey(smat,p,shadowPair.x);
@@ -51,12 +53,15 @@ float sunlit(vec3 p){
 // Offset taps along the receiver plane so increasing the filter radius
 // does not introduce false self-shadowing on floors or wall panelling.
 float surfaceShadow(vec3 p,vec3 n){
- float s=lightAt(p);
- if(penumbra<.001 || dot(p-eye,p-eye)>324. || (dusk>=.36 && dusk<.56))return s;
- vec3 tangent=cross(n,solar)*(.053*penumbra);
+ if(penumbra<.001)return lightAt(p);
+ if(dusk>=.36 && dusk<.56)return 1.;
+ float d2=dot(p-eye,p-eye);
+ if(d2>=324.)return lightAt(p);
+ float spread=penumbra*(1.-smoothstep(196.,324.,d2));
+ vec3 tangent=cross(n,solar)*(.024*spread);
  vec3 side=cross(tangent,n)*1.25;
  if(dusk<.36)return .5*(lightAt(p+side)+lightAt(p-side));
- return .4*s+.2*(lightAt(p+side)+lightAt(p-.5*side+tangent)+lightAt(p-.5*side-tangent));
+ return (lightAt(p+side)+lightAt(p-.5*side+tangent)+lightAt(p-.5*side-tangent))/3.;
 }
 `
 const screen =
