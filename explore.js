@@ -71,6 +71,59 @@ let feet = ground(0, 0),
   height = feet,
   blend = 0
 let velocity = V()
+// Middle chair beside the man. Approach from behind, clear the backrest
+// before lowering, and reverse that path when getting up.
+let chair = null
+const chairCenter = world(-7.863,.65,-5.128)
+const seatedEye = world(-7.78,1.205,-5.128)
+const chairView = Math.atan2(-C,-S)
+function aimingAtChair(p) {
+  if (feet>.2 || p.x>-8.32 || abs(p.z+5.128)>.68) return false
+  const dir=camera.getWorldDirection(tmp)
+  const d=dir.x*C+dir.z*S
+  if(d<=0)return false
+  const reach=(-8.10-p.x)/d
+  const y=camera.position.y+reach*dir.y
+  const lateral=dir.z*C-dir.x*S
+  if(y>.34 && y<1.05 && abs(p.z+5.128+reach*lateral)<.27)return true
+  if(dir.y>=0)return false
+  const cushion=(.48-camera.position.y)/dir.y
+  return abs(p.x+7.863+cushion*d)<.25 && abs(p.z+5.128+cushion*lateral)<.26
+}
+function takeSeat() {
+  chair={start:camera.position.clone(),progress:0,up:false,
+    turn:Math.atan2(sin(chairView-yaw),cos(chairView-yaw)),tilt:-.56-pitch}
+  velocity.setScalar(0)
+  blend=stride=0
+  interact=-1
+}
+function standUp() {
+  if(!chair || chair.progress<1 || chair.up)return
+  const a=chair.start
+  if(!allowed(a.x,a.z)){
+    for(const dz of [0,.3,-.3,.6,-.6]){
+      const exit=world(-8.57,1.663,-5.128+dz)
+      if(allowed(exit.x,exit.z)){ a.copy(exit);break }
+    }
+    if(!allowed(a.x,a.z))return
+  }
+  chair.up=true
+  interact=-1
+}
+function chairStep(dt,x,z){
+  if(hypot(x,z)>.2)standUp()
+  const last=chair.progress
+  const t=chair.progress=clamp(last+dt*(chair.up?-1.13:1))
+  if(!chair.up){
+    const turn=sm(0,1,t)-sm(0,1,last)
+    yaw+=chair.turn*turn
+    pitch=clamp(pitch+chair.tilt*turn,-1.46,1.46)
+  }
+  const a=chair.start
+  camera.position.lerpVectors(a,seatedEye,sm(0,.84,t))
+  camera.position.y=a.y+(seatedEye.y-a.y)*sm(.3,1,t)+.025*sin(PI*t)
+  if(chair.up && t===0)chair=null
+}
 function deck(p) {
   if (inBath(p) || inSauna(p)) return true
   return (
@@ -215,6 +268,8 @@ function guideChecklist(time){
 function showFocus(){
   U.focusPoint.value.w=0
   if(!active || interact<0 || $('tasks').open)return
+  if(interact===1007)return mark(chairCenter,.29,.33,.28)
+  if(interact===1008)return
   if(interact===1006)return floorFocus(mark)
   if(interact===1005)return propFocus(mark)
   if(interact===1004)return yarnFocus(mark)
@@ -236,6 +291,8 @@ function showFocus(){
 }
 function interactNearby() {
   if(resting)return
+  if(interact===1007)return takeSeat()
+  if(interact===1008)return standUp()
   if(interact===1006)return useFloor()
   if(interact===1005)return useProp()
   if(interact===1004)return useYarn()
@@ -275,6 +332,8 @@ function interactNearby() {
   if (interact >= 0) ignition[interact] = 1 - ignition[interact]
 }
 export function go(i = 0) {
+  chair=null
+  interact=-1
   let poses = [
     [V(0, 2.45, 0), 0, 0.041],
     [world(2.25, 1.66, 3.28), 0.92, 0.023],
@@ -422,6 +481,7 @@ export function controls(showChecklist) {
     if (k === 'h' || k === '?') help()
     if (k === 'f') full()
     if (k === 'e') interactNearby()
+    if (k === ' ' && chair){e.preventDefault();standUp()}
     if (k === 'g' && movePlate) useProp()
     if (k === 'r') {
       if(carryingFloor())rotateFloor()
@@ -502,29 +562,32 @@ export function advance(dt, t, cat) {
     pitch = clamp(pitch + ((keys.arrowup || 0) - (keys.arrowdown || 0)) * dt * 1.28, -1.46, 1.46)
     let x = (keys.d || 0) - (keys.a || 0) + dx,
       z = (keys.s || 0) - (keys.w || 0) + dz
-    let speed = (keys.shift ? 4.36 : 2.18) * (indoor ? 0.882 : 1)
-    tmp
-      .set(x * cos(yaw) + z * sin(yaw), 0, z * cos(yaw) - x * sin(yaw))
-      .clampLength(0, 1)
-      .multiplyScalar(speed)
-    velocity.lerp(tmp, 1 - Math.exp(-dt * 14))
-    let ox = v.x,
-      oz = v.z
-    move(velocity.x * dt, velocity.z * dt)
-    const walked = hypot(ox - v.x, oz - v.z)
-    stride += walked
-    bob += walked * 4.65
-    if (stride > (keys.shift ? 0.849 : 0.681)) {
-      let wood = deck(p) || stairs(p)
-      stride = 0
-      foot *= -1
-      walkSound(wood)
-      if (!wood) step(v.x, v.z, yaw, foot)
+    if(chair)chairStep(dt,x,z)
+    else {
+      let speed = (keys.shift ? 4.36 : 2.18) * (indoor ? 0.882 : 1)
+      tmp
+        .set(x * cos(yaw) + z * sin(yaw), 0, z * cos(yaw) - x * sin(yaw))
+        .clampLength(0, 1)
+        .multiplyScalar(speed)
+      velocity.lerp(tmp, 1 - Math.exp(-dt * 14))
+      let ox = v.x,
+        oz = v.z
+      move(velocity.x * dt, velocity.z * dt)
+      const walked = hypot(ox - v.x, oz - v.z)
+      stride += walked
+      bob += walked * 4.65
+      if (stride > (keys.shift ? 0.849 : 0.681)) {
+        let wood = deck(p) || stairs(p)
+        stride = 0
+        foot *= -1
+        walkSound(wood)
+        if (!wood) step(v.x, v.z, yaw, foot)
+      }
+      blend += (min(1, walked / (dt + 0.001)) - blend) * (1 - Math.exp(-dt * 7))
+      height += (feet - height) * (1 - Math.exp(-dt * 15))
+      v.y = height + 1.663 + (eyeHeight - 1.663) * sm(5, 0, hypot(v.x, v.z)) + 0.026 * sin(bob * 2) * blend
+      if (feet > 2) v.y = Math.min(v.y, 6.432 - Math.abs(p.x) * 0.49)
     }
-    blend += (min(1, walked / (dt + 0.001)) - blend) * (1 - Math.exp(-dt * 7))
-    height += (feet - height) * (1 - Math.exp(-dt * 15))
-    v.y = height + 1.663 + (eyeHeight - 1.663) * sm(5, 0, hypot(v.x, v.z)) + 0.026 * sin(bob * 2) * blend
-    if (feet > 2) v.y = Math.min(v.y, 6.432 - Math.abs(p.x) * 0.49)
     camera.rotation.set(pitch + 0.00181 * sin(bob * 2) * blend, yaw, 0.0032 * sin(bob) * blend, 'YXZ')
   }
   U.exterior.value = indoor ? 0 : 1
@@ -610,7 +673,18 @@ export function advance(dt, t, cat) {
     rotating=carryingFloor()
     $('sip').innerHTML=rotating?'<kbd>R</kbd> Rotate':'<kbd>R</kbd> Drink wine'
   }
-  if(resting){
+  if(chair && (chair.up || chair.progress<1)){
+    interact=-1
+    msg=''
+  } else if(chair && interact<0 && !consuming && !carryingWine()){
+    interact=1008
+    msg='Stand up'
+  } else if(!chair && !resting && !consuming && !handsBusy() && !holdingMeal() &&
+      !carryingFloor() && !carryingProp() && (!carryingWine() || carryingGlass()) &&
+      !yarnLabel && aimingAtChair(p)){
+    interact=1007
+    msg='Sit at table'
+  } else if(resting){
     interact=-1
     msg=''
   } else if(firstDinnerFinished && interact<0 && feet<.3 && !handsBusy() && !carryingWine() &&
