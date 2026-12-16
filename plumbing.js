@@ -1,3 +1,4 @@
+import {bowlProfile} from './sanitary.js'
 import {U} from './main.js'
 import * as T from 'three'
 import {world,C,S,sm} from './geo.js'
@@ -71,13 +72,13 @@ export function plumbing(room){
       gl_FragColor=vec4(.79,.88,.92,a*(1.-abs(data.x)));
     }`)
   spray.visible=false
-  const pool=mesh(new T.PlaneGeometry(.254,.35,20,24),bowl,`
+  const pool=mesh(new T.RingGeometry(0,1,64,7),bowl,`
     uniform vec4 flow;
     varying vec2 q;
     void main(){
       q=uv*2.-1.;
       float r=length(q);
-      vec3 p=vec3(position.x,flow.w*(.004*sin(28.*r-flow.x*14.)-.036*exp(-9.*r*r)),position.y);
+      vec3 p=vec3(position.x,flow.w*(1.-smoothstep(.68,1.,r))*(.004*sin(28.*r-flow.x*14.)-.036*exp(-9.*r*r)),position.y);
       gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
     }`,`
     uniform vec4 flow;
@@ -88,10 +89,24 @@ export function plumbing(room){
       float wave=sin(6.*a+3.*sin(13.*a+23.*r)+39.*r);
       float foam=smoothstep(.36,.98,wave)*smoothstep(.12,.74,r);
       vec3 water=mix(vec3(.21,.35,.38),vec3(.76,.86,.85),.48+.27*r+.19*q.y);
-      water+=.16*smoothstep(.93,1.,sin(36.*r+q.x*4.+flow.w*wave));
-      gl_FragColor=vec4(mix(water,vec3(.96,.99,1.),flow.w*foam),.69+.27*flow.w);
+      water+=.095*flow.w*smoothstep(.93,1.,sin(36.*r+q.x*4.+wave));
+      water+=.12*smoothstep(.92,.99,r)+.12*exp(-80.*pow(abs(q.y+.38+.12*q.x),2.));
+      gl_FragColor=vec4(mix(water,vec3(.96,.99,1.),flow.w*foam),.42+.48*flow.w);
     }`)
-  pool.position.y=.296
+  // Match each ring to the same cross section as the porcelain. The
+  // outer millimetre sits inside the glaze to seal the waterline.
+  function level(y){
+    const h=(y-.002)*1000
+    let i=1
+    while(i<bowlProfile.length-1 && bowlProfile[i][0]>h)i++
+    const a=bowlProfile[i-1], b=bowlProfile[i]
+    const t=(h-a[0])/(b[0]-a[0])
+    const rx=a[1]+t*(b[1]-a[1])
+    const rz=(a[3]-a[2]+t*((b[3]-b[2])-(a[3]-a[2])))*.5
+    pool.scale.set((rx+1)*.001,1,(rz+1)*.001)
+    pool.position.y=y
+  }
+  level(.296)
   function use(command){
     if(command==='flush' && age>=5){
       age=0
@@ -117,7 +132,7 @@ export function plumbing(room){
       age=Math.min(5,age+dt)
       U.flushPress.value=.003*sm(0,.085,age)*(1-sm(.11,.34,age))
       state.w=sm(0,.54,age)*(1-sm(2.1,4.95,age))
-      pool.position.y=.296+.05*sm(0,.71,age)-.107*sm(.8,2.42,age)+.057*sm(2.48,5,age)
+      level(.296+.05*sm(0,.71,age)-.107*sm(.8,2.42,age)+.057*sm(2.48,5,age))
       drain ||= runningWater(bowl,2,true)
       drain?.(state.w*(1.25+.46*sm(1.56,2.12,age)-1.26*sm(2.16,2.64,age)))
       if(age===5)drain=null
@@ -129,7 +144,7 @@ export function plumbing(room){
     on=spray.visible=false
     age=5
     U.flushPress.value=0
-    pool.position.y=.296
+    level(.296)
     state.setScalar(0)
   }
   return {tick,use,reset,get on(){return on},get ready(){return age>=5}}

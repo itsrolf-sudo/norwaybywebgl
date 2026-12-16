@@ -1,6 +1,12 @@
 import * as T from 'three'
 import { block } from './geo.js'
 
+export const bowlProfile=[
+    [398,126,272,618,1],[393,121,277,613,1],[379,120,278,612,1],
+    [338,108,291,599,1],[292,86,321,569,1],[238,60,362,528,1],
+    [208,48,390,500,1],[204,0,445,445,1]
+  ]
+
 // Millimetres from the rear of the cistern. Front faces the shower.
 export function sanitarySet(batch) {
   const a = Object.create(batch)
@@ -26,10 +32,19 @@ export function sanitarySet(batch) {
     for (let i = 0; i < p.count; i++) {
       const [y, w, b, f, e] = rows[i % rows.length],
         t = (Math.floor(i / rows.length) * PI) / 32
-      const power = (q) => sign(q) * abs(q) ** (cos(t) < 0 ? e : 0.34)
+      const power = (q) => sign(q) * abs(q) ** (cos(t) < 0 || b >= 270 ? e : 0.34)
       p.setXYZ(i, w * power(sin(t)), y, ((f - b) * power(cos(t)) - f - b) / 2)
     }
     g.computeVertexNormals()
+    const normals=g.attributes.normal
+    const stride=rows.length
+    for(let j=0;j<stride;j++){
+      const k=64*stride+j
+      const n=new T.Vector3().fromBufferAttribute(normals,j)
+      n.add(new T.Vector3().fromBufferAttribute(normals,k)).normalize()
+      normals.setXYZ(j,n.x,n.y,n.z)
+      normals.setXYZ(k,n.x,n.y,n.z)
+    }
     a.put(g, 0, 0, 0, 1, 1, 1, c, glaze)
   }
   shell([
@@ -80,11 +95,7 @@ export function sanitarySet(batch) {
     [418,180,206,679,.88],[424,174,210,672,.88],[424,121,276,611,1],
     [419,115,282,605,1],[401,120,278,610,1]
   ])
-  shell([
-    [398,126,272,618,1],[393,121,277,613,1],[379,120,278,612,1],
-    [338,108,291,599,1],[292,86,321,569,1],[238,60,362,528,1],
-    [208,48,390,500,1],[204,0,445,445,1]
-  ],0xe4e8e8)
+  shell(bowlProfile,white)
   for (const x of [-109, 109]) a.cyl(x, 410, -237, 15, 28, nickel, steel)
   const metal = (x, y, z, r, h, c = nickel, turn = null) => a.cyl(x, y, z, r, h, c, steel, turn, r, 40)
   metal(0, 757, -83, 29, 3, 0x494949)

@@ -917,7 +917,25 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  float suite=smoothstep(-10.,-10.24,p.z)*smoothstep(-16.62,-16.31,p.z)*smoothstep(-3.31,-3.1,p.x)*smoothstep(5.1,4.8,p.x)*smoothstep(3.14,2.75,p.y);
  bool bath=innerLeaf||reveal||(p.x>4.93&&p.x<9.19&&p.z< -10.34&&p.z>= -15.041&&p.y<2.704);
  if(bath){
-   if(m==17.||m==57.){
+   if(m==57.){
+     // The original vertex bake included a solid lid. Evaluate the open
+     // fixture from the ceiling grid, with local occlusion at real joints.
+     vec2 d=p.xz-vec2(6.34,-10.835);
+     float radius=length(d/vec2(.124,.17));
+     float cavity=(1.-smoothstep(.93,1.11,radius))*(1.-smoothstep(.24,.426,p.y));
+     float seatGap=1.-smoothstep(.001,.014,abs(p.y-.402));
+     float lidGap=1.-smoothstep(.001,.009,abs(p.y-.728));
+     float pedestal=smoothstep(.001,.085,p.y);
+     float back=1.-smoothstep(.0,.09,abs(p.z+10.39));
+     ao=(.56+.44*pedestal)*(1.-.38*cavity)*(1.-.22*back);
+     ao*=1.-.29*seatGap-.21*lidGap;
+     float ceiling=.5+.5*nl.y;
+     float bounce=.5+.5*dot(nl,normalize(vec3(.48,.56,-.71)));
+     bake=vec3((.045+.103*ceiling*ceiling+.046*bounce)*ao,0.,1.);
+     base=vec3(.85,.87,.89);
+     rough=.177+.024*texture(schist,(p.xy+p.z)*6.).b;
+     shine=.049;
+   }else if(m==17.){
      float glaze=texture(schist,(p.xy+p.z*vec2(.74,.42))*7.).b;
      rough=.211+.091*(glaze-.5);
      shine=.062;
@@ -1086,7 +1104,7 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  // Limit the flush button contact shadow to its actual footprint.
  if(m==57. && p.y>.756){
    float rim=smoothstep(.028,.042,length(p.xz-vec2(6.34,-10.473)));
-   light=max(light,vec3(.96,.73,.56)*rim*max(0.,nl.y));
+   light*=1.-.27*(1.-rim)*max(0.,nl.y);
  }
  if(p.z>1. && p.y<.018)light*=1.-.81*exp(-max(0.,length(p.xz-vec2(-5.,2.68))-.31)*12.);
  // Thin tissue transmits diffuse light through the free end of the roll.

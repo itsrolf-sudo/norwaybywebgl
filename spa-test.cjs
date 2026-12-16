@@ -22,6 +22,19 @@ test.then(r=>{
   const api=mod.exports
   api.installSpa(api.opaque)
   const {model,water,world,local,camera,scene,near,waterline,knob,X,Z,spaBlocks,useSpa,updateSpa,spaMotion}=api
+  const pool=near.children.find(m=>m.geometry?.type==='RingGeometry')
+  assert(pool)
+  function checkWater(){
+    // The basin tapers from a 60 x 83 mm radius to 108 x 154 mm.
+    const h=pool.position.y
+    const t=Math.min(1,Math.max(0,(h-.24)/.054))
+    const u=Math.min(1,Math.max(0,(h-.294)/.046))
+    const v=Math.max(0,(h-.34)/.041)
+    assert(Math.abs(pool.scale.x-(.061+.026*t+.022*u+.012*v))<.001)
+    assert(Math.abs(pool.scale.z-(.084+.041*t+.030*u+.013*v))<.001)
+    assert(pool.scale.z<.643-.445)
+  }
+  checkWater()
   const p=camera.position
   const {Raycaster}=require('three')
   function leafHit(outside=false){
@@ -58,8 +71,11 @@ test.then(r=>{
   interact(world(5.84,2.25,-14.18),'Turn shower on')
   p.copy(world(6.32,1.65,-11.87))
   interact(world(6.34,.767,-10.473),'Flush toilet')
-  assert.equal(tick(150),'')
-  assert.equal(tick(155),'Flush toilet')
+  for(let frame=0;frame<300;frame++){
+    assert.equal(tick(),'')
+    checkWater()
+  }
+  assert.equal(tick(5),'Flush toilet')
   interact(world(6.34,.36,-10.835),'Flush toilet')
   api.resetSpa()
   assert.equal(tick(),'Flush toilet')
