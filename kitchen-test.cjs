@@ -116,6 +116,29 @@ function take(o,n){
   }
   eat(n)
 }
+// Return to the unwashed original dish, then retrieve the same bitten mesh.
+function returnBite(o,remaining){
+  assert.equal(tick(.5),'Eat')
+  useProp();tick(.44);tick(.64)
+  aim(...o.pos)
+  assert.equal(tick(),'Eat')
+  assert(hooks.serve)
+  useProp(true);tick(.5)
+  assert.equal(o.serving.count,1)
+  assert(!carryingProp())
+  verifySolid()
+  assert.equal(tick(),'Pick up '+o.food)
+  useProp()
+  assert(!o.serving)
+  eat(remaining)
+}
+for(const [o,n] of [[items[0],4],[items[1],3],[bowl,3]]){
+  aim(...o.pos)
+  assert.equal(tick(),'Pick up '+o.food)
+  useProp()
+  returnBite(o,n)
+  resetProps()
+}
 take(items[0],5);wash(items[0],true)
 take(items[1],4);wash(items[1],false)
 assert(items[1].pos.y>items[0].pos.y+.024)
@@ -160,7 +183,8 @@ for(let i=0;i<tray.pieces.length;i++){
   assert.equal(tick(),'Pick up pepperkake')
   useProp()
   assert.equal(tray.taken.size,i+1)
-  eat(2)
+  if(!i)returnBite(tray,1)
+  else eat(2)
 }
 assert(tray.empty)
 resetProps()

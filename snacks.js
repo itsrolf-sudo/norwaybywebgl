@@ -86,6 +86,8 @@ function take(o,i){
     actions.soil(o)
   }
   hold(part,mesh,o.food,bites[o.food],i)
+  held.plate=o
+  held.originalOffset=pivot.position.clone().sub(world(...o.pos))
 }
 // The player's course uses the same bite order as the instanced dinner
 // shader. Extract one component, leaving the two guest instances untouched.
@@ -148,7 +150,7 @@ function hStart(){
 export function moveServing(o){
   if(!o.serving)return
   const h=o.serving
-  h.node.position.copy(world(o.pos.x,o.pos.y+h.restY,o.pos.z))
+  h.node.position.copy(world(...o.pos)).add(h.restOffset)
 }
 export function retrieveServing(o){
   actions.alternate=true
@@ -160,7 +162,8 @@ export function retrieveServing(o){
     held.start.copy(pivot.position)
     held.rotation.copy(pivot.quaternion)
     o.h=o.cleanHeight
-    actions.soil(o)
+    if(o.empty || !o.food)actions.soil(o)
+    else refreshContact(o)
     hStart()
   }
   return 'Pick up '+o.serving.food
@@ -172,13 +175,40 @@ function putOn(o){
   h.start.copy(pivot.position)
   h.fromRotation=pivot.quaternion.clone()
   const box=h.piece.geometry.boundingBox
-  h.restY=(o.food==='riskrem'?.011:.0096)-(box.min.y+h.piece.position.y)*h.scale.y
+  const offset=h.restOffset=new T.Vector3()
+  if(o===h.plate && o.empty){
+    offset.copy(h.originalOffset)
+  }else{
+    // Centre the remaining piece, not the original unbitten bounding box.
+    box.getCenter(offset).add(h.piece.position).multiply(h.scale).applyQuaternion(h.rotation).negate()
+    let top=o.food==='riskrem'?.011:.0096
+    if(!o.empty && o.food==='pepperkake'){
+      // The biscuits may have settled since pickup. Find the highest
+      // remaining layer once, when the return is committed.
+      const g=o.mesh.geometry,p=g.attributes.position
+      const support=new T.Box3(),anchor=new T.Vector3()
+      for(let i=0;i<o.pieces.length;i++){
+        if(o.taken.has(i))continue
+        const last=o.pieces[i+1]??g.index.count
+        support.makeEmpty()
+        for(let k=o.pieces[i];k<last;k++)
+          support.expandByPoint(v.fromBufferAttribute(p,g.index.getX(k)))
+        if(support.max.y*o.mesh.scale.y>top){
+          top=support.max.y*o.mesh.scale.y
+          support.getCenter(anchor)
+        }
+      }
+      anchor.y=0
+      offset.add(anchor.multiply(o.mesh.scale).applyQuaternion(o.mesh.quaternion))
+    }
+    offset.y=top-(box.min.y+h.piece.position.y)*h.scale.y
+  }
 }
 function placeServing(h,dt){
   const o=h.placing
   h.time+=dt
   const f=ease(h.time,0,.39)
-  pivot.position.lerpVectors(h.start,world(o.pos.x,o.pos.y+h.restY,o.pos.z),f)
+  pivot.position.lerpVectors(h.start,world(...o.pos).add(h.restOffset),f)
   pivot.position.y+=.07*Math.sin(Math.PI*f)
   pivot.quaternion.slerpQuaternions(h.fromRotation,h.rotation,f)
   fromWorld(cast,pivot.position,h.radius,h.radius,.3)
@@ -186,8 +216,9 @@ function placeServing(h,dt){
     hide(cast)
     h.node=pivot
     o.serving=h
+    if(o!==h.plate){h.plate=o;h.originalOffset=h.restOffset.clone()}
     o.cleanHeight=o.h
-    o.h=2*h.restY
+    o.h=Math.max(o.h,h.restOffset.y+(h.piece.geometry.boundingBox.max.y+h.piece.position.y)*h.scale.y)
     refreshContact(o)
     h.placing=null
     held=null
@@ -308,7 +339,17 @@ export function snackTick(dt,clean){
   if(f<1||h.eating)return ''
   // A washed dish can accept a whole or partially eaten snack without
   // cloning it. Keep Eat as the default and expose serving as the G action.
-  if(h.food!=='dinner' && clean.size){
+  if(h.food!=='dinner'){
+    // The source dish stays eligible even while dirty or holding other cookies.
+    const plate=h.plate
+    if(plate && !plate.serving){
+      ray.set(camera.position,camera.getWorldDirection(v))
+      const d=(plate.pos.y-camera.position.y)/ray.ray.direction.y
+      if(d>0 && d<2.45 && ray.ray.at(d,end).distanceTo(world(...plate.pos))<Math.max(plate.w,plate.d)+.065)
+        actions.serve=()=>putOn(plate)
+    }
+  }
+  if(!actions.serve && h.food!=='dinner' && clean.size){
     ray.set(camera.position,camera.getWorldDirection(v))
     for(const o of clean){
       if(o.supportY!=null || o.dirty || o.serving || !o.empty || h.radius>o.w*.8)continue

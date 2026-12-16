@@ -684,7 +684,7 @@ export function advance(dt, t, cat) {
   const secondary=propActions.serve?'serve':dinnerChoice||!!propActions.alternate
   if(movePlate!==secondary){
     movePlate=secondary
-    $('sip').innerHTML=secondary==='serve'?'<kbd>G</kbd> Serve on plate':secondary?'<kbd>G</kbd> Pick up plate':'<kbd>R</kbd> Drink wine'
+    $('sip').innerHTML=secondary==='serve'?'<kbd>G</kbd> Put back on plate':secondary?'<kbd>G</kbd> Pick up plate':'<kbd>R</kbd> Drink wine'
   }
   if(propLabel&&!dinnerChoice){interact=1005;msg=propLabel}
   const floorLabel=updateFloor(dt,p,feet,cat,!resting&&!consuming&&!handsBusy()&&!holdingMeal()&&!carryingWine()&&!carryingProp()&&!propLabel&&!yarnLabel&&!wine&&!meal)
