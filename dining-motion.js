@@ -40,9 +40,9 @@ function move(parts, matrix) {
 
 function schedule(m) {
   m.sip = m.food === bites || (m.food >= m.nextSip && m.wine < sips)
-  m.t = -0.6 - Math.random() * 2.6
-  m.speed = (m.seat ? 0.86 : 0.96) + Math.random() * 0.16
-  if (m.seat && !m.sip) m.t -= 0.32
+  m.t = -0.25 - Math.random() * 0.95
+  m.speed = (m.seat ? 1.08 : 1.18) + Math.random() * 0.16
+  if (m.seat && !m.sip) m.t -= 0.18
   m.rhythm = Math.random() * 0.18 - 0.09
   m.offset = 0.045 * Math.random() - 0.0225
 }
