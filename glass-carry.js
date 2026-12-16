@@ -1,4 +1,4 @@
-import {vessel,hide,receivers} from './contacts.js'
+import {fromWorld,vessel,hide,receivers} from './contacts.js'
 import {diners} from './dinner.js'
 import {occupied,reserved} from './props.js'
 import { playerSeats as ids, playerSeat, placeIndex } from './seating.js'
