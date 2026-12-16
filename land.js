@@ -1,8 +1,9 @@
+import {initBootprints,resetBootprints} from './guest-prints.js'
 import {snowman} from './snowman.js'
 import { bed, grooves, kicksled, sledX, sledZ } from './kicksled.js'
 import { partition } from './geo.js'
 import * as T from 'three'
-import { V, rand, near, add, scene, mat, camera } from './main.js'
+import { V, rand, near, add, scene, mat, camera, U } from './main.js'
 import {
   Batch,
   block,
@@ -152,6 +153,7 @@ function groundMesh() {
         z = span(j - n * 0.5) - 10
       pos.setXYZ(i + j * (n + 1), x, ground(x, z), z)
     }
+  initBootprints(scene,U,pos,n)
   plane.computeVertexNormals()
   let a = new Batch()
   a.put(
@@ -295,6 +297,7 @@ export function land(frostData) {
 }
 
 export function resetTracks(){
+  resetBootprints()
   origin.set(0,0)
   history.length=0
   clear()

@@ -117,6 +117,10 @@ function init() {
   glasses.forEach((item,i)=>{
     const part=item.part=new T.BufferGeometry()
     part.setIndex(g.index)
+    const caster=item.caster=new T.BufferGeometry()
+    caster.setAttribute('position',pos)
+    caster.setIndex(liquid.geometry.index)
+    caster.setDrawRange(i*g.index.count,g.index.count)
     for(const [key,attr] of [['position',pos],['normal',normals]])
       part.setAttribute(key,new T.BufferAttribute(attr.array.subarray(i*length,(i+1)*length),3))
   })
@@ -187,6 +191,9 @@ function height(ml) {
   }
   return h
 }
+// Only the absorbing liquid should block light. Clear stemware retains
+// its weaker moving vessel shadow at the receiver.
+export function wineCaster(i){return glasses[i].caster}
 export function drink(i, fraction, transform) {
   if (!liquid || !served) return
   levels[i] = capacity * fraction

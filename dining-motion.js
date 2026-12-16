@@ -5,7 +5,7 @@ import { placeParts, sm, world } from './geo.js'
 import { portions, diners } from './dinner.js'
 import { moveGuestGlass } from './glass-carry.js'
 import { guestSeats, places } from './seating.js'
-import { drink } from './wine-service.js'
+import { drink, wineCaster } from './wine-service.js'
 import { tableSound } from './sound.js'
 
 const up = new T.Vector3(0, 1, 0)
@@ -83,7 +83,17 @@ export function startDining(g) {
     .divide(g.mesh.scale)
     .applyMatrix4(g.mesh.bindMatrix)
     .applyMatrix4(skeleton.boneInverses[skeleton.bones.indexOf(g.head)])
+  const place=guestSeats[g.i]
+  const parts=placeParts[place]
+  // One reusable view per prop, even over multiple world resets.
+  const shadowMesh=geo=>{
+    const proxy=new T.Mesh(geo,morsel.material)
+    proxy.frustumCulled=false
+    return proxy
+  }
   const m = (g.meal = {
+    tools:[shadowMesh(parts.fork.caster),shadowMesh(parts.knife.caster)],
+    glass:[shadowMesh(wineCaster(place))],
     seat: g.i,
     spine, middle, neck,
     arms,
@@ -222,6 +232,7 @@ export function dine(g, dt, plant) {
   const hold = windowed(0, 1, 5, 6.1),
     curl = windowed(0.72, 1, 4.95, 5.24)
   const lift = windowed(1, 1.6, 4.35, 4.95)
+  m.held=lift>0 ? (sip?m.glass:m.tools) : null
   const raise = sip ? windowed(1.32, 2.49, 3.65, 4.65) : windowed(2.38 + m.rhythm, 3.26, 3.59, 4.49)
   const swallow = sip ? windowed(3.1, 3.39, 3.48, 3.91) : windowed(5.04, 5.29, 5.38, 5.84)
   const cut = windowed(1.53, 1.74, 2.19, 2.38)

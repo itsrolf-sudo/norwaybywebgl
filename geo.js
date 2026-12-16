@@ -195,6 +195,13 @@ export class Batch {
         const attr = g.attributes[name]
         return { attr, first, rest: attr.array.slice(first,end) }
       })
+      // Keep a view of only the moving tool, sharing its live position buffer.
+      if(seat<2 && key!=='spoon'){
+        const part=new T.BufferGeometry()
+        part.setAttribute('position',g.attributes.position)
+        part.setIndex(range.indices)
+        placeParts[seat][key].caster=part
+      }
     }
     this.p = this.a = this.n = this.i = this.u = null
     return g

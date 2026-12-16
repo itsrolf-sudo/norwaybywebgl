@@ -1,3 +1,4 @@
+import {guestUniforms, renderGuestShadows, loseGuestAtlas} from './guest-shadows.js'
 import {floorLight} from './floor-light.js'
 import {clearTops} from "./clear-tops.js"
 import { evening, illuminate, sunDirection } from './evening.js'
@@ -109,6 +110,7 @@ add({
   priorMatrix: new T.Matrix4(), shadowPair: new T.Vector2(0,1),
   shadowTex: shadows.depthTexture,
   shadowStep: 86/shadowSize,
+  ...guestUniforms(shadows.depthTexture),
   stagDepth: shadows.depthTexture,
   stagMatrix: new T.Matrix4().makeTranslation(10, 0, 0).multiply(new T.Matrix4().makeScale(0,0,0)),
   hdr: img.texture,
@@ -188,6 +190,7 @@ canvas.addEventListener('webglcontextlost', event => {
   recovering = true
   // Detach Three's old framebuffer disposal handlers while the context is
   // lost. A later setSize must never delete handles from the previous context.
+  loseGuestAtlas()
   for (const rt of [img, comp, mist, atmo, glow, glow2, weather, shadows]) rt.dispose()
 })
 canvas.addEventListener('webglcontextrestored', () => {
@@ -299,6 +302,7 @@ function draw(t, previewPhase = false) {
     screen(cm, weather)
     weatherDirty = false
   }
+  renderGuestShadows(gl,U,camera,software || scale<.85 || navigator.maxTouchPoints>0)
   gl.setRenderTarget(img)
   lodge.bedroomVisibility(camera.position)
   lodge.renderCabin(gl, camera, t, pet)

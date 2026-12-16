@@ -347,6 +347,82 @@ void main(){
 export const finish =
   screen +
   `
+uniform sampler2DShadow guestDepth;
+uniform mat4 guestMatrix[3];
+uniform vec4 guestCenter[3], guestLight[3];
+uniform float guestActive;
+uniform vec4 guestFeet[6],guestRest[3];
+// Resolve contact against visible depth instead of a floating floor card.
+// The two foot frames are independent even on separate stair treads.
+float guestContact(int i,vec3 p,vec3 delta){
+ vec4 rest=guestRest[i];
+ float r2=dot(delta.xz,delta.xz);
+ float cushion=rest.w*(1.-smoothstep(.035,.133,abs(p.y-rest.z)));
+ float shade=.34*cushion*(1.-smoothstep(.005,.105,r2));
+ float halfLength=i==2?.15:.174;
+ for(int j=0;j<2;j++){
+   float gap=rest[j]-p.y;
+   if(gap<-.065 || gap>.24)continue;
+   vec4 foot=guestFeet[i*2+j];
+   vec2 xz=p.xz-foot.xy;
+   vec2 q=vec2(dot(xz,vec2(foot.w,-foot.z)),dot(xz,foot.zw));
+   q/=vec2(.086,halfLength)+max(gap,0.)*.38;
+   float amount=(1.-smoothstep(.018,.24,abs(gap)))*smoothstep(-.065,-.025,gap);
+   shade=max(shade,.53*amount*(1.-smoothstep(.15,1.8,dot(q,q))));
+ }
+ return shade;
+}
+// Use the existing full-resolution AO receiver. The shadow atlas never
+// competes for samplers with the cabin's material and baked-light textures.
+float guestVisibility(vec3 p,vec3 n){
+ float cover=0.;
+ for(int i=0;i<3;i++){
+  vec4 center=guestCenter[i];
+  if(center.w<=0.)continue;
+  vec3 diff=p-center.xyz;
+  float range2=dot(diff,diff);
+  if(range2>31.36 || diff.y< -1.24 || diff.y>1.16)continue;
+  if(range2<2.1 && n.y>.35 && diff.y<-.12)
+    cover=max(cover,guestContact(i,p,diff)*smoothstep(.35,.83,n.y));
+  vec4 light=guestLight[i];
+  float cosine=dot(light.xyz,n);
+  if(cosine<=0.)continue;
+  float outside=smoothstep(-.48,.65,dot(center.xz-vec2(6.32,-19.6),vec2(-.380188,.924909)));
+  float range=mix(2.25,5.6,outside);
+  if(range2>range*range)continue;
+  float texel=1./(float(textureSize(guestDepth,0).x)*light.w);
+  // Receiver-normal offset and a small depth bias avoid detached soles
+  // and suppress self-acne even at low winter sun angles.
+  vec3 q=p+n*(texel*(2.6-1.9*cosine));
+  vec3 uv=(guestMatrix[i]*vec4(q,1.)).xyz*.5+.5;
+  if(any(greaterThan(abs(uv-.5),vec3(.478))))continue;
+  uv.z-=.00029+.039*texel;
+  uv.xy=uv.xy*vec2(light.w,light.w/3.)+vec2(0.,float(i)/3.);
+  float blocked;
+  if(light.w<.99){
+    blocked=1.-texture(guestDepth,uv);
+  }else{
+    // Four bilinear depth comparisons spread along the receiver plane.
+    // Broaden the penumbra farther from the guest.
+    float radius=(.0036+.007*smoothstep(.65,3.5,range2))*(1.+.42*penumbra);
+    vec3 tangent=cross(n,abs(n.y)<.85?vec3(0,1,0):vec3(1,0,0));
+    vec3 s=normalize(tangent)*radius;
+    vec3 a=(guestMatrix[i]*vec4(s,0.)).xyz*vec3(.5,1./6.,.5);
+    vec3 b=(guestMatrix[i]*vec4(cross(n,s),0.)).xyz*vec3(.5,1./6.,.5);
+    blocked=1.-.25*(texture(guestDepth,uv+a)+texture(guestDepth,uv-a)
+                       +texture(guestDepth,uv+b)+texture(guestDepth,uv-b));
+  }
+  float falloff=1.-smoothstep(.42*range*range,range*range,range2);
+  float intensity=center.w*falloff*smoothstep(0.,.23,cosine);
+  // Don't shadow a second storey through the floor or darken a surface
+  // a second time when the roof has already screened direct sunlight.
+  intensity*=smoothstep(-1.24,-.97,diff.y);
+  if(blocked>.001 && outside*sunPower>.01)
+    intensity*=1.-.75*outside*sunPower*(1.-lightAt(p+.018*n));
+  cover=max(cover,blocked*intensity);
+ }
+ return 1.-cover;
+}
 uniform vec3 bowl;
 uniform vec4 saunaPlume;
 uniform vec4 wineVision, wineOptics, focusPoint;
@@ -482,6 +558,7 @@ void main(){
    theta+=2.4;
   }
   c*=max(.32,1.-occ*.134);
+  if(guestActive>.5 && d<36.)c*=guestVisibility(p,normal);
   // Reuse the visible surface position so occluders hide the selection.
   if(taskTarget.w>0. && d<16.){
     vec3 q=p-taskTarget.xyz;

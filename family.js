@@ -1,4 +1,5 @@
-import {project,hide} from './contacts.js'
+import {plantCrossing,printBoot,updateBootprints} from './guest-prints.js'
+import {guestGeometry,shadowInView,setGuestCasters} from './guest-shadows.js'
 import { placements } from './vaughn.js'
 import { deckPlanner } from './patio-route.js'
 import { guestBreath } from './guest-breath.js'
@@ -34,19 +35,6 @@ const frustum = new T.Frustum(),
   clip = new T.Matrix4()
 const distance = (a, b) => hypot(a.x - b.x, a.z - b.z)
 const point = (x, z, y = 0) => new T.Vector3(x, y, z)
-function contact() {
-  const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = 64
-  const c = canvas.getContext('2d'),
-    gradient = c.createRadialGradient(32, 32, 0, 32, 32, 32)
-  gradient.addColorStop(0, '#180e09ac')
-  gradient.addColorStop(0.45, '#180e0950')
-  gradient.addColorStop(1, '#180e0900')
-  c.fillStyle = gradient
-  c.fillRect(0, 0, 64, 64)
-  return new T.MeshBasicMaterial({ map: new T.CanvasTexture(canvas), transparent: true, depthWrite: false })
-}
-
 // These rigs have no jaw joint. Shape the lower lip, chin and cheeks in
 // unscaled bind coordinates, before skinning carries the face with the head.
 function speechMaterial(mesh, i) {
@@ -216,8 +204,6 @@ async function prepare() {
   manager.setURLModifier((url) => resources[url] || url)
   const basis = new KTX2Loader(manager).setWorkerLimit(2).detectSupport(gl)
   const loader = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(basis)
-  const shade = contact(),
-    plane = new T.PlaneGeometry(0.75, 0.54).rotateX(-PI / 2)
   const rig = new T.Group()
   rig.applyMatrix4(cabinFrame)
   const people = []
@@ -247,17 +233,14 @@ async function prepare() {
         mesh.material.metalness = 0
       }
       cabinSkin(mesh.material)
-      const high = mesh.geometry,
-        low = new T.BufferGeometry()
-      for (const [name, attr] of Object.entries(high.attributes)) low.setAttribute(name, attr)
-      low.setIndex(new T.BufferAttribute(new high.index.array.constructor(data), 1))
+      const high = mesh.geometry
+      const {low,depthMesh}=guestGeometry(high,data,MeshoptDecoder)
       for (const t of [mesh.material.map, mesh.material.normalMap, mesh.material.roughnessMap])
         if (t) gl.initTexture(t)
-      const body = new T.Group(),
-        shadow = new T.Mesh(plane, shade)
+      const body = new T.Group()
       const scale = [0.965, 0.9, 0.72][i]
       model.scale.multiplyScalar(scale)
-      body.add(model, shadow)
+      body.add(model)
       body.visible = false
       rig.add(body)
       const legs = ['Left', 'Right'].map((side) =>
@@ -281,9 +264,9 @@ async function prepare() {
         .sub(mesh.position).divide(mesh.scale).applyMatrix4(mesh.bindMatrix)
         .applyMatrix4(mesh.skeleton.boneInverses[mesh.skeleton.bones.indexOf(head)])
       people.push({
-        soles:[{},{}],lipPoint, breathe: guestBreath(scene,U.skyRatio),
+        lipPoint, breathe: guestBreath(scene,U.skyRatio),
         i,
-        legs,
+        legs, toes:[model.getObjectByName("LeftToeBase"),model.getObjectByName("RightToeBase")],
         arm,
         voice: speechMaterial(mesh, i),
         blink: mesh.userData.blink,
@@ -299,9 +282,8 @@ async function prepare() {
         body,
         model,
         mesh,
-        low,
+        low, depthMesh,
         high,
-        shadow,
         scale,
         mixer,
         walk,
@@ -629,7 +611,6 @@ function sofaPose(g, phase) {
   }
 }
 
-const footPoint=new T.Vector3()
 const toCabin=cabinFrame.clone().invert()
 function update(g, dt, player, h, slide, cat, robot) {
   if (g.meal?.departed && !g.lounge && !g.settle) leaveTable(g)
@@ -645,6 +626,7 @@ function update(g, dt, player, h, slide, cat, robot) {
     if (clock < 1.65 * i || nearPlayer(p) || familyBlocks(p, p.y)) return
     g.active = true
   }
+  const travelBefore=g.travel
   let next = g.route[0]
   if (next && distance(next, p) < (g.route.length === 1 ? 0.035 : g.inside ? 0.081 : 0.19)) {
     if (next === g.bypass) g.bypass = null
@@ -721,7 +703,7 @@ function update(g, dt, player, h, slide, cat, robot) {
       const phase = g.travel
       g.travel += step / (stair ? 0.53 : porch ? 0.758 : g.cycle)
       if (
-        Math.floor(phase * 2) !== Math.floor(g.travel * 2) &&
+        (p.z>6 ? Math.floor((phase+.11)*2)!==Math.floor((g.travel+.11)*2) : Math.floor(phase*2)!==Math.floor(g.travel*2)) &&
         g.bounds.center.distanceTo(camera.position) < 9
       )
         walkSound(p.z <= 6, world(p.x, p.y, p.z))
@@ -794,13 +776,16 @@ function update(g, dt, player, h, slide, cat, robot) {
     if (g.voice.y < 0.001) g.voice.y = 0
   }
   const refill = g.meal?.seconds && (g.meal.newFood || g.meal.newWine)
-  if (!body.visible || d>10 || stair || porch)g.soles.forEach(hide)
-  if (!body.visible && g.talking !== 11 && g.talking !== 14 && g.talking !== 15 && !refill && (!g.meal || g.meal.done || g.meal.paused)) return
+  const strike=p.z>6 ? plantCrossing(travelBefore,g.travel) : -1
+  g.castVisible=body.visible || shadowInView(g,frustum)
+  g.shadowTime=clock
+  if (strike<0 && !g.castVisible && g.talking !== 11 && g.talking !== 14 && g.talking !== 15 && !refill && (!g.meal || g.meal.done || g.meal.paused)) return
   const handling = d < 4 && g.meal && !g.meal.done && g.meal.t >= 0
   const interval = !body.visible ? .095 : d > 14 ? .05 : d > 9 || (g.settle === 1 && !handling) ? .032 : 0
-  if (g.elapsed < interval) return
+  if (strike<0 && g.elapsed < interval) return
   const step = Math.min(.14,g.elapsed)
   g.elapsed = 0
+  g.poseVersion=(g.poseVersion||0)+1
   g.mesh.geometry = d > 9 ? g.low : g.high
   const cycle = g.travel % 1
   g.walk.time =
@@ -852,9 +837,7 @@ function update(g, dt, player, h, slide, cat, robot) {
   g.chest.rotateZ(-0.022 * g.turnRate * moving)
   if (stair || porch) climb(g, stair)
   else if (!phase && d < 10) groundStride(g)
-  g.shadow.visible = !stair && !porch
-  g.shadow.position.y = 0.009 + t * (seat.y - p.y)
-  g.shadow.scale.setScalar(1 - 0.38 * t)
+  if(strike>=0)printBoot(g,strike,toCabin,U.tm.value)
   const u = clock + i * 2
   const glance = i < 2 && !g.talking && !g.meal?.conversing
     ? sm(.44,.91,sin(u*(i ? .79 : .68))) : 0
@@ -931,17 +914,6 @@ function update(g, dt, player, h, slide, cat, robot) {
   }
   if (g.lounge && phase) sofaPose(g,phase)
   if (g.meal && !g.meal.departed) dine(g,step,plant)
-  // Reuse the movable contact batch at the rig update rate. The wider
-  // body shadow remains on the cushion when the feet rest on the floor.
-  if(body.visible && d<=10 && !stair && !porch){
-    for(let j=0;j<2;j++){
-      g.legs[j][2].getWorldPosition(footPoint).applyMatrix4(toCabin)
-      footPoint.x+=.048*sin(g.yaw)*g.scale
-      footPoint.z+=.048*cos(g.yaw)*g.scale
-      footPoint.y=max(p.y,footPoint.y-.117*g.scale)
-      project(g.soles[j],footPoint,.079*g.scale,.158*g.scale,.43,true,g.yaw,p.y)
-    }
-  }
   const lamps = U.roomLights.value
   const light = p.y > 2 || p.z > 0 ? 1 : p.x < -4.6 ? lamps.y : lamps.x
   g.mesh.material.color.setScalar(0.63 + 0.54 * light)
@@ -958,6 +930,8 @@ function finishedSeconds(g) {
 export let firstDinnerFinished = false
 export function advanceFamily(dt, player, h, slide, cat, robot) {
   if (!requested || !guests) return false
+  setGuestCasters(guests)
+  updateBootprints(U.tm.value,camera.position)
   if (boyContact && (h < 3 || distance(player, guests[2].p) > 0.67)) boyContact = false
   clock += dt
   camera.updateMatrixWorld()
@@ -1031,6 +1005,7 @@ export function advanceFamily(dt, player, h, slide, cat, robot) {
 }
 
 export function resetFamily(){
+  setGuestCasters(null)
   requested=boyContact=firstDinnerFinished=false
   requestSeconds=servingDialogue(exchange)
   sofaTime=undefined
@@ -1042,7 +1017,6 @@ export function resetFamily(){
       g.meal.morsel.removeFromParent()
       g.meal.morsel.material.dispose()
     }
-    g.soles.forEach(hide)
     g.breathe(g,0,1,false)
     g.body.visible=false
     g.model.position.setScalar(0)
