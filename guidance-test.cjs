@@ -13,10 +13,10 @@ async function test(){
   diners[0].food=8
   diners[1].newFood=true
   updateGuidance(out,diners,true,.75)
-  assert(out.x===out.z && out.x>.5 && !out.y)
+  assert(out.x===out.z && out.x>.91 && out.x<.93 && !out.y)
   diners[0].secondPlate=true
   updateGuidance(out,diners,true,1.5)
-  assert(!out.x && !out.y && out.z>0 && out.z<.1)
+  assert(!out.x && !out.y && out.z>.29 && out.z<.31)
   updateGuidance(out,[],false,0)
   assert.equal(out.length(),0)
 

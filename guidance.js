@@ -3,10 +3,12 @@
 function emptyPlate(m) {
   return m?.food === 8 && !m.newFood && !m.secondPlate && !m.departed
 }
+export const guidancePulse = time => .61 - .31 * Math.cos(time * (2 * Math.PI / 1.5))
+
 export function updateGuidance(out, diners, emptyBottle, time) {
   const man = emptyPlate(diners[0]), woman = emptyPlate(diners[1])
   if (!man && !woman && !emptyBottle) return out.set(0,0,0)
-  const pulse = .31 - .23 * Math.cos(time * (2 * Math.PI / 1.5))
+  const pulse = guidancePulse(time)
   return out.set(man ? pulse : 0, woman ? pulse : 0, emptyBottle ? pulse : 0)
 }
 

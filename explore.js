@@ -20,7 +20,7 @@ import { firstDinnerFinished, advanceFamily, familyBlocks, bottleDiscarded } fro
 import { nextTask, installChecklist } from './checklist.js'
 import { checklistSound } from './sound.js'
 import { canSip, sipGlass, carryingGlass } from './glass-carry.js'
-import { updateGuidance } from "./guidance.js"
+import { guidancePulse, updateGuidance } from "./guidance.js"
 import { holdingEmptyBottle, updateWine, useWine, carryingWine, discardingWine } from './wine-service.js'
 import { diners, updateMeal, useMeal, holdingMeal } from './dinner.js'
 import { handsBusy } from './pantry.js'
@@ -198,7 +198,7 @@ function guideChecklist(time){
   target.w=U.servingCue.value=0
   U.glassCues.value.setScalar(0)
   if(!nextTask || resting)return
-  const pulse=.31-.23*Math.cos(time*2*Math.PI/1.5)
+  const pulse=guidancePulse(time)
   target.w=pulse
   U.taskScale.value.setScalar(0)
   switch(nextTask){
