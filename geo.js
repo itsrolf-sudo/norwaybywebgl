@@ -564,9 +564,19 @@ void main(){
    vec3 growth=texture(joinery,along).rgb;
    float fiber=texture(joinery,along*vec2(4.5,2.08)).b;
    float stain=clamp(.92+1.43*(growth.b-.5)+.65*(fiber-.5),.32,1.45);
+   float barrel=length(p.xz-vec2(8.24,-18.85));
    float damp=smoothstep(.73,.98,p.y)*smoothstep(.68,.95,abs(n.y));
+   damp=max(damp,.62*(1.-smoothstep(.0,.126,p.y)));
+   damp*=.65+.35*smoothstep(.29,.58,fiber);
    albedo=a.rgb*stain*(.94-.32*damp);
-   n=normalize(n+vec3(growth.r-.5,growth.g-.5,.5-growth.r)*1.74);
+   if(abs(barrel-1.)<.061){
+     float band=min(abs(p.y-.124),abs(p.y-.782));
+     albedo*=.73+.27*smoothstep(.023,.057,band);
+     albedo*=1.-.22*exp(-abs(p.y-.906)*39.);
+   }
+   vec3 tangent=vec3(n.z,0.,-n.x);
+   vec3 bump=tangent*(growth.r-.5)+vec3(0.,growth.g-.5,0.);
+   n=normalize(n+mix(bump,vec3(growth.r-.5,0.,growth.g-.5),abs(n.y))*1.32);
    rough=.46-.25*damp+.13*(fiber-.5);
    sheen=.13+.16*damp;
    albedo+=skyRatio*textureLod(envMapLocal,r,3.1).rgb*(.026+.22*fresnel)*damp;
@@ -574,13 +584,22 @@ void main(){
    vec3 metalGrain=texture(powder,uv*2.32).rgb;
    n=normalize(n+.051*(metalGrain-.5));
    rough=.29+.17*metalGrain.b;
+   float brushed=texture(joinery,vec2(grain.x*2.4,p.y*31.)).b;
+   rough+=.13*(brushed-.5);
    sheen=.45;
    albedo=a.rgb*(.58+.64*metalGrain.b)+skyRatio*textureLod(envMapLocal,r,2.3).rgb*(.067+.32*fresnel);
  }else if(m==4.){
    vec3 thread=texture(twill,grain*3.21).rgb;
    float lint=texture(powder,grain*1.68).b;
    albedo=a.rgb*(.61+.47*lint+.39*(thread.b-.5)+.19*fresnel);
-   n=normalize(n+vec3(thread.r-.5,thread.g-.5,thread.r-.5)*1.76);
+   n=normalize(n+vec3(thread.r-.5,thread.g-.5,thread.r-.5)*1.46);
+   albedo*=.84+.16*smoothstep(.34,.46,p.y);
+   rough=.89;
+   sheen=.036;
+ }else if(m==5.){
+   float frost=texture(powder,w.xz*3.4).b;
+   albedo*=.86+.25*frost;
+   rough=.74+.15*frost;
  }
  #endif
  #ifdef SLED
@@ -606,6 +625,7 @@ void main(){
  vec3 plane=normalize(N);
  float occ=surfaceShadow(w,plane);
  #ifdef GROUND
+ float spaSpill=0.;
  if(p.z< -15.1 && p.z> -20.4 && abs(p.x-8.24)<1.66){
    vec2 q=p.xz-vec2(8.24,-18.85);
    float edge=min(length(q)-1.039,length(q-vec2(1.154,.85))-.196);
@@ -614,7 +634,12 @@ void main(){
    float rail=abs(p.x-8.45+spaDoor)-.56;
    float gap=max(0.,-p.z-15.31);
    albedo*=.66+.34*smoothstep(0.,.124,max(rail,gap));
-   albedo+=vec3(.29,.108,.036)*sat(spaDoor)*(1.-smoothstep(.22,.69,abs(p.x-8.45)))*exp(-2.*gap);
+   float width=clamp(spaDoor-.0975,0.,.94);
+   if(width>0.){
+     float fringe=.053+.36*gap;
+     float edgeX=abs(p.x-(8.92-.5*width))-.5*width;
+     spaSpill=smoothstep(0.,.94,width)*(1.-smoothstep(-fringe,fringe,edgeX))*exp(-1.7*gap);
+   }
  }
  if(trollFade>0.)occ*=mix(1.,trollVisibility(w),trollFade);
  vec3 stag=(stagMatrix*vec4(w,1.)).xyz*.5+.5;
@@ -642,6 +667,9 @@ void main(){
     direct+=sunTint*vec3(1.,1.238,1.396)*(.336*occ+.044)*scatter*scatter*scatter*(.36+.64*trans);
  }
  vec3 artificial=vec3(0.);
+ #ifdef GROUND
+ artificial+=vec3(.29,.108,.036)*spaSpill;
+ #endif
  if(dot(p,p)<224.&&p.z<8.6){
    vec3 pl=room(w-vec3(6.32,0.,-19.6));
    float flick=1.+.088*sin(tm*11.)+.062*sin(tm*23.4);

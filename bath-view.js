@@ -31,6 +31,7 @@ const panel = new T.Box3().setFromPoints([
 ])
 let lastCat = false,
   reflection,
+  previousDusk = -1, previousHeat = -1,
   previousAmount = -1,
   lastRefresh = -1
 
@@ -90,24 +91,34 @@ export function fitBath(g, material, index, trimIndex) {
     side: T.DoubleSide,
     forceSinglePass: true,
     vertexShader: `
+   varying vec2 edgeUV;
    varying vec3 p,n;
-   void main(){p=(modelMatrix*vec4(position,1.)).xyz;
+   void main(){edgeUV=uv;p=(modelMatrix*vec4(position,1.)).xyz;
      n=mat3(modelMatrix)*normal;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
     fragmentShader: `${crystal}
    uniform vec3 skyRatio;
+   varying vec2 edgeUV;
    varying vec3 p,n;
    void main(){
      vec3 v=normalize(cameraPosition-p),r=reflect(-v,n);
-     float f=glassF(abs(dot(normalize(n),v)));
+     vec3 normal=faceforward(normalize(n),-v,normalize(n));
+     vec3 through=refract(-v,normal,1./1.52);
+     float f=glassF(abs(dot(normal,v)));
+     // Optical path through 10 mm low-iron glazing, with a polished bevel.
+     float path=.01/max(.2,abs(dot(through,normal)));
+     vec2 border=min(edgeUV,1.-edgeUV);
+     vec2 px=max(vec2(.0001),fwidth(edgeUV));
+     float rim=1.-smoothstep(.0006,.002+px.x,min(border.x,border.y));
      vec3 c=vec3(.11,.084,.06)+skyRatio*vec3(.12,.206,.234);
      if(r.y>0.){
-       vec3 t=p+r*((2.65-p.y)/r.y)-vec3(6.32,0.,-19.6);
+       vec3 t=p+through*path+r*((2.65-p.y)/r.y)-vec3(6.32,0.,-19.6);
        vec2 q=vec2(dot(t.xz,vec2(.924909,.380188)),dot(t.xz,vec2(-.380188,.924909)));
        vec2 d=q-vec2(7.26,-12.68);
        d-=clamp(round(d/vec2(1.32,1.53)),-1.,1.)*vec2(1.32,1.53);
-       c+=vec3(3.,1.72,.65)*smoothstep(.114,.034,length(d));
+       c+=vec3(3.,1.72,.65)*(1.-smoothstep(.034,.114,length(d)));
      }
-     gl_FragColor=vec4(c,.065+.56*f);
+     c=mix(c,vec3(.16,.29,.267)+.36*c,.64*rim);
+     gl_FragColor=vec4(c,clamp(.036+1.32*path+.62*f+.21*rim,0.,.9));
    }`,
   })
   for (const [x, z, w, r] of [
@@ -135,7 +146,12 @@ export function fitBath(g, material, index, trimIndex) {
       uniforms: { roomMap: { value: reflection.texture } },
       vertexShader: `varying vec2 st; void main(){st=vec2(1.-uv.x,uv.y);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
       fragmentShader: `varying vec2 st; uniform sampler2D roomMap;
-     void main(){gl_FragColor=vec4(texture(roomMap,st).rgb*vec3(.854,.887,.88)+vec3(.016,.018,.018),1.);}`,
+     void main(){
+       vec2 edge=min(st,1.-st)*vec2(2.454,1.148);
+       float bevel=1.-smoothstep(.001,.005+fwidth(edge.x),min(edge.x,edge.y));
+       vec3 reflection=texture(roomMap,st).rgb;
+       gl_FragColor=vec4(reflection*vec3(.914,.935,.929)*(1.-.17*bevel)+vec3(.069,.057,.04)*bevel,1.);
+     }`,
     }),
   )
   mirror.position.copy(world(mirrorX, mirrorY, mirrorZ))
@@ -185,12 +201,16 @@ function bathView(renderer, camera, t, pet) {
   // A static observer can reuse the image until the door or cat moves.
   const cat = !!pet && pet.p.x > (amount > 0 ? 3.3 : 4.9) && pet.p.z < -10
   if (
-    lastCat === cat &&
+    lastCat === cat && Math.abs(previousDusk-U.dusk.value)<.008 &&
+    Math.abs(previousHeat-U.saunaPlume.value.w)<.052 &&
+    (!previousHeat || t-lastRefresh<.12) &&
     previousRear === outsideSlide && previousSlide === doorOffset && previousAmount === amount &&
     last.distanceToSquared(eye) < 0.000001 &&
     (!cat || t - lastRefresh < 0.06)
   )
     return
+  previousDusk=U.dusk.value
+  previousHeat=U.saunaPlume.value.w
   lastCat = cat
   probe.layers.set(1)
   if (amount > 0) probe.layers.enable(2)

@@ -34,6 +34,8 @@ void main(){
   vec2 p=w.xz-centre.xz;
   vec3 v=normalize(eye-w), n=vec3(0.,1.,0.);
   float froth=0.,air=0.;
+  float radiusXZ=length(p);
+  float meniscus=smoothstep(.943,.964,radiusXZ);
 #ifdef ROUGH
   vec2 drift=vec2(.067,-.093)*tm;
   vec3 flow=texture(powder,p*.244+drift*.38).rgb-.5;
@@ -45,16 +47,22 @@ void main(){
     +delta/max(.001,d)*(.47*cos(29.*wave)*wake);
   n=normalize(vec3(slope.x,1.,slope.y));
   // Aeration rises in six plumes, sheared into islands of fine foam.
-  vec2 u=p+.13*flow.gb;
+  vec2 u=p+.13*flow.gb+.025*vec2(sin(tm*.92+p.y*6.),cos(tm*1.32-p.x*4.));
   float a=atan(u.y,u.x+.00001);
-  float vents=exp(-31.*sq(length(u)-.59))*(.57+.43*cos(6.*a));
+  float vents=exp(-31.*sq(length(u)-.59))*(.57+.43*cos(6.*a))*(.87+.13*sin(2.7*tm+3.*a));
   float cells=texture(powder,p*2.4+chop.xy*.029+drift).b;
   float crest=flow.b+.58*chop.r+.51*(cells-.5);
   froth=spa.z*smoothstep(.04,.39,crest+.49*vents+.26*smoothstep(.83,.955,length(p)));
-  air=spa.y*(.24+.68*vents+.14*cells);
+  // Fracture the foam into irregular rafts and bright thin films.
+  float flecks=texture(powder,p*5.8+flow.xy*.17+chop.gb*.064+drift*.27).b;
+  float film=1.-smoothstep(.012,.096,abs(flecks-.56));
+  froth*=.57+.34*film+.18*cells;
+  froth+=.13*spa.z*film*smoothstep(.15,.54,vents);
+  air=spa.y*(.16+.63*vents+.14*cells);
 #endif
   // Snell ray against the cedar barrel, seat ring and recessed footwell.
   // Express travel in metres of vertical depth below the waterline.
+  n=normalize(n-vec3(p.x,0.,p.y)*(.31*meniscus));
   vec3 ray=refract(-v,n,.7502);
   vec2 slopeUV=ray.xz/max(.38,-ray.y);
   float b=dot(p,slopeUV),k=max(.00001,dot(slopeUV,slopeUV));
@@ -86,14 +94,21 @@ void main(){
   vec3 trans=exp(-vec3(1.82,.96,.59)*depth*length(vec3(slopeUV,1.)));
   vec3 light=sunTint*surfaceShadow(w,vec3(0,1,0))*(.194+.806*sunlit(w));
   vec3 diffuse=cold+light*(.12+2.72*sat(dot(solar,n)));
+  float bank=smoothstep(.70,.964,radiusXZ);
+  diffuse*=1.-.32*bank;
   vec3 water=mix(vec3(.031,.14,.151),timber,trans)*(.93-.42*depth);
   water=mix(water,vec3(.16,.37,.41),air)*diffuse;
   vec3 r=reflect(-v,n);
   float fresnel=.021+.979*pow(1.-sat(dot(n,v)),5.);
   vec3 env=skyRatio*textureLod(envMapLocal,r,.63+air*1.35).rgb;
-  float glint=pow(sat(dot(r,solar)),380.);
+  // Reflect the inner staves at grazing angles instead of the distant sky.
+  vec2 rimHit=p+r.xz*max(0.,.132+centre.y-w.y)/max(.001,r.y);
+  float barrel=smoothstep(.923,.976,length(rimHit));
+  env=mix(env,vec3(.235,.098,.041)*diffuse*(.62+.73*grain.b),barrel);
+  float glint=pow(sat(dot(r,solar)),380.-170.*air);
   vec3 color=mix(water,env,fresnel)+light*glint*2.8;
-  gl_FragColor=vec4(mix(color,vec3(.83,.94,.98)*diffuse,froth*.96),1.);
+  color+=meniscus*.082*diffuse;
+  gl_FragColor=vec4(mix(color,vec3(.78,.91,.95)*diffuse,sat(froth)),1.);
 }`
 
 const vapourVS=waves+`
@@ -107,7 +122,8 @@ void main(){
   float theta=id*2.4+.36*sin(tm*.58+id);
   float radius=.81*sqrt(fract(id*.38196));
   vec3 offset=vec3(cos(theta)*radius,.018+phase*(1.05+.21*sin(id)),sin(theta)*radius);
-  offset.xz+=phase*vec2(-.37+.14*sin(tm*.86+id),.11*cos(id+phase*5.));
+  offset.xz+=phase*vec2(-.39+.13*sin(tm*.86+id),.11*cos(id+phase*5.));
+  offset.xz+=phase*phase*vec2(.11*sin(theta*3.+phase*7.),.14*sin(tm*.71));
   vec3 right=vec3(viewMatrix[0].x,viewMatrix[1].x,viewMatrix[2].x);
   st=uv-.5;
   w=centre+offset+(right*st.x+vec3(0.,st.y,0.))*(.42+.85*phase);
@@ -124,9 +140,11 @@ void main(){
   float clipFade=smoothstep(.01,.17,h)*smoothstep(.06,.45,length(eye-w));
   clipFade*=smoothstep(-.02,.13,max(h-.134,.95-length(w.xz-centre.xz)));
   vec3 q=(w-centre)*.28+vec3(.047,-.106,-.015)*tm;
-  float vapor=smoothstep(.28,.71,.7*noise(q)+.3*noise(q*2.37));
+  float billow=noise(q);
+  float vapor=smoothstep(.27,.74,.65*billow+.35*noise(q*2.37+billow*.21));
+  float forward=pow(sat(dot(normalize(w-eye),solar)),4.);
   vec3 lit=cold*1.32+sunTint*(.34+.8*sunlit(w))*lightAt(w);
-  gl_FragColor=vec4(lit,.235*fade*edge*vapor*clipFade);
+  gl_FragColor=vec4(lit*(.93+.36*forward),.243*fade*edge*vapor*clipFade);
 }`
 
 // One quad stream for the popping beads at the vents and ballistic splashes.
@@ -148,9 +166,9 @@ void main(){
     fade=impact.w*smoothstep(0.,.024,point.y-centre.y);
   }else{
     float t=fract(tm*(.78+.86*r)+id*.48);
-    float theta=1.04719755*mod(id,6.);
+    float theta=1.04719755*mod(id,6.)+.047*sin(id*5.+tm);
     point.xz+=.59*vec2(cos(theta),sin(theta))+dir*(.06+.22*t);
-    point.y+=.018+.06*sin(3.14159*t)*r;
+    point.y+=.015+.047*sin(3.14159*t)*r+.014*sin(tm*5.+a);
     fade=spa.y*sin(3.14159*t)*smoothstep(.0,.27,spa.x+max(0.,spa.y-.73));
     size*=.64+.86*t;
   }
@@ -165,8 +183,8 @@ varying float fade;
 varying vec2 st;
 void main(){
   float d=dot(st,st);
-  float bead=.09+.48*smoothstep(.31,.83,d)+.8*(1.-smoothstep(.02,.17,dot(st-.34,st-.34)));
-  gl_FragColor=vec4(skyRatio*vec3(.45,.6,.88)+sunTint*.81,fade*bead*(1.-smoothstep(.8,1.,d)));
+  float bead=.047+.42*smoothstep(.31,.83,d)+.8*(1.-smoothstep(.02,.17,dot(st-.34,st-.34)));
+  gl_FragColor=vec4(skyRatio*vec3(.45,.6,.88)+sunTint*(.32+.53*clamp(st.y+.45,0.,1.)),fade*bead*(1.-smoothstep(.8,1.,d)));
 }`
 export function spaWater(origin, mobile) {
   const spa=new T.Vector4(1,1,1,1),impact=new T.Vector4(0,0,5,0)

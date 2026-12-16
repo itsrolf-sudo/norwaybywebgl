@@ -37,7 +37,34 @@ function entrance(material){
   frame.box(7.88,2.358,-15.33,2.51,.154,.212,plank,wood,null,.009)
   frame.box(7.88,2.45,-15.33,2.56,.061,.232,powder,snow,null,.024)
   frame.box(7.88,2.277,-15.324,2.4,.044,.045,iron,metal)
-  slider.box(8.45,1.135,-15.313,1.135,2.237,.075,plank,wood)
+  // Compression seals meet the inside of the moving leaf. Recessed
+  // runners and a capillary break keep the threshold flush with the deck.
+  for(const x of [7.956,8.944]){
+    frame.box(x,1.113,-15.231,.04,2.216,.029,0x261f1d,metal,null,.005)
+    frame.box(x,1.113,-15.009,.008,2.174,.036,bronze,metal,null,.002)
+  }
+  frame.box(8.45,2.211,-15.231,1.02,.038,.029,iron,metal,null,.004)
+  for(const z of [-15.085,-15.117,-15.149,-15.181,-15.385])
+    frame.box(8.45,.022,z,.939,.006,.012,0x867564,metal,null,.002)
+  for(const x of [7.999,8.901])
+    frame.cyl(x,.026,-15.117,.005,.003,iron,metal,null,.005,8)
+  // Additional bathroom trim shares this batch, keeping light-atlas indices intact.
+  for(const z of [-12.596,-11.324]){
+    hoop(frame,9.105,.779,z,.023,.003,0x674636,metal,24)
+    hoop(frame,8.905,1.037,z,.016,.002,bronze,metal,20)
+    hoop(frame,8.827,.794,z,.032,.0018,0x776352,metal,28)
+    hoop(frame,8.924,.777,z+Math.sign(z+11.96)*.443,.039,.002,bronze,metal,20)
+  }
+  for(const x of [6.15,6.702])
+    frame.box(x,1.1,-13.08,.007,2.18,.012,0x64908a,metal,null,.002)
+  for(let j=0;j<3;j++){
+    const x=7.055+j*.175
+    tube(frame,Array.from({length:46},(_,i)=>{
+      const a=i*.41,r=.005+i*.00163
+      return V(x+r*cos(a),.67+r*sin(a),-10.395)
+    }),.0035,0xc7b9a5,cloth,48)
+  }
+  slider.box(8.45,1.135,-15.313,1.135,2.237,.075,plank,wood,null,.006)
   for(const sign of [-1,1]){
     const z=-15.313+sign*.045
     for(let i=-5;i<=5;i++){
@@ -45,8 +72,24 @@ function entrance(material){
       slider.box(8.45+i*.099,1.134,z,.097,2.19,.019,tint(cedar,.64+.16*sin(i*71)),wood,null,.003)
     }
     for(const h of [.11,2.15])slider.box(8.45,h,z+sign*.015,1.1,.092,.015,plank,wood,null,.003)
-    for(const h of [.93,1.26])slider.box(8.845,h,z+sign*.037,.032,.027,.072,iron,metal)
+    for(const side of [-1,1])
+      slider.box(8.45+side*.531,1.134,z,.067,2.201,.026,plank,wood,null,.004)
+    // A flush inset on the room side clears the pocket as the leaf slides.
+    if(sign>0){
+      slider.box(8.845,1.095,z+.011,.074,.321,.005,bronze,metal,null,.002)
+      slider.box(8.845,1.095,z+.014,.054,.297,.003,0x251d19,metal,null,.001)
+      slider.box(8.825,1.095,z+.018,.013,.282,.007,bronze,metal,null,.003)
+    }else{
+    for(const h of [.93,1.26]){
+      slider.box(8.845,h,z+sign*.014,.057,.065,.01,0x514336,metal,null,.004)
+      slider.box(8.845,h,z+sign*.037,.032,.027,.056,iron,metal,null,.005)
+      for(const dy of [-.023,.023])
+        slider.ball(8.845,h+dy,z+sign*.02,.004,.004,.002,bronze,metal,null,7)
+    }
     slider.box(8.845,1.095,z+sign*.079,.029,.388,.032,bronze,metal,null,.009)
+    for(const y of [.95,1.24])
+      slider.box(8.845,y,z+sign*.079,.031,.008,.034,iron,metal,null,.003)
+    }
     // Inlaid eight-point compass rose above the handle.
     for(let j=0;j<8;j++){
       const a=j*PI/4
@@ -58,7 +101,7 @@ function entrance(material){
     m.layers.enable(1)
     const n=m.geometry.attributes.position.count
     const values=new T.BufferAttribute(new Float32Array(3*n),3)
-    for(let i=0;i<n;i++)values.setXYZ(i,.33,0,.94)
+    for(let i=0;i<n;i++)values.setXYZ(i,.33,m===door?-1:-2,.94)
     m.geometry.setAttribute('baked',values)
     m.geometry.setAttribute('circuit',new T.BufferAttribute(new Uint8Array(n),1))
   }
@@ -143,6 +186,7 @@ export function buildSpa(lodgeMaterial){
     for(const y of [.124,.782]){
       if(i%2===0)detail.ball(1.054*sin(a),y,1.054*cos(a),.009,.009,.008,bronze,metal,null,6)
     }
+    if(i%2===0)detail.box(1.001*sin(a),.983,1.001*cos(a),.002,.0016,.116,0x522f20,wood,[0,a,0])
     const drift=.038+.018*cos(i*1.61)
     detail.ball(1.05*sin(a),-.002,1.05*cos(a),.136,drift,.093,powder,snow,[0,a,0],7)
     if(i<4||i>8)detail.ball(1.029*sin(a),.99,1.029*cos(a),.084,.011+.009*cos(a*7),.044,powder,snow,[0,a,0],7)
@@ -151,6 +195,10 @@ export function buildSpa(lodgeMaterial){
   for(const y of [.124,.782]){
     shell.put(new T.CylinderGeometry(1.048,1.048,.053,80,1,true),0,y,0,1,1,1,iron,metal)
     for(const h of [-.025,.025])hoop(shell,0,y+h,0,1.048,.003,iron,metal,80)
+    for(const a of [-.337,-.226]){
+      detail.rod(radial(a,1.05,y),radial(a,1.074,y),.014,0x91816a,metal,.014,6)
+      detail.rod(radial(a,1.064,y),radial(a,1.076,y),.007,iron,metal,.007,8)
+    }
     shell.box(-.292,y,1.013,.131,.057,.011,iron,metal,[0,-.28,0],.004)
   }
   const profile=[[.932,.922],[.932,.966],[.941,.983],[1.052,.983],[1.066,.97],[1.066,.924],[1.054,.912],[.932,.922]]
@@ -160,7 +208,15 @@ export function buildSpa(lodgeMaterial){
     shell.box(0,h/2-.041,z,1.008,h+.036,.339,0x814628,wood)
     for(let i=-4;i<=4;i++)shell.box(i*.109,h*.5,z+.17,.105,h-.054,.024,tint(cedar,.94+.14*sin(i)),wood)
     shell.box(0,h-.015,z,1.062,.054,.365,cedar,wood,null,.009)
-    detail.box(0,h+.016,z,1.045,.018,.35,powder,snow,null,.008)
+    // Compacted centre of each step with unbroken snow at the outer edges.
+    for(const side of [-1,1]){
+      detail.box(side*.435,h+.016,z,.183,.016,.35,powder,snow,null,.007)
+      for(let j=0;j<7;j++)
+        detail.ball(side*(.34+.019*sin(j*7+h*11)),h+.013,z-.14+j*.046,.048,.012,.041,powder,snow,null,8)
+      detail.cyl(side*.298,h+.012,z+.117,.008,.003,iron,metal,null,.008,8)
+    }
+    for(const dz of [.024,.071,.118])
+      detail.box(0,h+.012,z+dz,.573,.002,.005,0x54311f,wood)
     for(let i=-7;i<=7;i++)
       detail.ball(i*.07,h+.029,z-.131,.061,.014+.009*sin(i*27),.049,powder,snow,null,6)
   }

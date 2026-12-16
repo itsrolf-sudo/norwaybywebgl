@@ -113,8 +113,10 @@ void main(){
    base*=max(.32,1.+1.67*(dat.b-.5)+.54*(texture(joinery,uv*vec2(9.,.83)).b-.5));
    base*=1.-.66*exp(-r*r)+.097*sin(19.*r)*exp(-r);
    float pores=texture(joinery,uv*vec2(17.,2.4)).b-.5;
-   base*=1.+.42*pores;
-   rough=clamp(.51+.22*pores+.12*(dat.b-.5),.36,.69);
+   float satin=smoothstep(.58,.97,N.y)*smoothstep(.38,.76,p.y);
+   base*=1.+.42*pores-.086*satin;
+   dat.rg+=.16*(texture(joinery,uv*vec2(9.,.83)).rg-.5);
+   rough=clamp(.51-.085*satin+.22*pores+.12*(dat.b-.5),.36,.69);
    if(m==1 && N.y>.8 && p.y<1. && p.x>6.55){
      float start=p.y>.7?7.047:6.61;
      float seam=abs(fract((grain.x-start)/.114+.5)-.5);
@@ -156,6 +158,8 @@ void main(){
  if(m==1 && p.y>.93)ao*=1.-.78*spot((p.xz-vec2(7.23,-8.13))/vec2(.34,.3));
  if(m==0 && N.z<-.8)ao*=1.-.8*spot((p.xy-vec2(6.98,1.85))/.132);
  float heat=saunaPlume.w;
+ float bounce=exp(-3.6*abs(p.y-.62))*smoothstep(6.27,7.52,p.x);
+ L+=vec3(.22,.095,.032)*bounce*(.35+.65*max(0.,N.y));
  L+=vec3(1.,.17,.02)*heat*exp(-4.*length(p-vec3(5.72,.66,-7.98)));
  float shine=pow(max(0.,dot(R,normalize(win))),4./rough);
  vec3 c=base*L*ao+day*shine*(1.-rough)*.21/(.6+dot(win,win));
@@ -481,9 +485,9 @@ function steam() {
     depthWrite: false,
     vertexShader: `varying vec2 st;
     uniform float tm;
-    varying float fade;
+    varying float fade,eddy;
     void main(){st=uv;vec4 p=modelViewMatrix*vec4(0.,0.,0.,1.);
-      float seed=float(gl_InstanceID);
+      float seed=float(gl_InstanceID);eddy=fract(seed*.618);
       float age=fract(tm*(.238+.009*seed)+seed*.381966);
       fade=smoothstep(0.,.16,age)*(1.-smoothstep(.38,1.,age));
       float phase=seed*9.17+age*4.;
@@ -492,13 +496,13 @@ function steam() {
       p.xy+=position.xy*vec2(.32+.79*age,.48+.61*age);gl_Position=projectionMatrix*p;}`,
     fragmentShader: `uniform highp sampler3D noise3;uniform float tm;uniform vec4 saunaPlume;
     varying vec2 st;
-    varying float fade;
+    varying float fade,eddy;
     uniform vec3 solar,sunTint,skyRatio;
     void main(){
       float y=st.y,x=st.x-.5;
-      vec3 q=vec3(st.x*.23,y*.41-tm*.105,tm*.064);
+      vec3 q=vec3(st.x*.23+eddy,y*.41-tm*.105,tm*.064+eddy*.78);
       float f=texture(noise3,q*.61).r;
-      x+=(f-.5)*(.19+y*.46)+.072*sin(8.*y-tm*1.8);
+      x+=(f-.5)*(.19+y*.46)+.072*sin(8.*y-tm*1.8+eddy*6.);
       float density=smoothstep(.32,.74,texture(noise3,q+f*.057).r*.74+.26*texture(noise3,q*2.37).r);
       float plume=exp(-x*x/(.009+y*.047))*smoothstep(0.,.12,y)*(1.-smoothstep(.27,1.,y));
       float pulse=.63+.37*sin(tm*1.51-y*5.+sin(tm*.83));

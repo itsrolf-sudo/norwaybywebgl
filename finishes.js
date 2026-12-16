@@ -123,6 +123,20 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    bake.r=mix(mix(poweredLamp(i),poweredLamp(i+ivec2(1,0)),f.x),
               mix(poweredLamp(i+ivec2(0,1)),poweredLamp(i+ivec2(1,1)),f.x),f.y);
  }
+ // Negative fire weights are reserved for the separate spa batches.
+ // The two leaf skins straddle the centre plane throughout its travel.
+ bool leafPanel=irradiance.y<-.5 && irradiance.y> -1.5;
+ bool trimPanel=irradiance.y< -1.5;
+ bool innerLeaf=leafPanel && p.z> -15.313;
+ bool reveal=trimPanel && p.z> -15.26 && p.z< -15.04;
+ if(leafPanel||trimPanel){
+   bake.g=0.;
+   if(leafPanel||p.z< -15.04){
+     float exposure=1.-smoothstep(.414,.528,abs(p.x-8.45));
+     bake.r=innerLeaf?.13+.185*exposure:reveal?.24:.0;
+     bake.b=.76+.21*exposure;
+   }
+ }
  bake*=bake;
  float ao=mix(.21,1.,bake.b);
  #ifdef DINNER
@@ -901,7 +915,23 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  float indoor=smoothstep(.16,-.245,p.z)*smoothstep(5.1,4.82,p.x)*smoothstep(-9.33,-8.99,p.x)*smoothstep(-10.23,-9.91,p.z)*smoothstep(6.87,6.42,p.y+.49*abs(p.x));
  if(p.x< -4.91)indoor*=smoothstep(3.56,3.13,p.y)*smoothstep(-.78,-1.178,p.z);
  float suite=smoothstep(-10.,-10.24,p.z)*smoothstep(-16.62,-16.31,p.z)*smoothstep(-3.31,-3.1,p.x)*smoothstep(5.1,4.8,p.x)*smoothstep(3.14,2.75,p.y);
- bool bath=p.x>4.93&&p.x<9.19&&p.z< -10.34&&p.z> -15.04&&p.y<2.704;
+ bool bath=innerLeaf||reveal||(p.x>4.93&&p.x<9.19&&p.z< -10.34&&p.z>= -15.041&&p.y<2.704);
+ if(bath){
+   if(m==17.||m==57.){
+     float glaze=texture(schist,(p.xy+p.z*vec2(.74,.42))*7.).b;
+     rough=.211+.091*(glaze-.5);
+     shine=.062;
+     base*=.986+.072*(glaze-.5);
+   }else if(m==3.||m==58.){
+     float brush=texture(joinery,vec2(p.x+p.z,p.y)*vec2(1.8,42.)).b;
+     rough=.264+.17*(brush-.5);
+     shine=.39+.11*brush;
+   }else if(m==4.){
+     float pile=texture(twill,grain*5.6).b;
+     base*=.81+.36*pile;
+     fuzz=.54;
+   }
+ }
  indoor=bath?1.:max(indoor,suite);
  // Replace the former shelving shadow on the exposed loft panelling.
  if(m==1. && p.z< -9.947 && p.z> -9.964 && p.y>3.21 && p.x> -1.29 && p.x<1.78 && nl.z>.95){
@@ -939,14 +969,30 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  inside=mix(inside,vec3(.061,.046,.041)+skyRatio*vec3(.21,.255,.4)*exp(-.34*abs(p.z+16.5))*(.62-.38*nl.z+.19*nl.y),suite);
  if(bath){
    inside=vec3(.214,.19,.179);
-   if(spaDoor>0. && p.z< -12.2){
-     float apron=1.-smoothstep(.19,1.16,abs(p.x-8.45));
-     inside+=cold*sat(spaDoor)*apron*exp(-1.24*(p.z+15.04));
+   if(innerLeaf||reveal){
+     float border=min(.47-abs(p.x-8.45),min(p.y,2.215-p.y));
+     ao*=.59+.41*smoothstep(-.018,.108,border);
+     inside*=.75+.25*sat(nl.z);
+   }
+   // Intersect the moving edge AND the fixed jamb. The overlapping
+   // seals consume the first 10 cm of travel before daylight enters.
+   float left=max(7.98,9.0175-spaDoor);
+   float openWidth=max(0.,8.92-left);
+   if(openWidth>0. && !leafPanel && p.z> -15.26){
+     float reach=max(0.,p.z+15.22);
+     float aperture=smoothstep(0.,.94,openWidth);
+     float apron=1.-smoothstep(openWidth*.38,openWidth*.55+.24+.42*reach,abs(p.x-(left+8.92)*.5));
+     inside+=cold*aperture*apron*exp(-.89*reach)*(.68+.32*nl.y);
      vec3 ray=room(solar);
-     vec2 hit=p.xy+ray.xy*(p.z+15.31)/max(.001,-ray.z);
-     float edge=max(abs(hit.y-1.109)-1.109,abs(hit.x-8.45)-.47);
-     edge=max(edge,8.45+.568-spaDoor-hit.x);
-     occ=(1.-smoothstep(-.035,.035,edge))*step(ray.z,-.002)*sunlit(w);
+     if(ray.z<-.002 && ndl>0.){
+       vec3 slope=ray/(-ray.z);
+       vec2 hit=p.xy+slope.xy*(p.z+15.313);
+       vec2 jamb=p.xy+slope.xy*(p.z+15.04);
+       float edge=max(abs(hit.y-1.111)-1.087,max(left-hit.x,hit.x-8.92));
+       if(p.z> -15.04)edge=max(edge,max(abs(jamb.x-8.45)-.47,abs(jamb.y-1.11)-1.09));
+       float pen=.006+.018*reach;
+       occ=smoothstep(0.,.048,openWidth)*(1.-smoothstep(-pen,pen,edge))*sunlit(w)*surfaceShadow(w,on);
+     }
    }
  }
  vec3 ambient=mix(mix(skyRatio*vec3(.085,.098,.175),cold,.52+.47*n.y),inside,indoor);
@@ -1188,7 +1234,7 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  }
  // The thin faces of the timber fins use vertex lighting. Filter the
  // grazing highlights across their width to avoid bright broken lines.
- if(bath && m==1. && p.z< -14.925 && p.x>6.78){
+ if(bath && !leafPanel && !trimPanel && m==1. && p.z< -14.925 && p.x>6.78){
    float wash=.36+1.64*exp(-1.94*abs(2.47-p.y));
    vec3 oak=base*vec3(1.,.75,.46)*wash*(.41+.76*abs(nl.z));
    color=mix(oak,min(color,oak*1.95),.29);
@@ -1197,7 +1243,7 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    vec2 e=abs(p.zy-vec2(-11.96,1.696))-vec2(1.24,.59);
    color+=vec3(1.,.62,.32)*1.45*exp(-14.*length(max(e,0.)));
  }
- if(bath && (m==57. || m==58.)){
+ if(bath && (m==17. || m==57. || m==58.)){
    vec3 ray=normalize(toKey);
    float spot=pow(max(0.,dot(refl,ray)),130.);
    float band=pow(max(0.,1.-abs(refl.x-.8)),16.);
@@ -1351,6 +1397,14 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    return steel*shade*(1.+.13*brush+.21*grit)*(1.+.18*pull)*catContact(w,on.y);
  }
  if(bath && m==29. && p.y<.01){
+   vec2 tub=(p.xz-vec2(7.32,-13.94))/vec2(.32,.653);
+   float plinth=length(tub)-1.;
+   float lip=max(abs(p.x-8.45+spaDoor)-.562,p.z+15.04);
+   float corner=min(9.19-p.x,p.z+15.04);
+   color*=1.-.48*exp(-max(0.,plinth)*6.);
+   color*=1.-.32*exp(-max(0.,lip)*16.)-.16*exp(-max(0.,corner)*24.);
+   vec2 mats=abs(p.xz-vec2(7.13,-12.714))-vec2(.49,.247), rug=abs(p.xz-vec2(8.04,-11.96))-vec2(.36,1.102);
+   color*=1.-.39*exp(-max(0.,min(max(mats.x,mats.y),max(rug.x,rug.y)))*102.);
    vec2 foot=abs(p.xz-vec2(6.34,-10.697))-vec2(.042,.164);
    float gap=min(length(max(foot,0.))-.085,length(p.xz-vec2(6.682,-10.913))-.101);
    color*=1.-.72*exp(-max(0.,gap)*63.);

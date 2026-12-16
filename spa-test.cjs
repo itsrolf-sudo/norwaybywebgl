@@ -23,6 +23,19 @@ test.then(r=>{
   api.installSpa(api.opaque)
   const {model,water,world,local,camera,scene,near,waterline,knob,X,Z,spaBlocks,useSpa,updateSpa,spaMotion}=api
   const p=camera.position
+  const {Raycaster}=require('three')
+  function leafHit(outside=false){
+    model.door.updateMatrixWorld(true)
+    const eye=world(8.45,1.4,outside?-16:-14)
+    const target=world(8.45,1.4,outside?-14:-16)
+    return new Raycaster(eye,target.sub(eye).normalize()).intersectObject(model.door,false)[0]
+  }
+  for(const outside of [false,true]){
+    const hit=leafHit(outside)
+    assert(hit)
+    assert.equal(local(...hit.point.toArray()).z < -15.313,outside)
+    assert.equal(model.door.geometry.attributes.baked.getY(hit.face.a),-1)
+  }
   function tick(frames=1,move=0){
     let label
     while(frames--){
@@ -42,6 +55,7 @@ test.then(r=>{
   assert(spaBlocks({x:8.45,z:-15.3}))
   interact(world(8.45,1,-15.31),'Open spa door')
   tick(89)
+  assert(!leafHit() && !leafHit(true))
   assert(!spaBlocks({x:8.45,z:-15.3}))
   p.copy(world(8.45,1.66,-15.31))
   interact(world(7.48,1,-15.31),'Close spa door')
@@ -89,6 +103,7 @@ test.then(r=>{
     assert(item.mesh.position.equals(item.home))
   }
   api.resetSpa()
+  assert(leafHit() && leafHit(true))
   assert.equal(api.outsideSlide,0)
   assert.equal(api.pump,true)
   assert(!api.towelInHand())
