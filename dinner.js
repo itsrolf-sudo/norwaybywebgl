@@ -300,15 +300,18 @@ export function updateMeal(camera, dt, available, tableSound) {
   if (!holdingMeal() && point.lengthSq() < 5.2 && point.normalize().dot(dir) > 0.991)
     action = take
   else if (holdingMeal() && dir.y < 0) {
-    // Intersect the plate plane so aiming between settings cannot serve dinner.
+    // Generous aim assist for the shared serving action. Keep the closest
+    // active setting highlighted where adjacent catch areas overlap.
+    let best = .48 ** 2
     for (const pose of seats) {
       point.setFromMatrixPosition(pose).sub(camera.position)
       const reach = point.y / dir.y
-      if (reach <= 0 || reach * reach > 4.3) continue
-      if (point.addScaledVector(dir, -reach).lengthSq() <= .155 ** 2) {
+      if (reach <= 0 || reach > 3.3) continue
+      const miss = point.addScaledVector(dir, -reach).lengthSq()
+      if (miss < best) {
+        best = miss
         selectedPlate.setFromMatrixPosition(pose)
         action = serve
-        break
       }
     }
   }
