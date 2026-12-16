@@ -385,9 +385,10 @@ uniform sampler2D frostColor,frostNormal;
 #ifdef SPA
 uniform sampler2D twill;
 #endif
-#if defined(SLED) || defined(SPA)
+#if defined(SLED) || defined(SPA) || defined(TORCH)
 uniform sampler2D joinery;
 #endif
+uniform vec4 torchLights[3];
 vec3 point(vec3 n,vec3 light,vec3 p,float k,float radius){
  vec3 delta=light-p;
  float d=dot(delta,delta)+.001;
@@ -604,6 +605,28 @@ void main(){
    rough=.74+.15*frost;
  }
  #endif
+ #ifdef TORCH
+ float coals=0.;
+ if(m==1.){
+   vec2 st=grain*vec2(.58,3.9);
+   float knot=length(fract(st*vec2(1.8,1.1))-.5);
+   st.y+=.084*exp(-28.*knot*knot);
+   vec3 oak=texture(joinery,st.yx).rgb;
+   float pores=texture(powder,uv*6.).r;
+   float height=w.y-(w.z< -20.?torchLights[2].y:w.x<0.?torchLights[0].y:torchLights[1].y);
+   float charred=smoothstep(-.38,-.12,height+.092*(pores-.5));
+   albedo*=clamp(.79+1.28*(oak.b-.45)+.24*(pores-.5),.23,1.43);
+   albedo*=1.-.53*exp(-knot*knot*92.);
+   albedo=mix(albedo,vec3(.016,.009,.007),charred);
+   n=normalize(n+vec3(n.z,0.,-n.x)*.49*(oak.r-.5));
+   rough=.61+.15*pores;
+   coals=charred*smoothstep(.62,.81,pores+.42*(oak.b-.5))*(.86+.14*sin(tm*9.+w.x));
+ }else if(m==3.){
+   rough=.36+.22*noiseA.r;
+   albedo*=.71+.53*noiseA.b;
+   sheen=.24;
+ }
+ #endif
  #ifdef SLED
  if(m==1.){
    vec3 grainMap=texture(joinery,grain*vec2(4.8,1.08)).rgb;
@@ -696,9 +719,29 @@ void main(){
    artificial+=point(nl,vec3(1.6,4.2,-7.7),p,3.4,.8)*inner;
    artificial+=vec3(.156,.074,.025)*roomLights.x*smoothstep(3.2,.24,abs(p.z))*smoothstep(5.75,4.4,abs(p.x));
  }
+ // Bounded pools of firelight. Only the exterior regions touch this path.
+ if((p.z>5. && w.z<1. && w.z> -11. && abs(w.x)<7.) || (p.z< -15.04 && p.x>2. && p.x<11.)){
+   for(int i=0;i<3;i++){
+     vec4 lamp=torchLights[i];
+     vec3 ray=lamp.xyz-w;
+     float d2=dot(ray,ray);
+     if(d2<16.){
+       float fall=1.-smoothstep(4.,16.,d2);
+       vec3 l=ray*inversesqrt(.001+d2);
+       float specular=pow(sat(dot(l,r)),18.)*sheen;
+       artificial+=vec3(1.,.328,.068)*lamp.w*fall*(.08+.92*sat(dot(l,n))+specular)/(.24+d2);
+       #ifdef GROUND
+       albedo*=.49+.51*smoothstep(.006,.062,dot(ray.xz,ray.xz));
+       #endif
+     }
+   }
+ }
  float spec=pow(sat(dot(reflect(-v,n),solar)),6./sq(rough));
  vec3 color=albedo*(ambient+direct+artificial)+sunTint*(spec*sheen+.9*sparkle)*exposure;
  color+=sheen*artificial*.091;
+ #ifdef TORCH
+ color+=vec3(2.9,.32,.022)*coals;
+ #endif
  if(m==5.)color+=albedo*skyRatio*vec3(.061,.034,.035)*pow(sat(dot(solar,-v)),5.)*(1.-shade);
  gl_FragColor=vec4(color,1.);
  #endif

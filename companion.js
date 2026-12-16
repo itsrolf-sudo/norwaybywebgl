@@ -494,7 +494,7 @@ export async function companion(bytes) {
 
 export function cabinSkin(material, lighting = 'outgoingLight+=diffuseColor.rgb*sunTint*vec3(2.5,2.73,2.67)*sun*max(0.,dot(normal,mat3(viewMatrix)*solar));'){
   material.onBeforeCompile = (s) => {
-    for (const name of ['weather', 'solar', 'skyRatio', 'sunTint', 'smat', 'priorMatrix', 'shadowPair', 'shadowTex']) s.uniforms[name] = U[name]
+    for (const name of ['torchLights','weather', 'solar', 'skyRatio', 'sunTint', 'smat', 'priorMatrix', 'shadowPair', 'shadowTex']) s.uniforms[name] = U[name]
     s.vertexShader =
     'varying vec3 catWorld;\n' +
     s.vertexShader.replace(
@@ -502,12 +502,18 @@ export function cabinSkin(material, lighting = 'outgoingLight+=diffuseColor.rgb*
       '#include <project_vertex>\ncatWorld=(modelMatrix*vec4(transformed,1.)).xyz;',
     )
     s.fragmentShader =
-    `varying vec3 catWorld;uniform vec3 solar,skyRatio,sunTint;${keyVisibility}uniform sampler2D weather;\n` +
+    `uniform vec4 torchLights[3];varying vec3 catWorld;uniform vec3 solar,skyRatio,sunTint;${keyVisibility}uniform sampler2D weather;\n` +
     s.fragmentShader.replace(
       '#include <opaque_fragment>',
       `
      float sun=lightAt(catWorld)*texture2D(weather,(catWorld.xz-catWorld.y*vec2(-.52,-1.)/.322)/5600.+.5).r;
      ${lighting}
+     if(catWorld.z > -11.)for(int j=0;j<2;j++){
+       vec3 delta=torchLights[j].xyz-catWorld;
+       float d2=dot(delta,delta);
+       if(d2<16.)outgoingLight+=diffuseColor.rgb*vec3(1.,.328,.068)*torchLights[j].w*
+         (1.-smoothstep(4.,16.,d2))*max(0.,dot(normal,mat3(viewMatrix)*delta)*inversesqrt(d2+.001))/(.24+d2);
+     }
      #include <opaque_fragment>`,
     )
   }

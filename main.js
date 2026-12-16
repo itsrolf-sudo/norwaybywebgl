@@ -277,7 +277,7 @@ export function updateShadow(view=light,tile=U.shadowPair.value.x) {
   }
 }
 let nightVisitor
-let updateChristmas, updateFlock, updateDrinks, updateDeer
+let updateTorches, updateChristmas, updateFlock, updateDrinks, updateDeer
 function draw(t, previewPhase = false) {
   if (paused()) return
   if (pendingSize || innerWidth !== viewportWidth || innerHeight !== viewportHeight) {
@@ -295,6 +295,7 @@ function draw(t, previewPhase = false) {
   updateFlock?.(t,camera)
   updateDeer?.(t)
   U.tm.value = t
+  updateTorches?.(t,camera.position,camera.quaternion)
   updateVision(U.wineVision.value, U.wineOptics.value, performance.now() * .001, camera.quaternion)
   camera.updateMatrixWorld()
   U.inv.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse)
@@ -799,7 +800,7 @@ async function init() {
   displayVinyl(vinylData, samples.slice(vinylStart), circuits.subarray(split))
   seed = 3894572356 // Keep the terrain and forest distribution independent of furniture edits.
   await stage(80)
-  land.land(frostData)
+  updateTorches=land.land(frostData)
   treeLOD.trees()
   weatherEffects.effects()
   const { terraceSnow } = await import("./thaw.js")

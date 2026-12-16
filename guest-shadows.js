@@ -63,6 +63,11 @@ function lighting(g,U,tile,dt) {
   }
   source(-.7,4.8,-3.1,6*switches.x*(1-outside))
   source(1.6,4.2,-7.7,3.4*(1-outside))
+  if(outside && U.torchLocal)for(let i=0;i<2;i++){
+    const l=U.torchLocal.value[i]
+    const d=(l.x-x)**2+(l.z-z)**2
+    if(d<16)source(l.x,l.y,l.z,U.torchLights.value[i].w*(1-smooth(d,4,16)))
+  }
   source(-5,.72,2.68,3.8*U.fire1.value*outside)
   source(.05,.8,-5.95,7*U.fire2.value*(1-outside))
   source(-6.94,1,-4.64,.25*(1-outside))

@@ -452,7 +452,7 @@ float guestVisibility(vec3 p,vec3 n){
  }
  return 1.-cover;
 }
-uniform vec3 bowl;
+uniform vec3 bowl,torchHeat;
 uniform vec4 saunaPlume;
 uniform vec4 wineVision, wineOptics, focusPoint;
 uniform vec3 focusScale,taskScale;
@@ -541,6 +541,15 @@ void main(){
    vec3 offset=rd*along-plume;
    float weight=1.-smoothstep(.04,.51,length(offset*vec3(1.,.58,1.)));
    if(weight>0.)sampleUV+=fire1*weight*vec2(.0016,.0007)*(noise(offset*2.6-vec3(0.,tm*.83,0.))-.5);
+ }
+ if(torchHeat.y> -50.){
+   vec3 delta=torchHeat-eye;
+   float t=dot(rd,delta);
+   if(t>0. && t<d){
+     vec3 q=rd*t-delta;
+     float haze=1.-smoothstep(.018,.184,length(q*vec3(1.,.56,1.)));
+     if(haze>0.)sampleUV+=vec2(.0013,.00086)*haze*(1.-smoothstep(5.,12.,t))*(noise(q*3.-vec3(0.,tm,0.))-.5);
+   }
  }
  if(saunaPlume.w>0.){
    vec3 delta=saunaPlume.xyz-eye;

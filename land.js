@@ -1,3 +1,4 @@
+import {torches} from './torches.js'
 import {initBootprints,resetBootprints,printPlayer} from './guest-prints.js'
 import {snowman} from './snowman.js'
 import { bed, grooves, kicksled, sledX, sledZ } from './kicksled.js'
@@ -269,6 +270,7 @@ export function land(frostData) {
   snowman(ground,frostData)
   outcrops()
   shrubs()
+  return torches(ground)
 }
 
 export function resetTracks(){
