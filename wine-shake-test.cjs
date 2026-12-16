@@ -15,17 +15,21 @@ assert.match(tick(),/Pour glass/)
 remaining[0]=1
 useWine()
 assert.equal(motion.kind,'pour')
-for(let f=0;f<3*fps&&motion;f++)tick()
+for(let f=0;f<3*fps&&motion?.kind==="pour";f++)tick()
 assert.equal(remaining[0],0)
 assert.equal(levels[0],1)
-assert.equal(motion,null)
+assert(shakingWine())
 assert.deepEqual(beatsHeard,[])
 for(let cycle=0;cycle<2;cycle++){
- assert.match(tick(),/Try pouring/)
- useWine()
+ if(cycle){
+   for(let f=0;f<fps*3;f++)tick()
+   assert.equal(motion,null)
+   assert.match(tick(),/Try pouring/)
+   useWine()
+ }
  let bursts=0,prev=false,inverted=false
  for(let f=0;f<2.45*fps;f++){
-  tick();if(motion)useWine()
+  tick();if(cycle&&motion)useWine()
   if(drops.visible&&!prev)bursts++
   prev=drops.visible
   if(V(0,1,0).applyQuaternion(bottles[0].quaternion).y<-.998)inverted=true

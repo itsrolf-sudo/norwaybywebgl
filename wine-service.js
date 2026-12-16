@@ -328,6 +328,11 @@ function begin(kind, id) {
     rotation: b.quaternion.clone(),
     scale: b.scale.x,
   }
+  if(kind==='shake'){
+    motion.beat=motion.landed=0
+    motion.wet=!residue[held]
+    residue[held]=1
+  }
 }
 export function servingGuide(mark,pulse) {
   if(held>=0){
@@ -386,11 +391,6 @@ export function useWine() {
     hide(bottles[id])
   }
   begin(kind, id)
-  if(kind==='shake'){
-    motion.beat=motion.landed=0
-    motion.wet=!residue[held]
-    residue[held]=1
-  }
   action = null
 }
 // Downstrokes vary in force and spacing. Sample the same trajectory at
@@ -418,6 +418,14 @@ function shakeBottle(b,m,t,scale){
   spin.setFromAxisAngle(front,glass.s*(Math.PI+.107*flick))
   spin.multiply(tilt.setFromAxisAngle(up,-.39+.09*Math.sin(turnTime*8)))
   target.copy(mouth).addScaledVector(delta.copy(up).applyQuaternion(spin),-.159)
+  if(m.fromPour && t<.61){
+    // Pivot around the mouth above the glass rather than retracting first.
+    b.quaternion.slerpQuaternions(m.rotation,spin,reach)
+    b.position.copy(glass.rim).addScaledVector(side,glass.s*.023)
+    b.position.y+=.083
+    b.position.lerp(mouth,reach).addScaledVector(delta.copy(up).applyQuaternion(b.quaternion),-.159)
+    return
+  }
   b.position.lerpVectors(hand,target,reach)
   b.position.y+=.135*4*reach*(1-reach)
   // Anchor the outward turn and follow the live grip on return, even if
@@ -459,8 +467,13 @@ function shakeBottle(b,m,t,scale){
   }
   if(t>=2.33){
     drops.count=7
+    if(m.fromPour)finishPour(m.id)
     motion=null
   }
+}
+function finishPour(id){
+  const diner=refillGuest(id)
+  if(diner?.wine===4 && levels[id]>0)diner.newWine=levels[id]/capacity
 }
 function animate(dt) {
   const b = bottles[held],
@@ -519,7 +532,11 @@ function animate(dt) {
           }
         }
         flow.visible = drops.visible = false
-        begin('recover', m.id)
+        // The stream has cleared the lip. Continue directly from the pour pose.
+        if(remaining[held]===0){
+          begin('shake',m.id)
+          motion.fromPour=true
+        }else begin('recover',m.id)
       } else {
         const strength = 0.72 + 0.28 * smooth((t - 0.6 - flight) / 0.15)
         const amount = Math.min(remaining[held], capacity - levels[m.id], dt * 59 * strength)
@@ -547,12 +564,7 @@ function animate(dt) {
     move(b, hand, grip, scale, u, rack ? 0 : 0.19)
     if (rack) b.position.addScaledVector(side, -0.18 * smooth(t / 0.19) * (1 - u))
     if (u === 1) {
-      if (m.kind === 'recover') {
-        const diner = refillGuest(m.id)
-        if (diner?.wine === 4 && levels[m.id] > 0) {
-          diner.newWine = levels[m.id] / capacity
-        }
-      }
+      if (m.kind === 'recover') finishPour(m.id)
       motion = null
       placed[held] = false
     }
