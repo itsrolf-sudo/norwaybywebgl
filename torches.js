@@ -59,8 +59,10 @@ void main(){
   vec3 p=base+vec3(0.,1.47,0.);
   float wind=.105+.036*sin(tm*1.84+phase*.08);
   if(k<3.){
-    p.y+=h*(.66+.058*sin(t*7.2+k)+.027*sin(t*16.4));
-    p.xz+=right*position.x*.192+front*(k-1.)*.037+vec2(wind,.035)*h;
+    // Start at the upper iron band. Keep all three layers inside the
+    // narrowest gap between the staves until they clear the tallest tip.
+    p.y+=.092+h*(.56+.058*sin(t*7.2+k)+.027*sin(t*16.4));
+    p.xz+=right*position.x*.077+front*(k-1.)*.012+vec2(wind,.035)*(.13*h);
   }else if(k<3.5){
     p.y+=.24+h*1.38;
     p.xz+=right*position.x*.42+vec2(wind,.035)*(.43+3.6*h);
@@ -92,7 +94,9 @@ void main(){
     gl_FragColor=vec4(.22*skyRatio+vec3(.26,.106,.038)*(1.-h),a*fade*f*q.w*.24);
     return;
   }
-  float field=.55-.65*h-abs(x)+w*.39+(f-.5)*.34+.082*cos(18.*x+2.*k);
+  // Bound the turbulent field in the undistorted crown coordinates.
+  fade*=1.-smoothstep(.54,.74+.18*smoothstep(.17,.42,h),abs(q.x));
+  float field=.68-.77*h-abs(x)+w*.39+(f-.5)*.34+.082*cos(18.*x+2.*k);
   vec3 fire=mix(vec3(2.7,.19,.004),vec3(6.,3.34,.74),smoothstep(.01,.48,field));
   gl_FragColor=vec4(fire,.87*q.w*fade*smoothstep(-.09,.11,field));
 }`
@@ -129,7 +133,7 @@ export function torches(ground){
       offset.subVectors(l,eye)
       offset.y+=.39
       const d=offset.lengthSq()
-      if(d<best && offset.dot(direction)>.36*Math.sqrt(d)){best=d;heat.set(l.x+.082,l.y+.39,l.z+.03)}
+      if(d<best && offset.dot(direction)>.36*Math.sqrt(d)){best=d;heat.set(l.x+.009,l.y+.39,l.z+.003)}
     }
   }
 }
