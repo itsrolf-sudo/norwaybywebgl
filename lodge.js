@@ -27,7 +27,7 @@ import { hearth } from './hearth.js'
 import { kitchenBin } from './bin.js'
 import { monstera } from './monstera.js'
 import { patioChairs } from './vaughn.js'
-import { salad } from './salad.js'
+import { marzipan } from './marzipan.js'
 import { brunost } from './brunost.js'
 import { bonsaiSofa } from './sofa.js'
 import { saucer } from './saucer.js'
@@ -895,9 +895,18 @@ export function lodge(samples, sculpture, circuits) {
   }
   // Preserve the seeded layout after removing the vase and stems.
   for (let i = 0; i < 206; i++) rand()
-  const saladStart=a.i.length
-  salad(a)
-  record(a,saladStart,"salad bowl")
+  const dessertStart=a.i.length
+  const [pigStart,pigEnd]=marzipan(a)
+  record(a,dessertStart,"marzipan pig")
+  // Keep subsequent irradiance and circuit addresses in the shipped bake.
+  // Spare slots have no triangles and never enter depth or picking passes.
+  const spare=pigStart+23255-pigEnd
+  if(spare<0)throw Error('Rebuild counter lighting')
+  for(const [buffer,stride] of [[a.p,3],[a.n,3],[a.u,2],[a.a,4]]){
+    const end=buffer.length
+    buffer.length+=spare*stride
+    buffer.fill(0,end)
+  }
 
   const dining = [], dishes = []
   table(-6.943, 0, -5.178, 1.095, 2.968, 0.786)
@@ -1168,6 +1177,14 @@ export function lodge(samples, sculpture, circuits) {
   mesh.renderOrder = -1
   if (samples) {
     if (circuits.length !== mesh.geometry.attributes.position.count) throw Error('Stale cabin light bake')
+    // Replace the old bowl samples with soft overhead irradiance. The
+    // portable shader switches to the destination room circuit on pickup.
+    for(let i=pigStart;i<pigEnd;i++){
+      bake.light[i*3]=.246+.11*mesh.geometry.attributes.normal.getY(i)
+      bake.light[i*3+1]=.019
+      bake.light[i*3+2]=.94
+      circuits[i]=15
+    }
     mesh.geometry.setAttribute('circuit', new T.BufferAttribute(circuits, 1))
     // Keep the lightmap vertex layout, but remove portable geometry from
     // the static depth pass and the bedroom visibility partition.
