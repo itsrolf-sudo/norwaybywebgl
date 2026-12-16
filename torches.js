@@ -17,12 +17,33 @@ function timber(){
       .012,[0xb06739,0x98512c,0xbf814c][i%3],wood,.025,6)
     for(const [y,r] of [[1.333,.063],[1.551,.107]])
       b.ball(r*sin(a),y,r*cos(a),.005,.005,.005,0x806451,metal,null,5)
-    b.ball(.096*sin(a),-.055+.017*sin(i),.096*cos(a),.127,.129,.118,0xe6edff,snow,null,7)
   }
   for(const [y,r,h] of [[1.24,.043,.022],[1.333,.063,.027],[1.551,.106,.022]]){
     b.cyl(0,y,0,r,h,0x352c28,metal,null,r+.003,28)
     for(const dy of [-1,1])b.cyl(0,y+dy*h*.46,0,r+.002+dy*.0015,.003,0x645046,metal,null,r+.003+dy*.0015,28)
   }
+  // A continuous drift with a compressed socket and a buried feather edge.
+  const drift=new T.BufferGeometry(),positions=[],indices=[],steps=36
+  const rings=[[.036,.031,.45],[.046,.047,.62],[.056,.062,.85],
+    [.077,.068,.98],[.109,.056,1],[.151,.033,1],[.192,.014,1],
+    [.227,.005,1],[.256,-.008,1],[.28,-.045,1]]
+  for(const [j,[radius,height]] of rings.entries()){
+    for(let i=0;i<steps;i++){
+      const angle=i*2*PI/steps
+      const ripple=sin(3*angle+.3)+.53*cos(7*angle)+.24*sin(13*angle+j*.43)
+      const r=radius+Math.max(0,radius-.048)*(.082*ripple+.112*cos(angle))
+      const lift=(.012*cos(angle+.6)+.006*ripple)*sin(PI*j/(rings.length-1))
+      positions.push(r*sin(angle),height+lift,r*cos(angle))
+      if(j){
+        const k=j*steps+i,next=j*steps+(i+1)%steps
+        indices.push(k-steps,k,next,next,next-steps,k-steps)
+      }
+    }
+  }
+  drift.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+  drift.setIndex(indices)
+  drift.computeVertexNormals()
+  b.put(drift,0,0,0,1,1,1,0xe6edff,snow,null,(_,n,i)=>rings[Math.floor(i/steps)][2])
   return b.geo()
 }
 
@@ -61,16 +82,16 @@ void main(){
   if(k<3.){
     // Start at the upper iron band. Keep all three layers inside the
     // narrowest gap between the staves until they clear the tallest tip.
-    p.y+=.092+h*(.56+.058*sin(t*7.2+k)+.027*sin(t*16.4));
+    p.y+=.092+.7*h*(.56+.058*sin(t*7.2+k)+.027*sin(t*16.4));
     p.xz+=right*position.x*.077+front*(k-1.)*.012+vec2(wind,.035)*(.13*h);
   }else if(k<3.5){
-    p.y+=.24+h*1.38;
+    p.y+=.207+h*1.38;
     p.xz+=right*position.x*.42+vec2(wind,.035)*(.43+3.6*h);
     q.w*=1.-smoothstep(11.,22.,d);
   }else{
     float a=fract(t*(.48+.16*sin(k*43.))+k*.7803);
     float radius=.0028*(1.-.8*a);
-    p.y+=.101+a*(.58+.32*sin(k))+.016*h;
+    p.y+=.101+a*.7*(.58+.32*sin(k))+.016*h;
     p.xz+=right*(radius*position.x+.054*sin(k*37.+a*6.))+vec2(wind,.035)*a*1.84;
     q.w*=sin(a*3.14159)*(1.-smoothstep(20.-k,24.-k,d))*smoothstep(.05,.66,sin(floor(t*(.48+.16*sin(k*43.))+k*.7803)*71.+k));
   }
@@ -131,9 +152,9 @@ export function torches(ground){
       const a=l.x*1.94
       l.w=1.21+.109*sin((t+a)*7.2)+.062*sin((t+a)*16.4)+.035*sin(t*27+a)
       offset.subVectors(l,eye)
-      offset.y+=.39
+      offset.y+=.255
       const d=offset.lengthSq()
-      if(d<best && offset.dot(direction)>.36*Math.sqrt(d)){best=d;heat.set(l.x+.009,l.y+.39,l.z+.003)}
+      if(d<best && offset.dot(direction)>.36*Math.sqrt(d)){best=d;heat.set(l.x+.009,l.y+.255,l.z+.003)}
     }
   }
 }
