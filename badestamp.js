@@ -1,3 +1,6 @@
+import {plumbing,head,mixer,button,bowl} from './plumbing.js'
+import {near} from './main.js'
+let fixtures,focus
 import * as T from 'three'
 import { camera, U, V } from './main.js'
 import { C, S, world, local, sm, clamp } from './geo.js'
@@ -19,7 +22,8 @@ const rollTurn=new T.Quaternion().setFromEuler(new T.Euler(-.37,0,-.72))
 const throwTurn=new T.Quaternion().setFromEuler(new T.Euler(.25,0,.07))
 export let bathing=false, outsideSlide=0
 export const towelInHand=()=>!!held
-export function installSpa(material){
+export function installSpa(material,room=near){
+  fixtures=plumbing(room)
   U.spaDoor={value:0}
   model=buildSpa(material)
   water=spaWater(waterline,typeof matchMedia==='function' && matchMedia('(pointer:coarse)').matches)
@@ -49,6 +53,7 @@ export function leaveSpa(){
 export function resetSpa(){
   if(!model)return
   leaveSpa()
+  fixtures.reset()
   stopAudio()
   slide=outsideSlide=press=U.spaDoor.value=0
   model.door.position.setScalar(0)
@@ -107,8 +112,19 @@ function prompt(p,free,dist){
   action=''
   if(bathing && bathing!=='sit')return ''
   if(!bathing && !held && !free)return ''
-  if(!bathing && dist>5.95)return ''
   camera.getWorldDirection(dir)
+  if(!held && !bathing && p.x>5 && p.x<8.6 && p.z< -10.35 && p.z> -15.04 && p.y<2.7){
+    if(aim(head,.34,2.65)||aim(mixer,.4,2.48)){
+      focus=aim(head,.34,2.65)?head:mixer
+      action='shower'
+      return fixtures.on?'Turn shower off':'Turn shower on'
+    }
+    if(fixtures.ready && (aim(button,.29,2.3)||aim(bowl,.37,2.3))){
+      action='flush'
+      return 'Flush toilet'
+    }
+  }
+  if(!bathing && dist>5.95)return ''
   if(!bathing && Math.abs(p.z+15.31)<2.45 && p.x>6.7 && p.x<10.05){
     handle.copy(doorPoint)
     handle.x-=C*outsideSlide
@@ -162,6 +178,8 @@ function prompt(p,free,dist){
 }
 
 export function spaFocus(mark){
+  if(action==='shower')mark(focus,.27,.085,.21)
+  if(action==='flush')mark(button,.09,.04,.09)
   if(action==='power')mark(knob,.087,.037,.087)
   if(action==='door')mark(handle,.57,1.1,.09)
   if(action==='enter')mark(waterline,1.08,.36,1.08,-.09,.48)
@@ -174,6 +192,7 @@ export function spaFocus(mark){
 export function useSpa(){
   const command=action
   action=''
+  if(command==='flush'||command==='shower')return fixtures.use(command)
   if(command==='door'){
     opened=!opened
     pantrySound(doorPoint,'slide')
@@ -222,6 +241,7 @@ function ramp(value,on,dt,rise,fall){
 
 export function updateSpa(p,dt,free,indoors){
   if(!model)return ''
+  fixtures.tick(dt)
   if(slide!==Number(opened)){
     // Reopen if someone occupies the closing path, even midway through travel.
     if(!opened && Math.abs(p.z+15.313)<.3 && Math.abs(p.x-8.45)<.81)opened=true

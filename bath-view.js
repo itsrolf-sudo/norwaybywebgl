@@ -160,7 +160,7 @@ export function fitBath(g, material, index, trimIndex) {
   mirror.layers.enable(3)
   room.add(mirror)
   installSauna()
-  installSpa(material)
+  installSpa(material,room)
 }
 
 export function bathShadow() {

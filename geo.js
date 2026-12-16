@@ -231,6 +231,7 @@ uniform float playerFood;
 attribute vec4 course;
 #endif
 uniform vec3 tapAngles;
+uniform float flushPress;
 #ifdef DINING
 attribute vec4 seatLight0,seatLight1,seatLight2,seatLight3,seatLight4,seatLight5;
 #elif defined(LODGE) && defined(USE_INSTANCING)
@@ -307,6 +308,7 @@ void main(){
    #endif
  }
  #endif
+ if(surface.w==58.5){w.y-=flushPress; a.w=58.;}
  // Pivot just the mixer lever vertices in the shared, baked mesh.
  if(surface.w>=77. && surface.w<=79.){
    bool kitchen=surface.w==77.;
