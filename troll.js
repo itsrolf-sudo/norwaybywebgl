@@ -6,9 +6,9 @@ import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { camera, gl, scene, U } from './main.js'
 
-// Matched against the two peaks on the southwest skyline. Coordinates are
+// Aligned with the gap beneath the mountain saddle from the patio. Coordinates are
 // in world space, independent of the rotated cabin and its collision grid.
-const origin = new T.Vector3(-27.207, -6.49, 30.001)
+const origin = new T.Vector3(-27, -7.56, 9)
 const size = 11.39
 const center = origin.clone().add(new T.Vector3(0, .925 * size, 0))
 const bounds = new T.Sphere(center, 13.7)
@@ -28,7 +28,7 @@ void main(){
   for(int i=0;i<4;i++)if(weights_1[i]>0.)pose+=weights_1[i]*getBoneMatrix(joints_1[i]);
   mat4 frame=modelMatrix*bindMatrixInverse*pose*bindMatrix;
   wp=(frame*vec4(position,1.)).xyz;
-  wp.y+=footing/64.;
+  wp.y+=footing/32.;
   wn=mat3(frame)*normal;
   tex=uv;
   gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
@@ -80,13 +80,13 @@ async function prepare(){
   mixer.clipAction(animations[0]).play()
   mixer.update(0)
   model.position.copy(origin)
-  model.rotation.y=2.38
+  model.rotation.y=2.32
   model.scale.setScalar(size)
   model.updateMatrixWorld(true)
   const high=mesh.geometry, low=new T.BufferGeometry()
   const indices=new Uint32Array(new DataView(bytes).getUint32(0,true))
   // The LOD stream ends with a signed byte per shared vertex. These
-  // snow offsets were sampled on the terrain triangles in the idle pose.
+  // snow offsets (1/32 m) were sampled on the terrain triangles in the idle pose.
   const feet=bytes.byteLength-high.attributes.position.count
   MeshoptDecoder.decodeIndexBuffer(new Uint8Array(indices.buffer),indices.length,4,new Uint8Array(bytes,4,feet-4))
   low.setIndex(new T.BufferAttribute(new Uint16Array(indices),1))

@@ -63,7 +63,7 @@ for(let cycle=0;cycle<3;cycle++){
   const n=draws
   tick(26,1,false)
   assert(!model.visible&&draws===n&&U.trollFade.value===0)
-  camera.position.z=-60
+  camera.position.z=test.center.z-90
   tick(36,1)
   assert.equal(U.trollScale.value,.5)
   assert.equal(U.trollFade.value,1)
