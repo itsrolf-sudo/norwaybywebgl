@@ -1,5 +1,6 @@
 import {guestUniforms, renderGuestShadows, loseGuestAtlas} from './guest-shadows.js'
 import {floorLight} from './floor-light.js'
+import {restoreBathLight} from './bath-light.js'
 import {clearTops} from "./clear-tops.js"
 import { evening, illuminate, sunDirection } from './evening.js'
 import { updateVision } from './wine-vision.js'
@@ -730,6 +731,7 @@ async function init() {
   restoreCounterLight(pixels)
   clearTops(pixels)
   floorLight(pixels)
+  restoreBathLight(pixels)
   const circuits = shares.slice(width * height)
   const radiance = new T.DataTexture(new Uint8Array(pixels.buffer), width, height)
   radiance.magFilter = T.LinearFilter

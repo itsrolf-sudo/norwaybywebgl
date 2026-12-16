@@ -1396,18 +1396,11 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    }
    return steel*shade*(1.+.13*brush+.21*grit)*(1.+.18*pull)*catContact(w,on.y);
  }
- if(bath && m==29. && p.y<.01){
-   vec2 tub=(p.xz-vec2(7.32,-13.94))/vec2(.32,.653);
-   float plinth=length(tub)-1.;
-   float lip=max(abs(p.x-8.45+spaDoor)-.562,p.z+15.04);
-   float corner=min(9.19-p.x,p.z+15.04);
-   color*=1.-.48*exp(-max(0.,plinth)*6.);
-   color*=1.-.32*exp(-max(0.,lip)*16.)-.16*exp(-max(0.,corner)*24.);
-   vec2 mats=abs(p.xz-vec2(7.13,-12.714))-vec2(.49,.247), rug=abs(p.xz-vec2(8.04,-11.96))-vec2(.36,1.102);
-   color*=1.-.39*exp(-max(0.,min(max(mats.x,mats.y),max(rug.x,rug.y)))*102.);
-   vec2 foot=abs(p.xz-vec2(6.34,-10.697))-vec2(.042,.164);
-   float gap=min(length(max(foot,0.))-.085,length(p.xz-vec2(6.682,-10.913))-.101);
-   color*=1.-.72*exp(-max(0.,gap)*63.);
+ // Static contacts are already in the corrected bathroom lightmap.
+ // Only the sliding door changes position after the bake.
+ if(bath && m==29. && p.y<.01 && p.z< -14.75){
+   float lip=length(max(vec2(abs(p.x-8.45+spaDoor)-.562,p.z+15.04),0.));
+   color*=1.-.32*exp(-lip*16.)*(1.-smoothstep(.16,.29,lip));
  }
  if(m==83.||m==85.||m==84.){
    float band=pow(sat(dot(refl,normalize(vec3(-.5,1.,.82)))),9.);
