@@ -7,7 +7,7 @@ function load(file){
   return mod.exports
 }
 const {guestGeometry,guestUniforms,setGuestCasters,renderGuestShadows,loseGuestAtlas}=load('guest-shadows')
-const {initBootprints,plantCrossing,printBoot,resetBootprints,updateBootprints}=load('guest-prints')
+const {initBootprints,plantCrossing,printPlayer,printBoot,resetBootprints,updateBootprints}=load('guest-prints')
 const v=(...args)=>new T.Vector3(...args)
 const origin=new T.Matrix4().makeRotationY(-.39).setPosition(6.32,0,-19.6)
 const inverse=origin.clone().invert()
@@ -20,6 +20,15 @@ const span=x=>x*(.105+.000057*x*x)
 for(let j=0;j<267;j++)for(let i=0;i<267;i++)grid.setXYZ(j*267+i,span(i-133),0,span(j-133)-10)
 initBootprints(scene,U,grid,266)
 const prints=scene.children[0]
+printPlayer(0,0,0,1,0)
+printPlayer(0,-.68,0,-1,.3)
+printPlayer(1,-31,Math.PI/2,1,.6)
+assert.equal(prints.geometry.instanceCount,3)
+const soles=prints.geometry.attributes
+assert.ok(soles.shoe.getX(0)>0 && soles.shoe.getX(1)<0)
+assert.ok(soles.shoe.getW(0)<-.99 && soles.shoe.getZ(2)<-.99)
+assert.deepEqual([soles.grid.getZ(0),soles.grid.getZ(1)],[-4,4])
+resetBootprints()
 async function rig(i) {
   const {MeshoptDecoder}=await import('three/addons/libs/meshopt_decoder.module.js')
   const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js')

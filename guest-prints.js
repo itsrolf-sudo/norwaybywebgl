@@ -12,6 +12,13 @@ const capacity=96, life=155
 const boots=[[.149,.343,.062],[.135,.337,.063],[.189,.393,.074]]
 const foot=new T.Vector3(), toe=new T.Vector3(), contact=new T.Vector3()
 let pool
+export function printPlayer(x,z,yaw,side,time){
+  if(!pool)return
+  const offset=.093*side, angle=yaw-.075*side
+  foot.set(x+offset*Math.cos(yaw),0,z-offset*Math.sin(yaw))
+  toe.set(-Math.sin(angle),0,-Math.cos(angle))
+  pool.stamp(foot,toe,.132,.314,-4*side,time)
+}
 export function printBoot(g,side,inverse,time){
   if(!pool || g.p.z<=6 || g.inside)return
   const ankle=g.legs[side][2]
@@ -42,7 +49,7 @@ void main(){
    gl_Position=vec4(2.,2.,2.,1.);
    return;
  }
- // Re-evaluate exactly the same triangles and player-track depression
+ // Re-evaluate exactly the same triangles and sled grooves
  // as GROUND. Do not float a horizontal quad over a snow slope.
  ivec2 cell=ivec2(grid.xy)+ivec2(gl_VertexID%6,gl_VertexID/6);
  vec3 w=texelFetch(terrain,cell,0).xyz;
@@ -65,6 +72,7 @@ void main(){
  p.x*=sign(relief.x);
  float model=abs(relief.x);
  float aa=clamp(fwidth(p.x)+fwidth(p.y),.014,.28);
+ if(any(greaterThan(abs(p),vec2(1.55))))discard;
  // Rounded toe, narrowed instep and a separate heel pressure region.
  float waist=1.-smoothstep(.0,.46,abs(p.y+.27));
  float x=p.x+.105*waist-.05*p.y;
@@ -82,10 +90,11 @@ void main(){
  vec2 light=mat2(keyDir.y,keyDir.x,-keyDir.x,keyDir.y)*solar.xz;
  light.x*=sign(relief.x);
  float wall=dot(normal,light)*(.16+.84*max(sunPower,.6*smoothstep(.56,.99,dusk)));
- // Three tread families, mirrored left/right. Fade detail before it aliases.
+ // Four tread families, mirrored left/right. Fade detail before it aliases.
  float heel=1.-smoothstep(-.51,-.34,p.y);
  float fore=smoothstep(-.26,-.04,p.y);
  float row=p.y*(model>2.5?5.:6.)+(model<1.5?abs(x)*.77:model<2.5?x*.48:-abs(x)*.54);
+ if(model>3.5)row=5.4*p.y+.82*abs(x);
  row=mix(row,6.7*p.y-.28*abs(x),heel);
  float slots=abs(fract(row)-.5);
  float lug=1.-smoothstep(.17,.31,slots+grain*.077);
@@ -104,7 +113,7 @@ void main(){
 export function initBootprints(scene,U,pos,n){
   // Retain only the central snowfield, in exactly the terrain grid's order.
   // One static vertex lookup texture. Only two transforms and a size per step.
-  const size=112, start=(n-size)/2, data=new Float32Array(size*size*4)
+  const size=192, start=(n-size)/2, data=new Float32Array(size*size*4)
   for(let j=0;j<size;j++)for(let i=0;i<size;i++){
     const id=i+start+(j+start)*(n+1),k=(j*size+i)*4
     data[k]=pos.getX(id);data[k+1]=pos.getY(id);data[k+2]=pos.getZ(id)
@@ -132,7 +141,7 @@ export function initBootprints(scene,U,pos,n){
     blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor
   })
   const mesh=new T.Mesh(geometry,surface)
-  mesh.name='Guest boot impressions'
+  mesh.name='Snow boot impressions'
   mesh.visible=false
   mesh.renderOrder=-3
   scene.add(mesh)

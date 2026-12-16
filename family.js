@@ -968,9 +968,9 @@ function finishedSeconds(g) {
 
 export let firstDinnerFinished = false
 export function advanceFamily(dt, player, h, slide, cat, robot) {
+  updateBootprints(U.tm.value,camera.position)
   if (!requested || !guests) return false
   setGuestCasters(guests)
-  updateBootprints(U.tm.value,camera.position)
   if (boyContact && (h < 3 || distance(player, guests[2].p) > 0.67)) boyContact = false
   clock += dt
   camera.updateMatrixWorld()

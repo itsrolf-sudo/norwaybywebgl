@@ -1,4 +1,4 @@
-import {initBootprints,resetBootprints} from './guest-prints.js'
+import {initBootprints,resetBootprints,printPlayer} from './guest-prints.js'
 import {snowman} from './snowman.js'
 import { bed, grooves, kicksled, sledX, sledZ } from './kicksled.js'
 import { partition } from './geo.js'
@@ -117,36 +117,10 @@ function clear() {
   grooves(trailData,origin,size)
   pathTex.needsUpdate = true
 }
-let history = []
-function mark(x, z, yaw, foot) {
-  let c = cos(yaw),
-    s = sin(yaw)
-  let i = Math.round((x - origin.x + c * foot * 0.119) * 32) + 512,
-    j = Math.round((z - origin.y - s * foot * 0.119) * 32) + 512
-  if (i < 9 || j < 9 || i > 1015 || j > 1015) return
-  for (let v = -8; v <= 8; v++)
-    for (let u = -8; u <= 8; u++) {
-      let k = ((j + v) * size + i + u) * 4,
-        dx = u * c - v * s,
-        dz = u * s + v * c
-      let d = hypot(dx / 3.45, dz / 6.69) + rand() * 0.121 + 0.065 * cos(dz * 1.14)
-      let h = sm(1.09, 0.49, d)
-      if (h > 0) {
-        trailData[k] = max(trailData[k], 230 * h)
-        trailData[k + 1] = 128 - u * 21 * h
-        trailData[k + 2] = 128 - v * 13 * h
-      }
-    }
-}
-export function step(x, z, yaw, foot) {
-  history.push([x, z, yaw, foot])
-  if (history.length > 280) history.shift()
-  if (max(abs(x - origin.x), abs(z - origin.y)) > 13) {
-    origin.set(Math.round(x*32)/32, Math.round(z*32)/32)
-    clear()
-    for (let f of history) mark(...f)
-  } else mark(x, z, yaw, foot)
-  pathTex.needsUpdate = true
+// Only the fixed sled grooves need the displacement map. Boot tread
+// follows the rendered ground triangles without moving their vertices.
+export function step(x,z,yaw,foot) {
+  printPlayer(x,z,yaw,foot,U.tm.value)
 }
 function groundMesh() {
   let n = 266,
@@ -305,6 +279,5 @@ export function land(frostData) {
 export function resetTracks(){
   resetBootprints()
   origin.set(0,0)
-  history.length=0
   clear()
 }
