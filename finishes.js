@@ -844,6 +844,15 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
      vec2 foot=vec2(min(abs(q.x-.256),abs(q.x+.211)),abs(q.y-.216));
      base*=1.-.65*exp(-max(0.,length(foot)-.018)*75.)-.15*exp(-dot(q,q)*10.);
    }
+   if(m==4. && a.w>4.25){
+     // Soft local occlusion under the gold band, evergreen fan and berry cluster.
+     vec2 q=uv*1000.;
+     float width=mix(32.,21.,smoothstep(-9.,6.,q.y));
+     float fan=1.-smoothstep(.24,1.,length(vec2(q.x/width,q.y/88.)));
+     vec2 berries=(q+vec2(0.,18.))/16.;
+     float shade=min(.84,.57*fan+.22*exp(-dot(berries,berries))+.28*exp(-.013*q.y*q.y));
+     base*=1.-shade*smoothstep(.0,.85,on.y);
+   }
    uv*=m==12.?1.29:2.05;
    dat=m==12.?texture(checks,uv).rgb:texture(twill,uv).rgb;
    base*=max(.135,1.+(m==12.?3.08:1.33)*(dat.b-.5));
@@ -890,8 +899,9 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    base=vec3(.844,.859,.872);
    strength=0.;
  }else if(m==17.){
-   rough=.28;shine=.056;
-   dat=texture(schist,uv*4.).rgb;
+   bool berry=a.w>17.06;
+   rough=berry?.215:.28;shine=berry?.124:.056;
+   dat=texture(schist,uv*(berry?.34:4.)).rgb;
    base*=.943+.492*(dat.b-.5);strength=.077;
  }else if(m==18.){
    if(p.x< -4.7){

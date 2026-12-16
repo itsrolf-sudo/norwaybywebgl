@@ -1,3 +1,4 @@
+import { lightSprigs } from './sprig.js'
 import {indexSurfaces} from './placement.js'
 import {yarnTops} from './glass-carry.js'
 import {floorItems} from './floor-data.js'
@@ -905,7 +906,7 @@ export function lodge(samples, sculpture, circuits, cookies) {
   const [pigStart,pigEnd]=marzipan(a)
   record(a,dessertStart,"marzipan pig",{food:"marzipan pig",pieces:[a.pigEnd-dessertStart]})
   // Keep subsequent irradiance and circuit addresses in the shipped bake.
-  // Spare slots have no triangles and never enter depth or picking passes.
+  // The napkin sprigs use spare slots without shifting subsequent light samples.
   const spare=pigStart+23255-pigEnd
   if(spare<0)throw Error('Rebuild counter lighting')
   for(const [buffer,stride] of [[a.p,3],[a.n,3],[a.u,2],[a.a,4]]){
@@ -914,6 +915,7 @@ export function lodge(samples, sculpture, circuits, cookies) {
     buffer.fill(0,end)
   }
 
+  a.sprigs={next:pigEnd,limit:pigEnd+spare,groups:[]}
   const dining = [], dishes = []
   table(-6.943, 0, -5.178, 1.095, 2.968, 0.786)
   for (let s of [-1, 1])
@@ -1208,6 +1210,7 @@ export function lodge(samples, sculpture, circuits, cookies) {
       bake.light[i*3+2]=.94
       circuits[i]=15
     }
+    lightSprigs(a,bake.light,circuits,mesh.geometry.attributes.normal)
     mesh.geometry.setAttribute('circuit', new T.BufferAttribute(circuits, 1))
     // Keep the lightmap vertex layout, but remove portable geometry from
     // the static depth pass and the bedroom visibility partition.

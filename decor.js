@@ -1,3 +1,4 @@
+import { linenRing, sprig } from './sprig.js'
 import {record} from './props.js'
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
@@ -361,8 +362,20 @@ export function workshop(a, b) {
       }
       const napkinX = seat>=0 ? -.274 : .002
       const napkinY = seat>=0 ? .015 : .055
-      B(napkinX, napkinY, 0, 0.081, 0.017, 0.185, 0xd1b999, cloth, [0, 0.111, 0], 0.008)
-      ring(napkinX, napkinY+.001, 0, 0.041, 0.004, brass, metal, [0, 0, 0])
+      const linenStart=a.p.length/3
+      B(napkinX, napkinY, 0, 0.081, 0.017, 0.185, 0xd1b999, cloth+.5, [0, 0.111, 0], 0.008)
+      // Store cloth-local coordinates for the contact shading, even in hand.
+      const inv=a.base.clone().invert(),point=V()
+      let probe=linenStart
+      for(let i=linenStart;i<a.p.length/3;i++){
+        point.fromArray(a.p,3*i).applyMatrix4(inv)
+        const dx=point.x-napkinX
+        a.u[i*2]=dx*cos(.111)-point.z*sin(.111)
+        a.u[i*2+1]=dx*sin(.111)+point.z*cos(.111)
+        if(a.n[3*i+1]>.99)probe=i
+      }
+      a.put(linenRing(),napkinX,napkinY,0,1,1,1,brass,metal,[0,.111,0])
+      sprig(a,napkinX,napkinY,probe)
       if(seat<0)record(a,start,"plate")
       const toolsStart = a.i.length
       for (let u of [-0.198, 0.19, 0.231]) {
