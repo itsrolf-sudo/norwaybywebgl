@@ -80,6 +80,78 @@ void main(){
   gl_FragColor=vec4(ambient+direct*(.54+.46*trollFade),trollFade);
 }`
 
+// One batch of soft puffs. Each takes its own copy of the mouth pose
+// at emission so the drifting cloud doesn't turn with the head.
+function coldBreath(model){
+  const head=model.getObjectByName('Head')
+  const count=9, geometry=new T.PlaneGeometry(2,2)
+  const vapor=new T.InstancedMesh(geometry,new T.ShaderMaterial({
+    transparent:true,depthWrite:false,
+    uniforms:{noise3:U.noise3,skyRatio:U.skyRatio,sunTint:U.sunTint,trollFade:U.trollFade},
+    vertexShader:`
+      varying vec2 st;
+      varying float age,seed;
+      void main(){
+        age=instanceMatrix[0].x;
+        seed=instanceMatrix[1].x;
+        st=position.xy;
+        vec4 eyePos=viewMatrix*instanceMatrix[3];
+        eyePos.xy+=st*vec2(1.18,.91)*(.38+2.35*age);
+        gl_Position=projectionMatrix*eyePos;
+      }`,
+    fragmentShader:`
+      uniform sampler3D noise3;
+      uniform vec3 skyRatio,sunTint;
+      uniform float trollFade;
+      varying vec2 st;
+      varying float age,seed;
+      void main(){
+        vec3 uv=vec3(st*.23+vec2(seed,-.19*age),seed+.27*age);
+        float billow=texture(noise3,uv).r+.34*texture(noise3,uv*2.7).r;
+        float density=1.-smoothstep(.04,1.,dot(st,st)+.43*(.65-billow));
+        float fade=smoothstep(0.,.11,age)*(1.-smoothstep(.23,1.,age));
+        gl_FragColor=vec4(.62*skyRatio+.82*sunTint,trollFade*.19*density*fade*(.39+billow));
+      }`
+  }),count)
+  vapor.name='Troll condensation'
+  vapor.frustumCulled=false
+  vapor.renderOrder=-99
+  vapor.visible=false
+  vapor.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  model.add(vapor)
+  const starts=Array.from({length:count},()=>({mouth:new T.Vector3(),dir:new T.Vector3()}))
+  const p=new T.Vector3(),matrix=new T.Matrix4()
+  return {vapor,update(t,visible){
+    vapor.visible=false
+    if(!visible){
+      for(const puff of starts)puff.cycle=undefined
+      return
+    }
+    const cycle=Math.floor(t/5.8), phase=t-cycle*5.8
+    vapor.count=0
+    for(let i=0;i<count;i++){
+      const age=(phase-i*.17)/(2.58+.23*Math.sin(i+cycle))
+      if(age<0||age>=1)continue
+      const puff=starts[i]
+      if(puff.cycle!==cycle){
+        puff.cycle=cycle
+        puff.mouth.set(.007,-.144,.475).applyMatrix4(head.matrixWorld)
+        puff.dir.set(-.025,.074,1).transformDirection(head.matrixWorld)
+      }
+      const seed=i*.73+cycle*.39
+      p.copy(puff.mouth).addScaledVector(puff.dir,4.8*age*(2-age))
+      p.x+=age*(2.35+.67*Math.sin(seed*5))
+      p.y+=age*(2.9*age-.87+.46*Math.cos(seed*7))
+      matrix.setPosition(p)
+      matrix.elements[0]=age
+      matrix.elements[4]=seed
+      vapor.setMatrixAt(vapor.count++,matrix)
+    }
+    vapor.visible=vapor.count>0
+    if(vapor.visible)vapor.instanceMatrix.needsUpdate=true
+  }}
+}
+
 async function prepare(){
   const manager=new T.LoadingManager().setURLModifier(url=>resources[url]||url)
   const basis=new KTX2Loader(manager).setWorkerLimit(1).detectSupport(gl)
@@ -114,6 +186,7 @@ async function prepare(){
   original.dispose()
   mesh.renderOrder=-100
   mesh.frustumCulled=false // Conservative animated sphere tested before the mixer.
+  const breath=coldBreath(model)
   model.visible=false
   const caster=new T.ShaderMaterial({vertexShader:vertex,fragmentShader:'void main(){gl_FragColor=vec4(0.);}',side:T.DoubleSide,colorWrite:false})
   // Prepare both programs while the model is detached from the world.
@@ -153,14 +226,16 @@ async function prepare(){
   }
   return (elapsed,visible)=>{
     model.visible=visible
-    if(!visible){last=-Infinity;return}
+    if(!visible){breath.update(0,false);last=-Infinity;return}
     const distance=camera.position.distanceTo(center)
     const next=distance>(far?72:80)
-    if(elapsed-last<1/(next?15:30)&&far===next)return
+    if(elapsed-last<1/(next?15:30)&&far===next)return breath.update(elapsed,true)
     far=next
     mixer.setTime(elapsed%animations[0].duration)
     model.updateMatrixWorld(true)
+    breath.vapor.visible=false
     cast()
+    breath.update(elapsed,true)
     last=elapsed
   }
 }

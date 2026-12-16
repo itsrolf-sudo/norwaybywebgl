@@ -28,6 +28,7 @@ class Basis{
   dispose(){}
 }
 const gl={compileAsync:async()=>{},getRenderTarget(){},setRenderTarget(){},render(model){
+  assert(!model.getObjectByName('Troll condensation').visible)
   draws++
   model.updateMatrixWorld()
   const {geometry,skeleton}=model.getObjectByProperty('isSkinnedMesh',true)
@@ -62,10 +63,14 @@ for(let cycle=0;cycle<3;cycle++){
   tick(24,1)
   assert(model.visible&&U.trollFade.value>0&&U.trollFade.value<1)
   assert.equal(mesh.geometry.index.count,41816*3)
+  const vapor=model.getObjectByName('Troll condensation')
+  assert(vapor.visible && vapor.count===9)
+  assert(vapor.instanceMatrix.array.every(Number.isFinite))
+  assert.equal(vapor.material.uniforms.trollFade,U.trollFade)
   const n=draws
   tick(26,1,false)
   assert(test.hasSpawned())
-  assert(!model.visible&&draws===n&&U.trollFade.value===0)
+  assert(!vapor.visible&&!model.visible&&draws===n&&U.trollFade.value===0)
   camera.position.z=test.center.z-90
   tick(36,1)
   assert.equal(U.trollScale.value,.5)
@@ -87,7 +92,7 @@ for(let cycle=0;cycle<3;cycle++){
   tick(192,1,cycle!==1,pair)
   tick(360,1,true,pair)
   assert.equal(draws,before)
-  assert(!model.visible && U.trollFade.value===0)
+  assert(!vapor.visible && !model.visible && U.trollFade.value===0)
   assert(test.hasSpawned())
   test.resetEncounter()
   assert(!test.hasSpawned())
