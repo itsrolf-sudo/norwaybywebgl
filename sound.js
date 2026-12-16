@@ -584,7 +584,7 @@ async function line(guest, index, delay) {
   for (let j = Math.floor(0.018 * ctx.sampleRate); j < data.length; j++)
     data[j] = (2 * Math.random() - 1) * Math.exp((-6 * j) / data.length)
   room.buffer = impulse
-  wet.gain.value = 0.105
+  wet.gain.value = index === 16 || index === 17 ? .025 : .105
   pan.connect(room).connect(wet).connect(master)
   const start = ctx.currentTime + delay
   guest.talking = index

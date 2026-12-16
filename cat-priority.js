@@ -7,7 +7,7 @@ const lower = {x:-4,y:0,z:-1.84}, upper = {x:-4,y:3.13,z:-6.88}
 
 export function yieldRoute(nav, guests, p, route, player, yielding) {
   let stairs, direction
-  const moving = guests.filter(g=>g.active && (g.route.length || g.settle<1 || (g.meal?.departed && !g.lounge)))
+  const moving = guests.filter(g=>g.active && (g.route.length || g.settle<1 || g.riseAt!=null || (g.meal?.departed && !g.lounge && !g.returning)))
   if (!moving.length) return
   for (const g of moving) {
     const first = g.route.findIndex(onSteps)
