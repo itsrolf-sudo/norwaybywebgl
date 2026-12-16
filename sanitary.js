@@ -23,7 +23,7 @@ export function sanitarySet(batch) {
   const { PI, cos, sin, abs, sign } = Math
   // Each horizontal contour describes height, half width, back and front depths,
   // and the roundness of the front corners. The back stays nearly square.
-  function shell(rows, c = white) {
+  function shell(rows, c = white, seat = false) {
     const g = new T.LatheGeometry(
       rows.map(([y]) => new T.Vector2(1, y)),
       64,
@@ -44,6 +44,11 @@ export function sanitarySet(batch) {
       n.add(new T.Vector3().fromBufferAttribute(normals,k)).normalize()
       normals.setXYZ(j,n.x,n.y,n.z)
       normals.setXYZ(k,n.x,n.y,n.z)
+    }
+    // The flat seat must not inherit triangular gradients from its bevels.
+    if(seat)for(let i=0;i<normals.count;i++){
+      const row=i%stride
+      if(row===4 || row===5)normals.setXYZ(i,0,1,0)
     }
     a.put(g, 0, 0, 0, 1, 1, 1, c, glaze)
   }
@@ -94,9 +99,10 @@ export function sanitarySet(batch) {
     [401,120,278,610,1],[401,174,210,672,.88],[405,180,206,679,.88],
     [418,180,206,679,.88],[424,174,210,672,.88],[424,121,276,611,1],
     [419,115,282,605,1],[401,120,278,610,1]
-  ])
+  ],white,true)
   shell(bowlProfile,white)
-  for (const x of [-109, 109]) a.cyl(x, 410, -237, 15, 28, nickel, steel)
+  // Bridge the gap below the seat without intersecting the exposed top.
+  for (const x of [-109, 109]) a.cyl(x, 401, -237, 12, 10, nickel, steel)
   const metal = (x, y, z, r, h, c = nickel, turn = null) => a.cyl(x, y, z, r, h, c, steel, turn, r, 40)
   metal(0, 757, -83, 29, 3, 0x494949)
   metal(0, 759, -83, 28, 3)

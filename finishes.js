@@ -885,6 +885,10 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
    if(m==13.)base=mix(base,vec3(.86,.602,.265),ink.r);
    else base*=ink*ink;
    rough=.634;
+ }else if(m==17. && a.w>17.25){
+   // Neutral vitreous china. Keep stone pigment and relief off the glaze.
+   base=vec3(.844,.859,.872);
+   strength=0.;
  }else if(m==17.){
    rough=.28;shine=.056;
    dat=texture(schist,uv*4.).rgb;
@@ -935,6 +939,13 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
      base=vec3(.85,.87,.89);
      rough=.177+.024*texture(schist,(p.xy+p.z)*6.).b;
      shine=.049;
+   }else if(m==17. && a.w>17.25){
+     float micro=texture(schist,(p.xy+p.z*vec2(.74,.42))*8.).b;
+     rough=.165+.021*micro;
+     shine=.046;
+     // Soften vertex-baked mottling, preserving shadows beneath the rim.
+     float fill=.064+.089*max(nl.y,0.)+.023*max(-nl.x,0.);
+     bake.r=mix(bake.r,fill*ao,.34);
    }else if(m==17.){
      float glaze=texture(schist,(p.xy+p.z*vec2(.74,.42))*7.).b;
      rough=.211+.091*(glaze-.5);
@@ -1263,7 +1274,14 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  }
  if(bath && (m==17. || m==57. || m==58.)){
    vec3 ray=normalize(toKey);
-   float spot=pow(max(0.,dot(refl,ray)),130.);
+   float spot=pow(sat(dot(refl,ray)),130.);
+   if(m==57. || (m==17. && a.w>17.25)){
+     // Blend the two rows of downlights across curved surfaces.
+     vec3 ceilingHit=p+refl*((2.657-p.y)/max(.001,refl.y));
+     vec2 delta=ceilingHit.xz-vec2(7.26,-12.68);
+     delta-=clamp(round(delta/vec2(1.32,1.53)),-1.,1.)*vec2(1.32,1.53);
+     spot=exp(-dot(delta,delta)*22.)*smoothstep(.05,.28,refl.y);
+   }
    float band=pow(max(0.,1.-abs(refl.x-.8)),16.);
    environment=vec3(.12,.11,.1)+lampLight*.1+vec3(1.,.82,.62)*(spot*3.+band*.55+.3*max(0.,refl.y));
    // Project the illuminated vanity onto the glossy surfaces.

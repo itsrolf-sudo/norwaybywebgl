@@ -4,7 +4,8 @@ const test=require('esbuild').build({
   stdin:{contents:`
     export * from './badestamp.js'
     export * from './spa-model.js'
-    export {world,local,opaque} from './geo.js'
+    export {sanitarySet} from './sanitary.js'
+    export {Batch,world,local,opaque} from './geo.js'
     export {camera,scene,near} from './main.js'
     `,resolveDir:process.cwd()},
   platform:'node',bundle:true,write:false,define:{DEBUG:'false'},
@@ -37,6 +38,16 @@ test.then(r=>{
   checkWater()
   const p=camera.position
   const {Raycaster}=require('three')
+  const fixture=new api.Batch()
+  api.sanitarySet(fixture)
+  const T=require('three')
+  const toilet=new T.Mesh(fixture.geo(),new T.MeshBasicMaterial({side:T.DoubleSide}))
+  for(const x of [6.231,6.449]){
+    const hits=new Raycaster(new T.Vector3(x,1,-10.627),new T.Vector3(0,-1,0)).intersectObject(toilet)
+    const metal=hits.find(h=>toilet.geometry.attributes.surface.getW(h.face.a)===58)
+    assert(metal && hits[0].point.y-metal.point.y>.017)
+    assert.equal(toilet.geometry.attributes.surface.getW(hits[0].face.a),57)
+  }
   function leafHit(outside=false){
     model.door.updateMatrixWorld(true)
     const eye=world(8.45,1.4,outside?-16:-14)

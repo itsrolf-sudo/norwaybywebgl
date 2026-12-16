@@ -58,7 +58,20 @@ function vessel(a, x, y, z, rx, rz, h, exponent) {
     if (r) p.setXYZ(j, rx * r * curve(p.getX(j) / r), p.getY(j), rz * r * curve(p.getZ(j) / r))
   }
   g.computeVertexNormals()
-  a.put(g, x, y, z, 1, 1, 1, bone, ceramic)
+  // Close the normal seam at the duplicated latitude and flatten the poles.
+  const normals=g.attributes.normal, stride=profile.length
+  for(let j=0;j<stride;j++){
+    const k=64*stride+j
+    const n=new T.Vector3().fromBufferAttribute(normals,j)
+    n.add(new T.Vector3().fromBufferAttribute(normals,k)).normalize()
+    normals.setXYZ(j,n.x,n.y,n.z)
+    normals.setXYZ(k,n.x,n.y,n.z)
+  }
+  for(let j=0;j<p.count;j+=stride){
+    normals.setXYZ(j,0,-1,0)
+    normals.setXYZ(j+stride-1,0,1,0)
+  }
+  a.put(g, x, y, z, 1, 1, 1, 0xffffff, ceramic+.5)
   a.cyl(x, y + 0.148 * h + 0.002, z, 0.031, 0.005, charcoal, metal, null, 0.031, 22)
   a.cyl(x, y + 0.148 * h + 0.006, z, 0.027, 0.004, brass, metal, null, 0.027, 22)
 }
