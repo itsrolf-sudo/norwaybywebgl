@@ -22,7 +22,8 @@ Both downstairs lighting circuits start on. Face the ivory rocker beside the lar
 | E | Use the nearby interaction, including wall switches and fires |
 | H | Open controls and viewpoints |
 | 1 to 7 | Go to the trail, terrace, hearth, loft, fjord lookout, kitchen or bedroom |
-| R | Return to the opening view |
+| R | Drink wine or rotate a carried floor object |
+| Home | Return to the opening view |
 | F, M, V | Full screen, sound and control visibility |
 
 On touchscreens, drag on the left to walk and on the right to look. Tap the question mark to select a viewpoint.

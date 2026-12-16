@@ -489,7 +489,6 @@ export function controls(showChecklist) {
     if (k === 'r') {
       if(carryingFloor())rotateFloor()
       else if(canSip())sipGlass()
-      else go()
     }
     if (k === 'm') audio(true)
     if (k === 'v') {
