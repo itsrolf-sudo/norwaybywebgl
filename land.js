@@ -84,6 +84,12 @@ function driftHeight(x, z) {
     const radius = hypot(p.x - 0.32, p.z + 24.6)
     high += max(0, -0.85 + a * 0.13 - high) * sm(7, 0.85, radius)
   }
+  // Packed snow from the bathroom sill to the badestamp. Blend the
+  // walking surface into the drift, sharing height and footprint queries.
+  if (p.z < -14.6 && p.z > -22.7 && abs(p.x-8.24)<3.3) {
+    const weight=sm(-14.6,-15.05,p.z)*sm(-22.7,-20.55,p.z)*sm(3.3,1.92,abs(p.x-8.24))
+    high+=weight*(-.014 + .045*ripple - high)
+  }
   return high
 }
 const restHeight = driftHeight(sledX, sledZ)

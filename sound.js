@@ -246,8 +246,29 @@ export function binSound(position, event) {
   }
 }
 
-// Allocate the two noise bands and bubbling modulation only while running.
-export function runningWater(position, id) {
+// Cache one small mono bed of rising bubble resonances. Each bubble
+// decays within 80 ms. Leave the ends quiet so the loop has no seam.
+let spaBubbles
+function bubbleBed(){
+  if(spaBubbles)return spaBubbles
+  const rate=16000
+  spaBubbles=ctx.createBuffer(1,4*rate,rate)
+  const samples=spaBubbles.getChannelData(0)
+  for(let i=0;i<340;i++){
+    const start=Math.floor(Math.random()*rate*3.918)
+    const frequency=185+Math.random()**2*1260
+    const strength=(.015+.06*Math.random())*Math.min(1,430/frequency)
+    for(let j=0;j<1280;j++){
+      const t=j/rate
+      const attack=Math.min(1,j/44)
+      samples[start+j]+=strength*attack*Math.exp(-72*t)*Math.sin(6.283*frequency*t*(1+3.4*t))
+    }
+  }
+  return spaBubbles
+}
+// Allocate sources only within earshot. The jets share the same positional
+// bus as the taps, with deeper turbulent bands and a separate bubble layer.
+export function runningWater(position, id, spa=false) {
   if (!ctx || !enabled) return
   const pan = ctx.createPanner(), level = ctx.createGain()
   pan.setPosition(...position.toArray())
@@ -256,7 +277,16 @@ export function runningWater(position, id) {
   level.connect(pan).connect(master)
   level.gain.value = 0
   const sources = []
-  for (const [buffer,hz,volume] of [[white,3300,.058],[brown,760,.21]]) {
+  if(spa){
+    const bubbles=ctx.createBufferSource()
+    bubbles.buffer=bubbleBed()
+    bubbles.loop=true
+    bubbles.connect(level)
+    bubbles.start()
+    sources.push(bubbles)
+  }
+  const bands=spa?[[white,1740,.046],[brown,270,.25]]:[[white,3300,.058],[brown,760,.21]]
+  for (const [buffer,hz,volume] of bands) {
     const source = ctx.createBufferSource(), band = ctx.createBiquadFilter()
     const gain = ctx.createGain(), flutter = ctx.createBufferSource(), depth = ctx.createGain()
     source.buffer = buffer
@@ -276,7 +306,7 @@ export function runningWater(position, id) {
     sources.push(source,flutter)
   }
   return flow => {
-    level.gain.setTargetAtTime(flow,ctx.currentTime,.025)
+    level.gain.setTargetAtTime(flow,ctx.currentTime,spa && flow ? .15 : .025)
     if (!flow) {
       sources[0].onended = () => pan.disconnect()
       for(const node of sources) node.stop(ctx.currentTime+.1)

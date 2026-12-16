@@ -365,6 +365,7 @@ uniform vec4 focusPoint;
 uniform vec3 focusScale;
 #endif
 #ifdef GROUND
+uniform float spaDoor;
 ${trollShadow}
 uniform float trollFade;
 uniform sampler2DShadow stagDepth;
@@ -384,7 +385,10 @@ uniform sampler2D powder;
 #ifdef FROST
 uniform sampler2D frostColor,frostNormal;
 #endif
-#ifdef SLED
+#ifdef SPA
+uniform sampler2D twill;
+#endif
+#if defined(SLED) || defined(SPA)
 uniform sampler2D joinery;
 #endif
 vec3 point(vec3 n,vec3 light,vec3 p,float k,float radius){
@@ -559,6 +563,31 @@ void main(){
    }
    #endif
  }else if(m==6.){sss=.17;}
+ #ifdef SPA
+ if(m==1.){
+   vec2 along=grain*vec2(1.14,.57);
+   vec3 growth=texture(joinery,along).rgb;
+   float fiber=texture(joinery,along*vec2(4.5,2.08)).b;
+   float stain=clamp(.92+1.43*(growth.b-.5)+.65*(fiber-.5),.32,1.45);
+   float damp=smoothstep(.73,.98,p.y)*smoothstep(.68,.95,abs(n.y));
+   albedo=a.rgb*stain*(.94-.32*damp);
+   n=normalize(n+vec3(growth.r-.5,growth.g-.5,.5-growth.r)*1.74);
+   rough=.46-.25*damp+.13*(fiber-.5);
+   sheen=.13+.16*damp;
+   albedo+=skyRatio*textureLod(envMapLocal,r,3.1).rgb*(.026+.22*fresnel)*damp;
+ }else if(m==3.){
+   vec3 metalGrain=texture(powder,uv*2.32).rgb;
+   n=normalize(n+.051*(metalGrain-.5));
+   rough=.29+.17*metalGrain.b;
+   sheen=.45;
+   albedo=a.rgb*(.58+.64*metalGrain.b)+skyRatio*textureLod(envMapLocal,r,2.3).rgb*(.067+.32*fresnel);
+ }else if(m==4.){
+   vec3 thread=texture(twill,grain*3.21).rgb;
+   float lint=texture(powder,grain*1.68).b;
+   albedo=a.rgb*(.61+.47*lint+.39*(thread.b-.5)+.19*fresnel);
+   n=normalize(n+vec3(thread.r-.5,thread.g-.5,thread.r-.5)*1.76);
+ }
+ #endif
  #ifdef SLED
  if(m==1.){
    vec3 grainMap=texture(joinery,grain*vec2(4.8,1.08)).rgb;
@@ -582,6 +611,16 @@ void main(){
  vec3 plane=normalize(N);
  float occ=surfaceShadow(w,plane);
  #ifdef GROUND
+ if(p.z< -15.1 && p.z> -20.4 && abs(p.x-8.24)<1.66){
+   vec2 q=p.xz-vec2(8.24,-18.85);
+   float edge=min(length(q)-1.039,length(q-vec2(1.154,.85))-.196);
+   edge=min(edge,max(abs(q.x)-.515,abs(q.y-1.328)-.341));
+   albedo*=.48+.52*smoothstep(-.04,.127,edge);
+   float rail=abs(p.x-8.45+spaDoor)-.56;
+   float gap=max(0.,-p.z-15.31);
+   albedo*=.66+.34*smoothstep(0.,.124,max(rail,gap));
+   albedo+=vec3(.29,.108,.036)*sat(spaDoor)*(1.-smoothstep(.22,.69,abs(p.x-8.45)))*exp(-2.*gap);
+ }
  if(trollFade>0.)occ*=mix(1.,trollVisibility(w),trollFade);
  vec3 stag=(stagMatrix*vec4(w,1.)).xyz*.5+.5;
  if(all(lessThan(abs(stag-.5),vec3(.49)))){

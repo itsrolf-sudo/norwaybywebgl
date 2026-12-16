@@ -1,3 +1,4 @@
+import {installSpa, outsideSlide, resetSpa} from './badestamp.js'
 import { crystal } from './crystal.js'
 import { installSauna, saunaView, inSauna, doorOffset } from './sauna.js'
 import * as T from 'three'
@@ -19,6 +20,10 @@ const portal = new T.Box3().setFromPoints([
   world(5.12, 2.34, doorZ + 0.55),
   world(4.85, 0, doorZ + 0.55),
   world(5.12, 2.34, doorZ - 0.55),
+])
+const rearPortal = new T.Box3().setFromPoints([
+  world(7.9,0,-15.31),world(9.01,2.26,-15.04),
+  world(7.9,0,-15.04),world(9.01,2.26,-15.31),
 ])
 const panel = new T.Box3().setFromPoints([
   world(mirrorX, mirrorY - mirrorHeight / 2, mirrorZ - mirrorWidth / 2),
@@ -139,6 +144,7 @@ export function fitBath(g, material, index, trimIndex) {
   mirror.layers.enable(3)
   room.add(mirror)
   installSauna()
+  installSpa(material)
 }
 
 export function bathShadow() {
@@ -149,7 +155,7 @@ export function bathShadow() {
 export function renderCabin(renderer, camera, t, pet) {
   const mask = camera.layers.mask
   bathView(renderer, camera, t, pet)
-  if (room.visible && amount === 0 && !showWindow) {
+  if (room.visible && amount === 0 && !showWindow && !outsideSlide) {
     camera.layers.set(1)
     camera.layers.enable(3)
   }
@@ -163,23 +169,24 @@ export function renderCabin(renderer, camera, t, pet) {
     camera.layers.mask = mask
   }
 }
-let showWindow, previousSlide
+let showWindow, previousSlide, previousRear
 function bathView(renderer, camera, t, pet) {
   const eye = camera.position
   const p = local(eye.x, eye.y, eye.z)
   const inside = inBath(p) || inSauna(p)
   showWindow = saunaView(p,camera,amount)
   room.visible = false
-  if (!inside && (amount === 0 || p.x > 5 || p.z > -9.8 || p.z < -16.55 || p.y > 2.85)) return
+  const rearView = outsideSlide>0 && p.z < -15.12 && p.z > -29
+  if (!inside && !rearView && (amount === 0 || p.x > 5 || p.z > -9.8 || p.z < -16.55 || p.y > 2.85)) return
   frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
-  if (!inside && !frustum.intersectsBox(portal)) return
+  if (!inside && !frustum.intersectsBox(rearView ? rearPortal : portal)) return
   room.visible = true
   if (!frustum.intersectsBox(panel) || p.x >= mirrorX) return
   // A static observer can reuse the image until the door or cat moves.
   const cat = !!pet && pet.p.x > (amount > 0 ? 3.3 : 4.9) && pet.p.z < -10
   if (
     lastCat === cat &&
-    previousSlide === doorOffset && previousAmount === amount &&
+    previousRear === outsideSlide && previousSlide === doorOffset && previousAmount === amount &&
     last.distanceToSquared(eye) < 0.000001 &&
     (!cat || t - lastRefresh < 0.06)
   )
@@ -189,6 +196,7 @@ function bathView(renderer, camera, t, pet) {
   if (amount > 0) probe.layers.enable(2)
   last.copy(eye)
   lastRefresh = t
+  previousRear = outsideSlide
   previousSlide = doorOffset
   previousAmount = amount
   // Off-axis projection through the four edges of the mirror. The near
@@ -219,6 +227,7 @@ function bathView(renderer, camera, t, pet) {
 }
 
 export function resetBath(){
+  resetSpa()
   opening=amount=0
   door.position.set(0,0,0)
   lastRefresh=previousAmount=-1

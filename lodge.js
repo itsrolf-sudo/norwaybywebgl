@@ -1175,6 +1175,23 @@ export function lodge(samples, sculpture, circuits, cookies) {
       else if (p.x<6.11) world(6.11,p.y,p.z).toArray(a.p,j)
     }
   })
+  // Turn the entire freestanding bath, mixer and bridge together. Keep
+  // the original vertex order and rotate normals with their surfaces.
+  for(const {start,end,mode} of a.spaCuts){
+    for(let i=start;i<end;i+=3){
+      const p=local(a.p[i],a.p[i+1],a.p[i+2])
+      if(mode==='header') p.y=Math.max(2.23,p.y)
+      else if(mode==='wall') p.x=Math.min(7.92,p.x)
+      else if(mode==='ledge') p.x=6.78+(p.x-6.78)*.456
+      else {
+        p.set(7.32+p.z+14.21,p.y,-13.94-(p.x-8.001))
+        const nx=a.n[i]
+        a.n[i]=a.n[i+2]
+        a.n[i+2]=-nx
+      }
+      world(p.x,p.y,p.z).toArray(a.p,i)
+    }
+  }
   const mesh = a.emit(surface({ LODGE: 1 }, { side: T.FrontSide }))
   mesh.geometry.setAttribute('baked', new T.BufferAttribute(bake.light, 3))
   mesh.renderOrder = -1

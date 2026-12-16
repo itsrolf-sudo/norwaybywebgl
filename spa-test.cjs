@@ -1,0 +1,96 @@
+// Exercise the real controls, camera track, water envelopes and prop transforms.
+const assert=require('node:assert/strict'),fs=require('node:fs')
+const test=require('esbuild').build({
+  stdin:{contents:`
+    export * from './badestamp.js'
+    export * from './spa-model.js'
+    export {world,local,opaque} from './geo.js'
+    export {camera,scene,near} from './main.js'
+    `,resolveDir:process.cwd()},
+  platform:'node',bundle:true,write:false,define:{DEBUG:'false'},
+  plugins:[{name:'test',setup(b){
+    b.onResolve({filter:/^\.\/main\.js$/},()=>({path:require('path').resolve('dummy.js')}))
+    b.onLoad({filter:/dummy.js$/},()=>({contents:fs.readFileSync('dummy.js','utf8')
+      .replace('() => new T.MeshBasicMaterial()', '(vs,fs,x)=>new T.ShaderMaterial({vertexShader:vs,fragmentShader:fs,uniforms:U,...x})')}))
+    b.onLoad({filter:/badestamp\.js$/},()=>({contents:fs.readFileSync('badestamp.js','utf8')+'\nexport {water,model,held,pump}'}))
+    b.onLoad({filter:/sound\.js$/},()=>({contents:'export const pantrySound=()=>{},runningWater=()=>()=>{},switchClick=()=>{},tableSound=()=>{},walkSound=()=>{}'}))
+  }}]
+})
+test.then(r=>{
+  const mod={}
+  new Function('module','require',r.outputFiles[0].text)(mod,require)
+  const api=mod.exports
+  api.installSpa(api.opaque)
+  const {model,water,world,local,camera,scene,near,waterline,knob,X,Z,spaBlocks,useSpa,updateSpa,spaMotion}=api
+  const p=camera.position
+  function tick(frames=1,move=0){
+    let label
+    while(frames--){
+      spaMotion(1/60,move,0)
+      const loc=local(...p.toArray())
+      label=updateSpa(loc,1/60,true,loc.z>-15.15)
+    }
+    return label
+  }
+  function interact(at,label){
+    camera.lookAt(at)
+    assert.equal(tick(),label)
+    useSpa()
+    useSpa() // a duplicate click with a consumed action must do nothing
+  }
+  p.copy(world(8.36,1.66,-14))
+  assert(spaBlocks({x:8.45,z:-15.3}))
+  interact(world(8.45,1,-15.31),'Open spa door')
+  tick(89)
+  assert(!spaBlocks({x:8.45,z:-15.3}))
+  p.copy(world(8.45,1.66,-15.31))
+  interact(world(7.48,1,-15.31),'Close spa door')
+  tick(90)
+  assert(!spaBlocks({x:8.45,z:-15.3}))
+  p.copy(world(X,1.65,Z+2.14))
+  assert.equal(api.pump,true)
+  interact(knob,'Turn hot tub off')
+  tick(98)
+  assert(water.spa.y>0 && water.spa.y<1 && !water.spa.x)
+  const path=p.clone()
+  p.copy(world(1,1.66,-3))
+  tick(600)
+  assert.deepEqual(water.spa.toArray(),[0,0,0,0])
+  p.copy(path)
+  interact(waterline,'Climb in and relax')
+  const prev=p.clone()
+  for(let i=0;i<135;i++){
+    tick()
+    assert(p.distanceTo(prev)<.07)
+    assert(p.y>1.19)
+    prev.copy(p)
+  }
+  assert.equal(api.bathing,'sit')
+  assert(water.impact.w>0)
+  tick(170)
+  assert(!water.impact.w)
+  tick(20,1)
+  assert(water.impact.w>0)
+  interact(knob,'Turn hot tub on')
+  tick(330)
+  assert.deepEqual(water.spa.toArray(),[1,1,1,1])
+  interact(waterline,'Exit hot tub')
+  tick(131)
+  assert.equal(api.bathing,false)
+  assert(!spaBlocks(local(...p.toArray())))
+  for(const item of model.towels){
+    p.copy(world(X+1.25,1.65,Z+1.67))
+    interact(item.home.clone().add(world(0,item.hang?-.176:.068,0).sub(world(0,0,0))),item.hang?'Pick up hanging towel':'Pick up rolled towel')
+    assert.equal(api.held,item)
+    tick(60)
+    assert(item.mesh.position.distanceTo(item.home)>.15)
+    interact(item.home,item.hang?'Hang towel back':'Return rolled towel')
+    tick(60)
+    assert(item.mesh.position.equals(item.home))
+  }
+  api.resetSpa()
+  assert.equal(api.outsideSlide,0)
+  assert.equal(api.pump,true)
+  assert(!api.towelInHand())
+  console.log('Spa door, safety reversal, jets, cool-down, climb, bench, exit, towels and reset passed')
+})

@@ -1,3 +1,4 @@
+import { spaBlocks, updateSpa, spaFocus, useSpa, spaMotion, bathing, towelInHand, leaveSpa } from './badestamp.js'
 import { installWashing } from './washing.js'
 import { initCutlery } from './dining-motion.js'
 import {setupFloor,updateFloor,floorFocus,useFloor,carryingFloor,rotateFloor} from './floor-move.js'
@@ -149,6 +150,7 @@ function level(p, x, z) {
 }
 // Follow the two cabin wings, with a narrow approach to the opening viewpoint.
 export function onProperty(p) {
+  if(p.z < -14.85 && p.z > -21.55 && p.x > 5.27 && p.x < 10.72)return true
   const margin = 6 + 0.48 * sin(p.x * 0.78) + 0.55 * sin(p.z * 0.63)
   const outside = (left, right, back, front) =>
     hypot(max(left - p.x, 0, p.x - right), max(back - p.z, 0, p.z - front))
@@ -160,7 +162,7 @@ export function onProperty(p) {
 export function allowed(x, z, contact = null) {
   let p = local(x, 0, z),
     h = level(p, x, z)
-  if ((h<1 && pantryBlocks(p)) || !onProperty(p) || blockedByDoor(p) || saunaBlocks(p)) return false
+  if ((h<1 && pantryBlocks(p)) || !onProperty(p) || spaBlocks(p) || blockedByDoor(p) || saunaBlocks(p)) return false
   if (h > 2.185 && (p.x < -4.302 || p.x > 4.299)) return false
   if (abs(h - feet) > 0.34) return false
   if (familyBlocks(p,h,contact === contactNormal)) return false
@@ -271,6 +273,7 @@ function guideChecklist(time){
 function showFocus(){
   U.focusPoint.value.w=0
   if(!active || interact<0 || $('tasks').open)return
+  if(interact===1009)return spaFocus(mark)
   if(interact===1007)return mark(chairCenter,.29,.33,.28)
   if(interact===1008)return
   if(interact===1006)return floorFocus(mark)
@@ -294,6 +297,11 @@ function showFocus(){
 }
 function interactNearby() {
   if(resting)return
+  if(interact===1009){
+    interact=-1
+    useSpa()
+    return
+  }
   if(interact===1007)return takeSeat()
   if(interact===1008)return standUp()
   if(interact===1006)return useFloor()
@@ -335,6 +343,7 @@ function interactNearby() {
   if (interact >= 0) ignition[interact] = 1 - ignition[interact]
 }
 export function go(i = 0) {
+  leaveSpa()
   chair=null
   interact=-1
   let poses = [
@@ -566,7 +575,11 @@ export function advance(dt, t, cat) {
     pitch = clamp(pitch + ((keys.arrowup || 0) - (keys.arrowdown || 0)) * dt * 1.28, -1.46, 1.46)
     let x = (keys.d || 0) - (keys.a || 0) + dx,
       z = (keys.s || 0) - (keys.w || 0) + dz
-    if(chair)chairStep(dt,x,z)
+    if(spaMotion(dt,x,z)){
+      velocity.setScalar(0)
+      blend=stride=0
+      if(!bathing)feet=height=ground(v.x,v.z)
+    } else if(chair)chairStep(dt,x,z)
     else {
       let speed = (keys.shift ? 4.36 : 2.18) * (indoor ? 0.882 : 1)
       tmp
@@ -703,6 +716,13 @@ export function advance(dt, t, cat) {
   if(propActions.busy){
     interact=propLabel?1005:-1
     msg=propLabel||''
+  }
+  const spaLabel=updateSpa(p,dt,!chair && !resting && !consuming && !handsBusy() &&
+    !holdingMeal() && !carryingWine() && !carryingFloor() && !carryingProp() &&
+    !yarnLabel && !propActions.busy,indoor)
+  if(spaLabel || bathing || towelInHand()){
+    interact=spaLabel?1009:-1
+    msg=spaLabel
   }
   showFocus()
   $('sip').hidden = !active || (!rotating&&!movePlate && (!canSip() || msg==='Drink wine'))

@@ -18,6 +18,7 @@ varying vec3 irradiance;
 // World-space contact on the visible receiver, including split levels.
 uniform vec3 tvGlow;
 uniform vec4 doorPose;
+uniform float spaDoor;
 uniform vec2 fittings;
 // Analytic occluders for hinged or sliding fittings. Use their live
 // transforms without redrawing the forest and cabin as a door opens.
@@ -936,7 +937,18 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  roomBounce=mix(roomBounce,1.,max(loft,1.-smoothstep(-10.4,-9.85,p.z)));
  vec3 inside=mix(vec3(.026,.033,.049),vec3(.107,.081,.071),roomBounce)+skyRatio*vec3(.174,.224,.347)*windowLight*(.55+.405*nl.z+.184*nl.y);
  inside=mix(inside,vec3(.061,.046,.041)+skyRatio*vec3(.21,.255,.4)*exp(-.34*abs(p.z+16.5))*(.62-.38*nl.z+.19*nl.y),suite);
- if(bath)inside=vec3(.214,.19,.179);
+ if(bath){
+   inside=vec3(.214,.19,.179);
+   if(spaDoor>0. && p.z< -12.2){
+     float apron=1.-smoothstep(.19,1.16,abs(p.x-8.45));
+     inside+=cold*sat(spaDoor)*apron*exp(-1.24*(p.z+15.04));
+     vec3 ray=room(solar);
+     vec2 hit=p.xy+ray.xy*(p.z+15.31)/max(.001,-ray.z);
+     float edge=max(abs(hit.y-1.109)-1.109,abs(hit.x-8.45)-.47);
+     edge=max(edge,8.45+.568-spaDoor-hit.x);
+     occ=(1.-smoothstep(-.035,.035,edge))*step(ray.z,-.002)*sunlit(w);
+   }
+ }
  vec3 ambient=mix(mix(skyRatio*vec3(.085,.098,.175),cold,.52+.47*n.y),inside,indoor);
  float flick=1.+.084*sin(tm*11.)+.049*sin(tm*23.4);
  float terrace=smoothstep(.12,1.8,p.z);
