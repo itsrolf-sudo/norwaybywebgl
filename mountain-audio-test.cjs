@@ -17,7 +17,7 @@ play(point,0)
 ctx.currentTime=.3
 play(point,1)
 assert.deepEqual(positions,[[-42,0,21]])
-assert.deepEqual(levels,[.23,0,.23])
+assert.deepEqual(levels,[.29,0,.29])
 play(point,0)
 ctx.currentTime=2
 play(point,0)

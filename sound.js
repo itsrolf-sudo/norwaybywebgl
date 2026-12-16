@@ -873,7 +873,7 @@ export function mountainBreath(position, strength) {
   }
   mountainLoop.stopAt = undefined
   if (Math.abs(strength - mountainLoop.last) > .005) {
-    mountainLoop.gain.setTargetAtTime(.23 * strength, now, .45)
+    mountainLoop.gain.setTargetAtTime(.29 * strength, now, .45)
     mountainLoop.last = strength
   }
 }
