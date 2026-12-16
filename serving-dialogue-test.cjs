@@ -57,9 +57,9 @@ async function test(){
     const pcm=require('node:child_process').execFileSync('ffmpeg',['-v','error','-i',
       'guest-'+id+'.mp3','-ar','16000','-ac','1','-f','s16le','-'])
     const env=Buffer.from(speech[id],'base64')
-    assert(Math.abs(env.length/150-pcm.length/32000)<.021)
-    assert(Math.max(...env.filter((_,i)=>i%3===0))>85)
-    console.log(id,pcm.length/32000,'s',env.length/3,'facial frames')
+    assert(Math.abs(env.length/200-pcm.length/32000)<.021)
+    assert(Math.max(...env.filter((_,i)=>i%4===0))>85)
+    console.log(id,pcm.length/32000,'s',env.length/4,'facial frames')
   }
   console.log('Cadence, turn order, queued cancellation, wine pause and reset passed')
 }

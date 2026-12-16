@@ -582,15 +582,16 @@ export function voicePose(g) {
   const { x, y, z } = mouthPosition
   pan.setPosition(x, g.mouth ? y : y + 0.04, z)
   const f = (ctx.currentTime - start) * 50
-  if (f < 0 || f >= envelope.length / 3 - 1) return 0
-  const k = Math.floor(f), offset = 3 * k, t = f - k
+  if (f < 0 || f >= envelope.length / 4 - 1) return 0
+  const k = Math.floor(f), offset = 4 * k, t = f - k
+  g.voice.press.value = sample(envelope, offset + 3, t)
   g.voice.z = sample(envelope, offset + 1, t)
   g.voice.w = sample(envelope, offset + 2, t)
   return sample(envelope, offset, t)
 }
 
 function sample(data, k, t) {
-  return (data[k] + (data[k + 3] - data[k]) * t) / 255
+  return (data[k] + (data[k + 4] - data[k]) * t) / 255
 }
 
 async function line(guest, index, delay) {

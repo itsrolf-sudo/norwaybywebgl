@@ -39,6 +39,7 @@ const point = (x, z, y = 0) => new T.Vector3(x, y, z)
 // unscaled bind coordinates, before skinning carries the face with the head.
 function speechMaterial(mesh, i) {
   const voice = new T.Vector4(0, 0, 0, 0)
+  voice.press = {value:0}
   const gaze = mesh.userData.gaze = {value:new T.Vector2()}
   const blink = mesh.userData.blink = {value:0}
   const material = mesh.material
@@ -47,6 +48,10 @@ function speechMaterial(mesh, i) {
   material.onBeforeCompile = (shader) => {
     shade(shader)
     shader.uniforms.speech = { value: voice }
+    shader.uniforms.press = voice.press
+    // Half lip width, hinge height and setback, maximum angle (radians).
+    shader.uniforms.faceRig = {value: i===0 ? new T.Vector4(.026,.031,.097,.073) :
+      i===1 ? new T.Vector4(.023,.028,.088,.066) : new T.Vector4(0,0,0,0)}
     shader.uniforms.gaze = gaze
     shader.uniforms.blink = blink
     shader.uniforms.lips = { value: origin }
@@ -54,7 +59,7 @@ function speechMaterial(mesh, i) {
     shader.uniforms.seamOffset = { value: i === 0 ? 0.009 : 0 }
     shader.uniforms.unitScale = { value: mesh.scale.x }
     shader.vertexShader =
-      'varying float lipShade; uniform vec2 gaze; uniform float blink; uniform vec4 speech; uniform vec3 lips; uniform float unitScale, seamOffset;\n' +
+      'varying float lipShade; uniform vec2 gaze; uniform float blink; uniform vec4 speech; uniform vec3 lips; uniform float unitScale, seamOffset, press; uniform vec4 faceRig;\n' +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
         `
@@ -68,9 +73,37 @@ function speechMaterial(mesh, i) {
           // eye mask and suppress it while the eyelids are closed.
           float iris=lid*(1.-smoothstep(.002,.007,abs(eye.y-.065)));
           transformed.xy+=gaze*iris*(1.-blink)/unitScale;
-          transformed.y+=blink*lid*(.062-eye.y)*.86/unitScale;
+          float closeLid=faceRig.x>0.?clamp(.064-eye.y,-.004,.003)*.56:(.062-eye.y)*.86;
+          transformed.y+=blink*lid*closeLid/unitScale;
         }
-        if(speech.x+speech.z+speech.w>0.){
+        if(faceRig.x>0. && speech.x+speech.y+speech.z+speech.w+press>0.){
+          vec3 q=position*unitScale-lips;
+          q.y-=seamOffset;
+          float x=abs(q.x);
+          if(x<.068 && q.y>-.086 && q.y<.11 && q.z>-.074){
+            float front=smoothstep(-.074,-.018,q.z)*(1.-smoothstep(.035,.068,x));
+            float width=x/faceRig.x;
+            float seam=q.y-.0022*smoothstep(.42,1.15,width);
+            float lip=(1.-smoothstep(.58,1.43,width))*(1.-smoothstep(.003,.019,abs(seam)));
+            float mandible=(1.-smoothstep(-.009,.003,seam))*smoothstep(-.086,-.044,q.y);
+            // Rotate in bind space before the existing head skinning transform.
+            float angle=faceRig.w*speech.x*mandible*(1.-smoothstep(.76,1.54,width));
+            vec2 arm=q.yz-vec2(faceRig.y,-faceRig.z);
+            float c=cos(angle),s=sin(angle);
+            vec3 delta=vec3(0.,mat2(c,s,-s,c)*arm-arm);
+            float smile=smoothstep(.42,1.,width)*(1.-smoothstep(.004,.027,abs(seam)));
+            float cheek=smoothstep(.012,.031,x)*(1.-smoothstep(.008,.032,abs(q.y-.021)));
+            float brow=(1.-smoothstep(.009,.024,abs(x-.032)))*
+                       (1.-smoothstep(.004,.017,abs(q.y+seamOffset-.086)));
+            float upper=smoothstep(.0,.006,seam);
+            delta.x+=q.x*lip*(.093*speech.w-.138*speech.z);
+            delta.y+=lip*(.0011*upper*speech.x-clamp(seam,-.005,.005)*.14*press);
+            delta.y+=(.0016*smile+.00095*cheek)*speech.w+.00135*brow*speech.y;
+            delta.z+=lip*(.0037*speech.z-.00085*speech.w+.0006*press)+.0007*cheek*speech.y;
+            transformed+=front*delta/unitScale;
+            lipShade=front*lip*(1.-smoothstep(.0005,.0036,abs(seam)))*(.77*speech.x+.09*press);
+          }
+        }else if(faceRig.x==0. && speech.x+speech.z+speech.w>0.){
           vec3 q=position*unitScale-lips;
           q.y-=seamOffset;
           if(abs(q.x)<.063 && abs(q.y)<.074 && q.z>-.06){
@@ -796,6 +829,7 @@ function update(g, dt, player, h, slide, cat, robot) {
   g.breathe(g,breathing,period,body.visible && p.z>.22 && center.distanceToSquared(camera.position)<196)
   g.elapsed += dt
   const d = center.distanceTo(camera.position)
+  g.voice.press.value=0
   if (g.voice && (!g.meal || g.meal.done || g.meal.paused)) {
     g.voice.z = g.voice.w = 0
     const level = voicePose(g)
@@ -1081,6 +1115,7 @@ export function resetFamily(){
     g.walk.reset().setEffectiveWeight(1).play()
     g.sit.reset().setEffectiveWeight(0).play()
     g.mixer.setTime(0)
+    g.voice.press.value=0
     g.voice.setScalar(0)
     g.mesh.userData.gaze.value.set(0,0)
     g.blink.value=0
