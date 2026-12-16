@@ -875,3 +875,25 @@ export function mountainBreath(position, strength) {
     mountainLoop.last = strength
   }
 }
+
+// Short air resonance and glass overtones at each wrist reversal.
+export function bottleShake(position,force,wet){
+  if(!enabled || !ctx)return
+  const pan=ctx.createPanner(), now=ctx.currentTime
+  pan.refDistance=1
+  pan.setPosition(position.x,position.y,position.z)
+  pan.connect(master)
+  burst(brown,pan,.095,.12*force,315,0,'bandpass')
+  if(wet)burst(white,pan,.058,.026*force,1380,.037,'bandpass')
+  for(const hz of [176,802,1276]){
+    const tone=ctx.createOscillator(), env=ctx.createGain()
+    tone.frequency.value=hz*(.98+.025*force)
+    env.gain.setValueAtTime(0,now)
+    env.gain.linearRampToValueAtTime(force*(hz===176?.032:.006),now+.008)
+    env.gain.exponentialRampToValueAtTime(.0001,now+.15)
+    tone.connect(env).connect(pan)
+    if(hz===1276)tone.onended=()=>pan.disconnect()
+    tone.start(now)
+    tone.stop(now+.17)
+  }
+}

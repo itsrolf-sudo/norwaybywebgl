@@ -12,7 +12,7 @@ import { camera, scene, U, V } from './main.js'
 import { world, cabinFrame, C, S } from './geo.js'
 import { bottles } from './wine.js'
 import { bin } from './bin.js'
-import { binSound, wineSplash } from './sound.js'
+import { binSound, wineSplash, bottleShake } from './sound.js'
 import { common } from './shaders.js'
 
 const capacity = 125
@@ -53,7 +53,8 @@ let held = -1,
   rippling = -1,
   ripple = 0
 export const servingGuest = () =>
-  (motion?.kind === 'pour' || motion?.kind === 'recover') && guestSeats.includes(motion.id)
+  (motion?.kind === 'pour' || motion?.kind === 'shake' || motion?.kind === 'recover') && guestSeats.includes(motion.id)
+export const shakingWine = () => motion?.kind === 'shake'
 export const discardingWine = () => motion?.kind === 'discard'
 export const holdingEmptyBottle = () => held >= 0 && remaining[held] === 0 && !discardingWine()
 export const carryingWine = () => held >= 0 || !!motion || carryingGlass()
@@ -343,7 +344,7 @@ function wineBottleFocus(mark,id){
 }
 export function wineFocus(mark){
   const {kind,id}=motion || action
-  if(kind==='pickup'||kind==='pour') return mark(glasses[id].base,.055,.123,.055,.115,2)
+  if(kind==='pickup'||kind==='pour'||kind==='shake') return mark(glasses[id].base,.055,.123,.055,.115,2)
   if(kind==='discard') return mark(bin.position,.23,.27,.22,-.19)
   if(kind==='table') return mark(world(bottleSite.x,bottleSite.y,bottleSite.z),.091,.04,.091)
   if(kind==='put') return mark(placementPoint(),.073,.035,.073)
@@ -368,7 +369,7 @@ export function useWine() {
     return
   }
   if (kind === 'take' ? held >= 0 || !bottles[id].visible :
-      held < 0 || (remaining[held] === 0) !== (kind === 'discard')) return
+      held < 0 || (remaining[held] === 0) !== (kind === 'discard' || kind === 'shake')) return
   if (kind === 'discard' && !bin.open) {
     bin.open = true
     binSound(bin.position, 'open')
@@ -385,7 +386,81 @@ export function useWine() {
     hide(bottles[id])
   }
   begin(kind, id)
+  if(kind==='shake'){
+    motion.beat=motion.landed=0
+    motion.wet=!residue[held]
+    residue[held]=1
+  }
   action = null
+}
+// Downstrokes vary in force and spacing. Sample the same trajectory at
+// release time so even a slow frame starts the drop at the moving lip.
+const beats=[.77,1.075,1.43]
+const force=[.81,1,.66]
+const residue=new Uint8Array(remaining.length)
+function shakeLip(glass,t){
+  let kick=0, lift=0
+  for(let j=0;j<beats.length;j++){
+    const u=t-beats[j]
+    kick+=force[j]*Math.exp(-((u/.059)**2))
+    lift+=force[j]*Math.exp(-(((u+.105)/.076)**2))
+  }
+  mouth.copy(glass.rim).addScaledVector(side,.006*Math.sin(t*12))
+  mouth.addScaledVector(front,.004*Math.sin(t*9))
+  mouth.y+=.109+.034*lift-.042*kick
+  return lift-kick
+}
+function shakeBottle(b,m,t,scale){
+  const glass=glasses[m.id]
+  const reach=smooth(t/.61)*(1-smooth((t-1.76)/.57))
+  const turnTime=T.MathUtils.clamp(t,.61,1.76)
+  const flick=shakeLip(glass,turnTime)
+  spin.setFromAxisAngle(front,glass.s*(Math.PI+.107*flick))
+  spin.multiply(tilt.setFromAxisAngle(up,-.39+.09*Math.sin(turnTime*8)))
+  target.copy(mouth).addScaledVector(delta.copy(up).applyQuaternion(spin),-.159)
+  b.position.lerpVectors(hand,target,reach)
+  b.position.y+=.135*4*reach*(1-reach)
+  // Anchor the outward turn and follow the live grip on return, even if
+  // the player looks around while the bottle is inverted.
+  if(t<=1.76)b.quaternion.slerpQuaternions(m.rotation,spin,reach)
+  else b.quaternion.slerp(grip,1-reach/(m.lastReach||1))
+  m.lastReach=reach
+  b.scale.setScalar(T.MathUtils.lerp(scale,1,reach))
+  let count=0
+  for(let j=0;j<beats.length;j++){
+    const release=beats[j]-.014, elapsed=t-release
+    if(elapsed<0)continue
+    if(m.beat===j){
+      m.beat++
+      bottleShake(mouth,force[j],m.wet)
+    }
+    if(!m.wet || elapsed>.32)continue
+    shakeLip(glass,release)
+    const y=mouth.y-.26*elapsed-4.905*elapsed*elapsed
+    if(y<=glass.base.y+height(levels[m.id])){
+      if(m.landed===j){
+        m.landed++
+        if(levels[m.id]>0){
+          if(rippling>=0 && rippling!==m.id)shape(rippling,0)
+          rippling=m.id
+          ripple=.31*force[j]
+        }
+      }
+      continue
+    }
+    const size=1.95-.36*j
+    matrix.makeScale(size,size*(1.22+elapsed*2),size).setPosition(mouth.x,y,mouth.z)
+    drops.setMatrixAt(count++,matrix)
+  }
+  drops.visible=count>0
+  if(count){
+    drops.count=count
+    drops.instanceMatrix.needsUpdate=true
+  }
+  if(t>=2.33){
+    drops.count=7
+    motion=null
+  }
 }
 function animate(dt) {
   const b = bottles[held],
@@ -393,6 +468,7 @@ function animate(dt) {
   m.time += dt
   const t = m.time,
     scale = carryPose()
+  if (m.kind === 'shake') return shakeBottle(b,m,t,scale)
   if (m.kind === 'discard') {
     // Clear the rising lid, then release vertically into the liner.
     target.copy(bin.position)
@@ -528,8 +604,7 @@ export function updateWine(dt, p, available, atBin, onDiscard, otherAction) {
     b.position.copy(hand)
     b.quaternion.copy(grip)
     bottleContact(b)
-    if (remaining[held] === 0) {
-      if (!available || !atBin) return
+    if (remaining[held] === 0 && available && atBin) {
       action = { kind: 'discard' }
       return 'Discard empty bottle'
     }
@@ -566,7 +641,7 @@ export function updateWine(dt, p, available, atBin, onDiscard, otherAction) {
     if (action) return 'Pick up ' + names[action.id] + ' · ' + Math.round(remaining[action.id]) + ' ml'
     return
   }
-  if (kitchen && score(homes[held].p, 1.75) > 0.89) {
+  if (remaining[held]>0 && kitchen && score(homes[held].p, 1.75) > 0.89) {
     action = { kind: 'rack' }
     return 'Return bottle to rack'
   }
@@ -579,6 +654,11 @@ export function updateWine(dt, p, available, atBin, onDiscard, otherAction) {
       selected = i
     }
   })
+  if(remaining[held]===0){
+    if(selected<0)return
+    action={kind:'shake',id:selected}
+    return 'Try pouring empty bottle'
+  }
   if ((!served || !reserved(selected) || refillGuest(selected)?.wine === 4) && selected >= 0 && remaining[held] > 0 && levels[selected] < capacity) {
     action = { kind: 'pour', id: selected }
     return (served ? 'Refill glass ' : 'Pour glass ') + (selected + 1) + ' · ' + Math.ceil(remaining[held]) + ' ml left'
@@ -597,6 +677,8 @@ export function resetWine(){
   age=sound=ripple=0
   levels.fill(0)
   remaining.fill(750)
+  residue.fill(0)
+  drops.count=7
   placed.fill(false)
   flow.visible=drops.visible=false
   bottles.forEach((b,i)=>{

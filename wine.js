@@ -86,8 +86,10 @@ export function wineRack(){
     void main(){
       float r=tint.a;
       // Bottle-local texture coordinates are in millimetres.
-      vec3 detail=fill<0.?P:P*1000.;
-      if(fill>=0. && P.y>.153 && r>.2 && length(P.xz)<.013)discard;
+      // Only the rack uses the -1 sentinel. A low wine plane can be negative.
+      bool bottle=fill>-.5;
+      vec3 detail=bottle?P*1000.:P;
+      if(bottle && P.y>.153 && r>.2 && length(P.xz)<.013)discard;
       vec3 tex=texture2D(grain,(detail.xy+detail.z*.4)*vec2(r>.32&&r<.35?.13:.028,.028)).rgb;
       vec3 n=normalize(N+vec3(tex.rg-.5,0.)*.09*r);
       vec3 v=normalize(V),h=reflect(-v,n);
@@ -107,7 +109,7 @@ export function wineRack(){
         gloss+=vec3(1.,.82,.59)*(.2+.8*k)*band;
       }
       float ao=smoothstep(0.,48.,P.z)*.55+.45;
-      if(fill>=0.){
+      if(bottle){
         ao=.98;
         if(r<.13){
           vec3 view=normalize(cameraPosition-W),normalW=normalize(WN);

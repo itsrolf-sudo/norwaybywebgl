@@ -24,7 +24,7 @@ import { nextTask, installChecklist } from './checklist.js'
 import { checklistSound } from './sound.js'
 import { canSip, sipGlass, carryingGlass } from './glass-carry.js'
 import { guidancePulse, updateGuidance } from "./guidance.js"
-import { holdingEmptyBottle, updateWine, useWine, carryingWine, discardingWine } from './wine-service.js'
+import { shakingWine, holdingEmptyBottle, updateWine, useWine, carryingWine, discardingWine } from './wine-service.js'
 import { diners, updateMeal, useMeal, holdingMeal } from './dinner.js'
 import { handsBusy } from './pantry.js'
 import { vacuumPrompt, toggleVacuum, runVacuum, vacuum } from './vacuum.js'
@@ -722,6 +722,10 @@ export function advance(dt, t, cat) {
   if(spaLabel || bathing || towelInHand()){
     interact=spaLabel?1009:-1
     msg=spaLabel
+  }
+  if(shakingWine()){
+    interact=-1
+    msg=''
   }
   showFocus()
   $('sip').hidden = !active || (!rotating&&!movePlate && (!canSip() || msg==='Drink wine'))
