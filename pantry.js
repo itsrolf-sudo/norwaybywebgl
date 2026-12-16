@@ -1,5 +1,5 @@
 import {fromWorld,hide} from './contacts.js'
-import {scene} from './main.js'
+import {scene,U} from './main.js'
 import { complete } from './checklist.js'
 import {stockFridge} from './stock.js'
 let showStock
@@ -34,6 +34,7 @@ export function mountPantry(mesh,ranges,rest,offset){
     geo.setIndex(ids)
     geo.boundingSphere=bounds.getBoundingSphere(new T.Sphere())
     const part=new T.Mesh(geo,mesh.material)
+    part.userData.liveShadow=true
     part.matrixAutoUpdate=false
     mesh.parent.add(part)
     return part
@@ -52,6 +53,8 @@ function pivot(mesh,base,dest,yaw,roll=0){
   mesh.matrixWorldNeedsUpdate=true
 }
 function doors(t){
+  U.doorPose.value.y=Math.cos(1.56*t)
+  U.doorPose.value.z=Math.sin(1.56*t)
   showStock(t>0)
   if(stored){
     bag.visible=t>0

@@ -17,6 +17,35 @@ export const materials = `
 varying vec3 irradiance;
 // World-space contact on the visible receiver, including split levels.
 uniform vec3 tvGlow;
+uniform vec4 doorPose;
+uniform vec2 fittings;
+// Analytic occluders for hinged or sliding fittings. Use their live
+// transforms without redrawing the forest and cabin as a door opens.
+float fixtureVisibility(vec3 p){
+ if(p.y<.08){
+   float lift=smoothstep(.012,.08,p.y);
+   if(abs(p.x-4.99)<.32 && p.z< -10.2){
+     vec2 q=max(abs(p.xz-vec2(4.99,doorPose.w))-vec2(.025,.54),vec2(0.));
+     return mix(.54+.46*smoothstep(.004,.19,length(q)),1.,lift);
+   }
+   if(abs(p.z+10.075)<.16 && p.x>5.2){
+     vec2 q=max(abs(p.xz-vec2(5.715+fittings.y,-10.075))-vec2(.425,.01),vec2(0.));
+     return mix(.82+.18*smoothstep(0.,.095,length(q)),1.,lift);
+   }
+   if(abs(p.x+4.245)<.8 && abs(p.z+8.91)<.62){
+     vec2 q=vec2(.459-abs(p.x+4.245),p.z+9.09);
+     vec2 axis=doorPose.yz;
+     float d=length(q-axis*clamp(dot(q,axis),0.,.459));
+     return mix(.84+.16*smoothstep(.04,.3,d),1.,lift);
+   }
+ }
+ if(p.y>.36 && p.y<.64 && abs(p.x+4.01)<.19 && abs(p.z+6.775)<.19){
+   float rim=smoothstep(.36,.51,p.y)*(1.-smoothstep(.60,.64,p.y));
+   rim*=1.-smoothstep(.13,.19,length(p.xz+vec2(4.01,6.775)));
+   return 1.-.34*rim*(1.-fittings.x);
+ }
+ return 1.;
+}
 uniform vec3 robotPose;
 uniform float mealState,servingCue;
 #ifdef DINNER
@@ -855,15 +884,24 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  }
  // Scale the normal offset to the actual comparison footprint.
  bool loftFloor=(m==1.||m==4.) && p.y>3.125 && p.y<3.161 && on.y>.99 && p.z< -7.3;
- float bias=receiverBias(on);
+ float bias=0.;
  if(loftFloor){
    float lip=.011+.021*(1.-smoothstep(3.13,3.149,p.y));
-   bias=max(bias,shadowRise*sqrt(max(0.,1.-solar.y*solar.y))+lip);
+   bias=lip;
  }
  float ndl=sat(dot(n,solar)+.022);
  float occ=0.;
  if(ndl>0. && !bath && (dusk<.36 || dusk>=.56))
    occ=surfaceShadow(w+on*bias,on)*(.156+.844*sunlit(w));
+ // Only the metal uprights interrupt the direct beam through the slider.
+ if(occ>0. && p.z>.071 && p.y<2.82){
+   vec3 ray=room(solar);
+   float t=(p.z-.071)/max(.001,-ray.z);
+   vec2 hit=p.xy+ray.xy*t;
+   float dist=max(abs(abs(hit.x-doorPose.x)-.795)-.018,abs(hit.y-1.43)-1.3375);
+   float pen=.006+.006*t;
+   occ*=1.-.88*(1.-smoothstep(-pen,pen,dist))*min(1.,.026/pen);
+ }
  float windowLight=exp(min(0.,p.z)*.235)+.81*smoothstep(-4.5,-9.12,p.x);
  // Diffuse room bounce crosses the open stair bay. Preserve the loft
  // and suite fill above and behind the downstairs partitions.
@@ -875,12 +913,12 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  if(bath)inside=vec3(.214,.19,.179);
  vec3 ambient=mix(mix(skyRatio*vec3(.085,.098,.175),cold,.52+.47*n.y),inside,indoor);
  float flick=1.+.084*sin(tm*11.)+.049*sin(tm*23.4);
- bool outside=p.z>1.;
+ float terrace=smoothstep(.12,1.8,p.z);
  // At low room light, resolve softer variations of the individual logs.
  // Keep the original mean heat, daylight and exposure.
- if(!outside)flick+=(1.-roomLights.x)*(.041*sin(6.2*tm+.38*p.x)+.026*sin(15.7*tm+.53*p.z));
- float burn=flick*(outside?fire1:fire2);
- vec3 toFire=(outside?vec3(-5.,.93,2.68):vec3(.05,1.048,-5.467))-p;
+ if(terrace<1.)flick+=(1.-terrace)*(1.-roomLights.x)*(.041*sin(6.2*tm+.38*p.x)+.026*sin(15.7*tm+.53*p.z));
+ float burn=flick*mix(fire2,fire1,terrace);
+ vec3 toFire=mix(vec3(.05,1.048,-5.467),vec3(-5.,.93,2.68),terrace)-p;
  vec3 toKey=(p.x< -4.88?vec3(-6.93,2.08,clamp(p.z,-6.18,-4.19)):p.y>3.2&&p.z< -6.3?vec3(2.97,4.29,-8.52):vec3(0.,3.49,-2.18))-p;
  if(suite>.5){
    // Match the specular source to the closest ceiling row or reading spot.
@@ -897,8 +935,11 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  vec3 warm=vec3(1.,.548,.24),orange=vec3(1.,.399,.099);
  if(bath)warm=vec3(.86,.603,.405);
  float sculpt=dot(nl-room(on),normalize(toKey));
- vec3 lampLight=warm*bake.r*6.*max(.53,1.+sculpt)+orange*bake.g*(outside?10.6:11.3)*burn*max(.5,1.+dot(nl-room(on),normalize(toFire)));
+ vec3 lampLight=warm*bake.r*6.*max(.53,1.+sculpt)+orange*bake.g*mix(11.3,10.6,terrace)*burn*max(.5,1.+dot(nl-room(on),normalize(toFire)));
+ // Preserve soft reflected light just beyond the direct lamp footprint.
+ ambient+=warm*(.036*indoor*roomBounce*min(.5,bake.r));
  vec3 light=ambient*ao+lampLight*mix(.61,1.,ao)+sunTint*3.36*ndl*occ;
+ if(p.y<.64 && p.z< -6.5)light*=fixtureVisibility(p);
  // Only evaluate the closest table wick within its short throw.
  if(p.y<1.35 && p.y>.36 && (abs(p.x+6.938)<.36 || abs(p.x-.723)<.36)){
    vec3 wick=p.x<0.?vec3(-6.938,.993,p.z< -5.07?-5.501:-4.639):vec3(.723,.599,-3.258);

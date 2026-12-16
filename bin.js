@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { U } from './main.js'
 import { Batch, block, world } from './geo.js'
 
 const x = -4.01,
@@ -130,6 +131,7 @@ export function kitchenBin(batch) {
       part.uvShift = 0
       build(part)
       const mesh = part.emit(material)
+      mesh.userData.liveShadow=true
       mesh.geometry.translate(0, -y, -depth)
       mesh.position.copy(world(x, y + floor, z + depth))
       mesh.rotation.order = 'YXZ'
@@ -196,6 +198,7 @@ export function moveBin(dt) {
     bin.angle = goal
     velocity = 0
   }
+  U.fittings.value.x = bin.angle
   bin.lid.rotation.x = bin.angle * 1.46
   bin.pedal.rotation.x = -0.235 * Math.min(1, bin.angle * 2.4)
   return bin.angle === 0

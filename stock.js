@@ -83,6 +83,7 @@ export function stockFridge(parent,right){
     pieces=[]
     g.scale(.001,.001,.001)
     const mesh=new T.Mesh(g,material)
+    mesh.userData.liveShadow=true
     mesh.name=name
     mesh.applyMatrix4(cabinFrame.clone().multiply(new T.Matrix4().makeTranslation(-4.245,0,-9.075)))
     if(door)right.add(mesh)

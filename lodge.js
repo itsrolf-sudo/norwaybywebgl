@@ -1217,6 +1217,7 @@ export function lodge(samples, sculpture, circuits) {
       {node:bedding.getObjectByName('Plush cat bed'),label:'cat bed',x:-.075,z:-10.55,w:.616,d:.58,h:.27,y:-.0015,yaw:Math.PI},
       {node:bedding.getObjectByName('Sisal scratcher'),label:'cat scratcher',x:-.716,z:-10.55,w:.47,d:.47,h:.69,y:-.0015,yaw:Math.PI}
     )
+    for(const item of floorItems)if(item.node)item.node.userData.liveShadow=true
     scene.add(chassis)
     near.add(bedding)
     partition(mesh, 6, 6, -19.6)

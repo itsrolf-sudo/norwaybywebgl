@@ -37,6 +37,7 @@ export function slideBath(p, dt, cat) {
   const open = sense(p, 1.61) || sense(cat, 0.97)
   opening = clamp(opening + dt * (open ? 2.12 : -1.41))
   amount = opening * opening * (3 - 2 * opening)
+  U.doorPose.value.w=doorZ-amount*1.145
   door.position.set(S * amount * 1.145, 0, -C * amount * 1.145)
 }
 
@@ -70,6 +71,7 @@ export function fitBath(g, material, index, trimIndex) {
     leaf.box(4.99 + 0.053 * side, 1.12, doorZ + 0.39, 0.012, 0.265, 0.014, 0xc08d54, metal, null, 0.003)
   }
   door = leaf.emit(material)
+  door.userData.liveShadow=true
   const count = door.geometry.attributes.position.count
   const light = new T.BufferAttribute(new Float32Array(3 * count), 3)
   for (let i = 0; i < count; i++) light.setXYZ(i, 0.34, 0, 0.94)

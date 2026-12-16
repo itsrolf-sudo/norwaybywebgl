@@ -2,7 +2,7 @@ import * as T from 'three'
 import {scene,camera,U} from './main.js'
 import {cabinFrame,world,obstacles,surface} from './geo.js'
 import {floorItems as items,changed} from './floor-data.js'
-import {hide,project} from './contacts.js'
+import {hide,project,floorY} from './contacts.js'
 import {navigation} from './companion.js'
 import {movingFamily} from './family.js'
 import {blockedByDoor} from './bath-view.js'
@@ -103,14 +103,6 @@ export function resetFloor(){
   }
   shared.clearUpdateRanges();shared.needsUpdate=true
   changed()
-}
-function floorY(x,z,upper){
-  if(upper)return abs(x-.25)<2.376&&abs(z+8.386)<1.027?3.1495:3.128
-  if(x>5)return .002
-  if(abs(x-.38)<2.46&&abs(z+3.69)<1.86)return .03
-  if(abs(x+1.32)<1.82&&abs(z+12.96)<1.98)return .023
-  if(abs(x+6.945)<1.59&&abs(z+5.134)<1.98)return .021
-  return -.0015
 }
 function inside(x,z,upper){
   if(upper)return x> -4.29&&x<4.29&&z> -9.92&&z< -6.63

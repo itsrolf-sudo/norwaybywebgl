@@ -10,7 +10,7 @@ float projectedKey(mat4 projection,vec3 p,float tile){
  if(border>=.495)return 1.;
  uv.y=(uv.y+tile)*.5;
  float vis=texture(shadowTex,uv-vec3(0,0,.000036));
- return max(vis,clamp((border-.435)*16.66667,0.,1.));
+ return mix(vis,1.,smoothstep(.435,.495,border));
 }
 float lightAt(vec3 p){
  float s=projectedKey(smat,p,shadowPair.x);
@@ -50,26 +50,47 @@ float sunlit(vec3 p){
  float edge=smoothstep(.38,.495,max(abs(coord.x),abs(coord.y)));
  return mix(textureLod(weather,coord+.5,0.).r,.4,edge);
 }
-uniform float shadowStep,shadowRise;
-// An upright light camera maps the horizontal tangent to atlas X. The
-// narrower Y projection reduces stretched texels along the light ray.
+uniform float shadowStep,shadowRise,focusShadow;
 float receiverBias(vec3 n){
- float slope=abs(dot(n,solar));
  float footprint=shadowStep*length(n.xz)+shadowRise*abs(n.y);
- return footprint*(.62+.48*(1.-slope));
+ return footprint*(.62+.48*(1.-abs(dot(n,solar))));
 }
+// The close tile occupies the inactive half of the existing comparison
+// texture. Keep the two projections' receiver offsets independent.
 float surfaceShadow(vec3 p,vec3 n){
  if(dusk>=.36 && dusk<.56)return 1.;
  vec3 delta=p-eye;
  float d2=dot(delta,delta);
+ vec3 tangent=cross(n,solar);
+ float weight=0.,fine=0.;
+ if(focusShadow>0. && d2<256.){
+   float cell=1./float(textureSize(shadowTex,0).x);
+   float bias=cell*(18.*length(n.xz)+10.*abs(n.y))*(1.08-.46*abs(dot(n,solar)));
+   vec3 uv=(priorMatrix*vec4(p+n*bias,1.)).xyz*.5+.5;
+   vec2 edge=abs(uv.xy-.5);
+   weight=focusShadow*(1.-smoothstep(.33,.476,max(edge.x,edge.y)))
+                     *(1.-smoothstep(100.,256.,d2));
+   if(weight>0.){
+     uv.y=(uv.y+1.-shadowPair.x)*.5;
+     uv.z-=.000018;
+     // A second comparison upstream estimates whether the blocker
+     // is more than 45 cm from the receiver. Broaden only detached edges.
+     float blocker=1.-texture(shadowTex,uv-vec3(0.,0.,.0024));
+     float radius=cell*(.36+blocker*.42+.14*penumbra);
+     vec3 side=cross(tangent,n);
+     vec3 a=(priorMatrix*vec4(tangent*18.+side*6.,0.)).xyz*vec3(.5,.25,.5)*radius;
+     vec3 b=(priorMatrix*vec4(side*16.-tangent*6.,0.)).xyz*vec3(.5,.25,.5)*radius;
+     fine=.25*(texture(shadowTex,uv+a)+texture(shadowTex,uv-a)
+              +texture(shadowTex,uv+b)+texture(shadowTex,uv-b));
+     if(weight>=1.)return fine;
+   }
+ }
+ vec3 base=p+n*receiverBias(n);
  float close=(1.-smoothstep(9.,36.,d2))*smoothstep(.55,.9,n.y);
  float fade=max(close,penumbra*(1.-smoothstep(81.,196.,d2)));
- if(fade<=0.)return lightAt(p);
- // Sample on the actual receiver so both comparisons retain the right
- // depth on slopes. Transverse taps close gaps in thin diagonal shadows.
- vec3 tangent=cross(n,solar);
  vec3 offset=tangent*(shadowStep*(.53+.28*penumbra)*fade);
- return .5*(lightAt(p+offset)+lightAt(p-offset));
+ float broad=fade<=0.?lightAt(base):.5*(lightAt(base+offset)+lightAt(base-offset));
+ return mix(broad,fine,weight);
 }
 `
 const screen =
@@ -508,6 +529,7 @@ void main(){
  }
  float z=texture(zbuf,st).r;
  vec3 p=project(st);
+ vec3 dx=dFdx(p),dy=dFdy(p);
  vec3 rd=ray(st);
  float d=length(p-eye);
  float mu=length(rd-diskDir);
@@ -554,18 +576,25 @@ void main(){
       +clearSky*.00045/(.003+moon*moon));
   }
  }else if(d<62.){
-  vec3 dx=dFdx(p),dy=dFdy(p);
-  vec3 normal=normalize(cross(dx,dy));
+  vec3 normal=cross(dx,dy);
+  normal*=inversesqrt(max(1e-26,dot(normal,normal)));
   float occ=0.;
-  float theta=hash(gl_FragCoord.xy)*6.28;
-  float rad=min(65.,res.y*.57/max(d,1.));
-  for(int i=0;i<12;i++){
-   vec2 u=st+(vec2(cos(theta),sin(theta))*max(2.,float(i+1)*rad*.083))/res;
-   vec3 diff=project(u)-p;
-   occ+=sat(dot(normal,normalize(diff))-.075)*sat(1.-length(diff)*1.21);
-   theta+=2.4;
+  // One rotation per pixel. A quadratic spiral puts more samples at
+  // contact, with a finite horizon and no clamped screen-edge streaks.
+  float theta=hash(gl_FragCoord.xy)*6.283185;
+  vec2 axis=vec2(cos(theta),sin(theta));
+  vec2 radius=min(64.,res.y*.51/max(d,1.))/res;
+  for(int i=0;i<9;i++){
+    float t=float(i+1)/9.;
+    vec2 u=st+axis*(1.4/res+radius*(t*t));
+    vec3 diff=project(u)-p;
+    float r2=max(dot(diff,diff),.0000001);
+    float horizon=sat(dot(normal,diff)*inversesqrt(r2)-.085);
+    float weight=1.-smoothstep(.002,.31,r2);
+    if(all(lessThan(abs(u-.5),vec2(.5))))occ+=horizon*weight;
+    axis=mat2(-.73739,.67549,-.67549,-.73739)*axis;
   }
-  c*=max(.32,1.-occ*.134);
+  c*=1./(1.+occ*.19);
   if(guestActive>.5 && d<36.)c*=guestVisibility(p,normal);
   // Reuse the visible surface position so occluders hide the selection.
   if(taskTarget.w>0. && d<16.){

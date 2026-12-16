@@ -543,6 +543,7 @@ export function advance(dt, t, cat) {
   if(birdsPending)birdsPending=flyby(p,feet,performance.now()*.001)
   let open = advanceFamily(dt,p,feet,slide,cat,vacuum.cycle) || abs(p.x) < 1.52 && abs(p.z) < 2.1
   slide = clamp(slide + dt * (open ? 2.9 : -1.85))
+  U.doorPose.value.x = -slide * 1.702
   slider.position.set(-C * slide * 1.702, 0, -S * slide * 1.702)
   if(resting) {
     if(sleepStep(dt)){

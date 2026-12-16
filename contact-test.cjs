@@ -63,3 +63,18 @@ for(let layer=0;layer<3;layer++){
   books.forEach(({shadowId},i)=>assert(Math.abs(anchor.getY(shadowId)-(.444+.04*i))<1e-5))
 }
 console.log('Book stack pickup, settlement and reset passed')
+
+// A carried prop must use the same floor and rug heights as a dropped one.
+// Its contact stays in one slot after repeated room and floor changes.
+const carried={h:.34,scale:.5}
+for(const [x,z,y] of [[-6.945,-5.134,.021],[.38,-3.69,.03],[-1.32,-12.96,.023],[.25,-8.386,3.1495],[-3.8,-7.2,3.128]]){
+  const p=new T.Vector3(x,y+.55,z)
+  api.project(carried,p,.22,.11,-.48,true,Math.PI/3)
+  const id=carried.shadowId
+  assert(Math.abs(anchor.getY(id)-y)<1e-5)
+  assert(Math.abs(geometry.attributes.source.getW(id)-.17)<1e-5)
+  assert(geometry.attributes.receiver.getW(id)>.22)
+  api.hide(carried)
+  assert.equal(anchor.getY(id),-100)
+}
+console.log('Carried object contact across both floors and rugs passed')

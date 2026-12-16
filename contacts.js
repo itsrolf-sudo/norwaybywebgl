@@ -5,6 +5,14 @@ import * as T from 'three'
 import {scene,U} from './main.js'
 import {cabinFrame} from './geo.js'
 let surfaces=[],mesh,pose,shape,clip,source
+export function floorY(x,z,upper){
+  if(upper)return Math.abs(x-.25)<2.376&&Math.abs(z+8.386)<1.027?3.1495:3.128
+  if(x>5)return .002
+  if(Math.abs(x-.38)<2.46&&Math.abs(z+3.69)<1.86)return .03
+  if(Math.abs(x+1.32)<1.82&&Math.abs(z+12.96)<1.98)return .023
+  if(Math.abs(x+6.945)<1.59&&Math.abs(z+5.134)<1.98)return .021
+  return -.0015
+}
 let inverse
 const point=new T.Vector3()
 export function receivers(list){surfaces=list}
@@ -28,10 +36,11 @@ function allocate(capacity){
     attribute vec4 anchor,foot,receiver,source;
     uniform vec3 solar,skyRatio;
     uniform vec2 roomLights;
-    uniform float fire2,tm,sunPower;
+    uniform float fire2,tm,sunPower,dusk;
     varying vec4 info,bounds;
-    varying vec2 uvFoot;
+    varying vec2 uvFoot,sweep;
     void main(){
+      if(anchor.y< -90.){gl_Position=vec4(2.,2.,2.,1.);return;}
       vec3 p=anchor.xyz;
       vec2 halfSize=foot.xy;
       float gap=foot.z;
@@ -42,12 +51,16 @@ function allocate(capacity){
       float candle=(.036+.002*sin(tm*7.))/(.09+dot(flame,flame));
       float hearth=fire2*.64/(1.+dot(fire,fire));
       vec2 sun=mat2(.925,-.38,.38,.925)*solar.xz;
-      vec2 light=lamp*source.xy-sun*sunPower*.65+candle*flame+hearth*fire;
+      float key=sunPower+.17*smoothstep(.56,1.,dusk);
+      vec2 light=lamp*source.xy-sun*key*.65+candle*flame+hearth*fire;
       float blur=gap/(.08+gap);
       float radius=1.32+blur*1.65;
-      vec2 q=position.xy*radius;
-      uvFoot=q;
       float c=cos(anchor.w),s=sin(anchor.w);
+      // Rotate the projected height into the object's footprint coordinates.
+      vec2 reach=light*min(.24,source.w*.45);
+      sweep=clamp(mat2(c,s,-s,c)*reach/max(halfSize,vec2(.001)),vec2(-1.7),vec2(1.7));
+      vec2 q=position.xy*(radius+.5*abs(sweep))+.5*sweep;
+      uvFoot=q;
       vec2 xz=p.xz+mat2(c,-s,s,c)*(q*halfSize);
       xz+=light*(.16*min(halfSize.x,halfSize.y)+.23*gap);
       bounds.zw=receiver.zw;
@@ -58,15 +71,26 @@ function allocate(capacity){
     }`,
     fragmentShader:`
     varying vec4 info,bounds;
-    varying vec2 uvFoot;
+    varying vec2 uvFoot,sweep;
+    float footprint(vec2 q){
+      q=abs(q);
+      vec2 edge=q-.77;
+      float rounded=.77+length(max(edge,vec2(0.)))+min(max(edge.x,edge.y),0.);
+      return mix(length(q),rounded,info.z);
+    }
     void main(){
-      if(bounds.w==0.?length(bounds.xy)>bounds.z:any(greaterThan(abs(bounds.xy),bounds.zw)))discard;
-      vec2 q=abs(uvFoot);
-      float d=mix(length(q),max(q.x,q.y),info.z);
-      float shadow=1.-smoothstep(.48+.28*info.z,1.29+info.x*1.31,d);
-      gl_FragColor=vec4(.011,.007,.006,shadow*info.y/(1.+9.*info.w));
+      vec2 inset=bounds.zw-abs(bounds.xy);
+      float edge=bounds.w==0.?bounds.z-length(bounds.xy):min(inset.x,inset.y);
+      if(edge<=0.)discard;
+      float t=clamp(dot(uvFoot,sweep)/(.0001+dot(sweep,sweep)),0.,1.);
+      float core=.48+.22*info.z,limit=1.28+info.x*1.31;
+      float contact=1.-smoothstep(core,limit,footprint(uvFoot));
+      float projected=1.-smoothstep(core*.8,limit,footprint(uvFoot-t*sweep));
+      float shadow=max(contact,projected*(1.-.62*t))*smoothstep(0.,.006,edge);
+      gl_FragColor=vec4(vec3(0.),shadow*info.y/(1.+9.*info.w));
     }`
   }))
+  mesh.layers.enable(1) // Same receivers in the closed bathroom.
   mesh.matrixAutoUpdate=false;mesh.matrix.copy(cabinFrame)
   mesh.name='Movable surface shadows';mesh.frustumCulled=false
   scene.add(mesh)
@@ -86,9 +110,7 @@ export function project(o,p,w,d,strength,moving=false,yaw=0,ground){
     if(!top||t[2]>top[2])top=t
   }
   if(moving&&ground==null){
-    y=top?top[2]:p.y>=3.12?3.13:
-      Math.abs(p.x-.38)<2.46&&Math.abs(p.z+3.69)<1.86?.03:
-      p.x<.5&&p.z< -10.98&&p.z> -14.94?.023:0
+    y=top?top[2]:floorY(p.x,p.z,p.y>=3.12)
     if(top&&top[0]===-6.943&&Math.abs(Math.abs(p.x+6.948)-.299)<.196&&
       Math.abs(p.z+5.128-.941*Math.round((p.z+5.128)/.941))<.2965)y+=.006
     if(p.y-y>1.6||p.y-y<-.013)return hide(o)
@@ -102,10 +124,12 @@ export function project(o,p,w,d,strength,moving=false,yaw=0,ground){
   pose.setXYZW(i,p.x,y,p.z,yaw)
   shape.setXYZW(i,w,d,Math.max(0,p.y-y),strength)
   if(top)clip.setXYZW(i,top[0],top[1],top[3]/2,top[4]/2)
-  else if(ground!=null){
-    const radius=(moving?3:1.32)*Math.hypot(w,d)
+  else {
+    // No table boundary. Allow the entire rotated footprint and penumbra.
+    const radius=(moving?5:3.3)*Math.hypot(w,d)
     clip.setXYZW(i,p.x,p.z,radius,radius)
-  }else clip.setXYZW(i,p.x,p.z,w*(moving?4:1.22),d*(moving?4:1.22))
+  }
+  const height=o.shadowHeight??(o.h||0)*(o.scale??1)
   // Cache a local incident direction per object, so toggling the circuit
   // changes shading without rescanning the lamp list.
   if(!o.litAt||Math.abs(o.litAt.x-p.x)+Math.abs(o.litAt.z-p.z)+Math.abs(o.litAt.y-y)>.12){
@@ -118,9 +142,11 @@ export function project(o,p,w,d,strength,moving=false,yaw=0,ground){
       dx+=weight*x;dz+=weight*z;sum+=weight
     }
     const k=.33/(1+Math.hypot(dx,dz))
-    source.setXYZW(i,dx*k,dz*k,sum/(1+sum),0)
+    source.setXYZW(i,dx*k,dz*k,sum/(1+sum),height)
     source.needsUpdate=true
     ;(o.litAt??=new T.Vector3()).set(p.x,y,p.z)
+  }else if(Math.abs(source.getW(i)-height)>.0001){
+    source.setW(i,height);source.needsUpdate=true
   }
   pose.needsUpdate=shape.needsUpdate=clip.needsUpdate=true
 }
@@ -145,6 +171,7 @@ export function vessel(o,base,rotation,height,radius,opacity){
   top.set(0,height,0).applyQuaternion(rotation).add(base)
   bottom.copy(base)
   const tilt=Math.min(1,Math.hypot(top.x-base.x,top.z-base.z)/height)
+  o.shadowHeight=Math.abs(top.y-base.y)
   fromWorld(o,base,radius,radius,opacity*(1-.72*tilt))
   if(tilt<.02)return hide(body)
   segment(body,bottom,top,radius,opacity*.86*tilt)

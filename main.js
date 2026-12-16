@@ -93,6 +93,9 @@ add({
   robotPose: V(.59,-10.55,1),
   roomLights: new T.Vector2(1, 1), // Living room, kitchen
   tapAngles: V(0,0,0),
+  // Cabin-local sliding offsets, fridge hinge axes and appliance travel.
+  doorPose: new T.Vector4(0,1,0,-10.9),
+  fittings: new T.Vector2(),
   solar: sun,
   diskDir: V(), moonDir: V(-.381,.373,-1).normalize(),
   skyRatio: V(), zenith: V(), horizonLight: V(), afterglow: V(),
@@ -109,6 +112,7 @@ add({
   smat: new T.Matrix4().multiplyMatrices(light.projectionMatrix, light.matrixWorldInverse),
   priorMatrix: new T.Matrix4(), shadowPair: new T.Vector2(0,1),
   shadowTex: shadows.depthTexture,
+  focusShadow: 0,
   shadowStep: 86/shadowSize,
   shadowRise: 52/shadowSize,
   ...guestUniforms(shadows.depthTexture),
@@ -255,18 +259,18 @@ function terrain() {
   scene.add(water)
   return captureEnvironment
 }
-const cast = new T.MeshDepthMaterial({ side: T.DoubleSide })
+const cast = new T.MeshDepthMaterial({ side: T.DoubleSide, colorWrite:false })
 const shadowScene = new T.Scene()
-export function updateShadow() {
+export function updateShadow(view=light,tile=U.shadowPair.value.x) {
   lodge.bedroomVisibility()
   shadowScene.add(near)
   shadowScene.overrideMaterial = cast
-  const y = shadowSize * U.shadowPair.value.x
+  const y = shadowSize * tile
   shadows.viewport.set(0,y,shadowSize,shadowSize)
   shadows.scissor.copy(shadows.viewport)
   gl.setRenderTarget(shadows)
   try {
-    gl.render(shadowScene, light)
+    gl.render(shadowScene, view)
   } finally {
     scene.add(near)
   }
@@ -387,7 +391,47 @@ const shadowAxis = sun.clone()
 const cabinFocus = V(8, 3, -24.5)
 const nextCenter = V()
 let startPhase = 0, endPhase = 0, travelBlend = 1
-function chooseCoverage() {
+// The second tile is a local cascade only while the key is stationary.
+// During sunset and travel it belongs exclusively to temporal interpolation.
+const detailLight=new T.OrthographicCamera(-9,9,5,-5,3,190)
+const detailPoint=V(), focusRight=V(), focusUp=V()
+let detailValid=false, detailDelay=.35, retiring=false
+function configureShadowLayers(){
+  // Depth overrides bypass glass and material animation. Only register
+  // opaque static subtrees in the cache, including all their distance LODs.
+  light.layers.set(5)
+  detailLight.layers.set(5)
+  near.traverse(o=>{
+    if(o.parent?.userData.liveShadow)o.userData.liveShadow=true
+    if(!o.userData.liveShadow && !o.material?.transparent && o.layers.isEnabled(0))o.layers.enable(5)
+  })
+}
+function clearDetail(){
+  detailValid=retiring=false
+  detailDelay=.35
+  U.focusShadow.value=0
+}
+function castDetail(){
+  // Anchor to the light plane, quantized in integral texels. Camera rotation
+  // and individual footsteps never shift the projection.
+  focusRight.set(sun.z,0,-sun.x).normalize()
+  focusUp.crossVectors(sun,focusRight)
+  const x=18*Math.floor(shadowSize/4)/shadowSize
+  const y=10*Math.floor(shadowSize/4)/shadowSize
+  const eye=camera.position
+  detailPoint.copy(eye)
+    .addScaledVector(focusRight,Math.round(eye.dot(focusRight)/x)*x-eye.dot(focusRight))
+    .addScaledVector(focusUp,Math.round(eye.dot(focusUp)/y)*y-eye.dot(focusUp))
+  detailLight.position.copy(detailPoint).addScaledVector(sun,95)
+  detailLight.lookAt(detailPoint)
+  detailLight.updateMatrixWorld()
+  U.priorMatrix.value.multiplyMatrices(detailLight.projectionMatrix,detailLight.matrixWorldInverse)
+  treeLOD.updateTrees(true,detailLight)
+  try{updateShadow(detailLight,1-U.shadowPair.value.x)}
+  finally{treeLOD.updateTrees(true)}
+  detailValid=true
+}
+function chooseCoverage(checkOnly=false) {
   // Hysteresis keeps the cache stable while walking along the terrace.
   const close = camera.position.distanceToSquared(cabinFocus) < (light.zoom>1 ? 17*17 : 13*13)
   if (close) nextCenter.copy(cabinFocus)
@@ -395,6 +439,7 @@ function chooseCoverage() {
     nextCenter.copy(camera.position).multiplyScalar(.1).round().multiplyScalar(10)
   else nextCenter.copy(shadowCenter)
   if (nextCenter.equals(shadowCenter) && close===(light.zoom>1)) return false
+  if(checkOnly)return true
   shadowCenter.copy(nextCenter)
   // Low winter light foreshortens horizontal receivers along light-space Y.
   // Spend the same texels on the band occupied by the cabin and snow.
@@ -419,7 +464,26 @@ function trackShadowCoverage(dt) {
     if(camera.position.distanceToSquared(shadowCenter)>400)projectShadows()
     return
   }
-  if(!chooseCoverage())return
+  const stable=U.dusk.value===0 || U.dusk.value>=.56
+  if(detailValid){
+    const q=detailPoint.copy(camera.position).applyMatrix4(U.priorMatrix.value)
+    retiring ||= !stable || Math.abs(q.x)>.62 || Math.abs(q.y)>.67 || chooseCoverage(true)
+    if(!retiring){
+      U.focusShadow.value=Math.min(1,U.focusShadow.value+dt*3)
+      return
+    }
+    U.focusShadow.value=Math.max(0,U.focusShadow.value-dt*5)
+    if(U.focusShadow.value>0)return
+    clearDetail()
+    if(!stable){setLightPhase(U.dusk.value);return}
+  }
+  // Neither key contributes during civil twilight. Moonrise refreshes coverage.
+  if(U.dusk.value>=.36 && U.dusk.value<.56)return
+  if(!chooseCoverage()){
+    if(stable && (detailDelay-=dt)<=0)castDetail()
+    return
+  }
+  clearDetail()
   U.priorMatrix.value.copy(U.smat.value)
   pair.x=1-pair.x
   travelBlend=pair.y=0
@@ -427,6 +491,7 @@ function trackShadowCoverage(dt) {
 }
 function setLightPhase(x) {
   illuminate(U,x)
+  if(detailValid && x>0 && x<.36 && endPhase===0)return
   if(travelBlend<1)return
   const pair = U.shadowPair.value
   // Sample one projection ahead, then interpolate continuously in meal
@@ -452,6 +517,7 @@ function refreshLighting() {
   projectShadows()
 }
 function projectShadows() {
+  clearDetail()
   travelBlend=1
   chooseCoverage()
   const phase = U.dusk.value
@@ -738,6 +804,7 @@ async function init() {
   updateChristmas = christmasTree(spruceTips)
   const { juleglogg } = await import('./glogg.js')
   updateDrinks = juleglogg()
+  configureShadowLayers()
   weatherEffects.spindrift(land.ground, geo.local)
   updateShadow()
   const captureTV = lodge.loftScreen(gl, new T.WebGLRenderTarget(512, 256, {
@@ -840,6 +907,8 @@ init().catch((e) => {
 })
 
 export function resetDaylight(){
+  U.doorPose.value.set(0,1,0,-10.9)
+  U.fittings.value.set(0,0)
   time=U.tm.value=0
   weatherDirty=true
   cacheTime=-1

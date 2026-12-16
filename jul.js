@@ -114,7 +114,7 @@ void main(){
  vec3 lamp=normalize(vec3(.37,.89,-.31));
  vec3 spill=vec3(1.,.48,.19)*(.21*exterior+.18*roomLights.x)*(.76+.24*dot(n,lamp));
  vec3 sky=vec3(.32,.39,.59)*skyRatio*(.78+.22*n.y);
- float key=surfaceShadow(w+n*.006,n)*mix(1.,sunlit(w),sunPower);
+ float key=surfaceShadow(w,n)*mix(1.,sunlit(w),sunPower);
  vec3 light=sky+spill+sunTint*key*max(0.,dot(n,solar));
  vec3 refl=reflect(-v,n);
  float fres=pow(1.-sat(dot(n,v)),4.);

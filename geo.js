@@ -577,7 +577,7 @@ void main(){
  #endif
  // Use the geometric receiver plane, not the snow's normal-map grain.
  vec3 plane=normalize(N);
- float occ=surfaceShadow(w+plane*receiverBias(plane),plane);
+ float occ=surfaceShadow(w,plane);
  #ifdef GROUND
  vec3 stag=(stagMatrix*vec4(w,1.)).xyz*.5+.5;
  if(all(lessThan(abs(stag-.5),vec3(.49)))){
@@ -612,6 +612,8 @@ void main(){
    int firstLamp=p.z< -1.7?6:0;
    int lastLamp=p.z>2.24?9:15;
    if(p.y<4.8)for(int i=firstLamp;i<lastLamp;i++){
+    float circuit=i<9?1.:i<12?roomLights.y:roomLights.x;
+    if(circuit<=0.)continue;
     vec4 lamp=lamps[i];
     vec3 delta=p-lamp.xyz;
     if(dot(delta,delta)>36.)continue;
@@ -620,7 +622,7 @@ void main(){
       float cosine=abs(delta.y)*inversesqrt(.001+dot(delta,delta));
       spot=.287+2.04*cosine*cosine*cosine;
     }
-    artificial+=point(nl,lamp.xyz,p,lamp.w*spot*(i<9?1.:i<12?roomLights.y:roomLights.x),.065);
+    artificial+=point(nl,lamp.xyz,p,lamp.w*spot*circuit,.065);
    }
    artificial+=point(nl,vec3(-.7,4.8,-3.1),p,6.,1.4)*inner*roomLights.x;
    artificial+=point(nl,vec3(1.6,4.2,-7.7),p,3.4,.8)*inner;

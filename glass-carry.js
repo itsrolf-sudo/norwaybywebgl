@@ -93,6 +93,7 @@ function rest(i){
   const p=glasses[i].base
   glassMesh.setMatrixAt(i,pose.identity().setPosition(p))
   hide(glasses[i])
+  glasses[i].shadowHeight=.18
   fromWorld(glasses[i],p,.046,.046,.32,false)
   glassMesh.instanceMatrix.needsUpdate=true
   shape(i,0)

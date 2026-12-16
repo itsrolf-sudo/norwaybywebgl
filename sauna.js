@@ -35,7 +35,7 @@ export function updateSauna(p, camera, dt) {
     if (touches(p, shift)) target = !target
     else {
       slide = next
-      leaf.position.x = doorOffset = shift
+      U.fittings.value.y = leaf.position.x = doorOffset = shift
     }
   }
   if (power || heat) {
@@ -179,6 +179,7 @@ export function installSauna() {
   near.add(root)
   interior = new T.Group()
   leaf = new T.Group()
+  leaf.userData.liveShadow=true
   root.add(interior)
   interior.add(leaf)
   stove = world(hx, 0.84, hz)

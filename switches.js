@@ -40,6 +40,7 @@ export function installSwitches() {
       if (moving) {
         mesh.translateZ(.017)
         mesh.rotation.x = -.14
+        mesh.userData.liveShadow=true
         s.rocker = mesh
       }
       near.add(mesh)
