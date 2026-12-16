@@ -251,11 +251,12 @@ function guideChecklist(time){
   const target=U.taskTarget.value
   target.w=U.servingCue.value=0
   U.glassCues.value.setScalar(0)
-  if(!nextTask || resting)return
+  const task=holdingMeal() ? 'food' : nextTask
+  if(!task || resting)return
   const pulse=guidancePulse(time)
   target.w=pulse
   U.taskScale.value.setScalar(0)
-  switch(nextTask){
+  switch(task){
     case 'cat': guideTarget(feedTarget,.12,.039,.12);break
     case 'vacuum': guideTarget(chassis.position,.193,.082,.193,.084);break
     case 'groceries': groceryGuide(guideTarget);break
@@ -675,7 +676,10 @@ export function advance(dt, t, cat) {
     rotating=carryingFloor()
     $('sip').innerHTML=rotating?'<kbd>R</kbd> Rotate':'<kbd>R</kbd> Drink wine'
   }
-  if(chair && (chair.up || chair.progress<1)){
+  if(holdingMeal() && meal && !resting){
+    interact=1001
+    msg=meal
+  } else if(chair && (chair.up || chair.progress<1)){
     interact=-1
     msg=''
   } else if(chair && interact<0 && !consuming && !carryingWine()){
