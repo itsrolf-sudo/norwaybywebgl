@@ -304,6 +304,15 @@ function move(b, p, q, scale, t, arc = 0) {
   b.quaternion.slerpQuaternions(motion.rotation, q, t)
   b.scale.setScalar(T.MathUtils.lerp(motion.scale, scale, t))
 }
+// Rejoin the ordinary sip scheduler without starting another dinner.
+export function resumeWine(meal) {
+  const id = guestSeats[meal.seat]
+  if (!meal.departed || carryingGlass(id) || (servingGuest() && motion.id === id)) return
+  meal.wineOnly = true
+  meal.departed = false
+  restoreGuestGlasses()
+  meal.newWine = levels[id] / capacity
+}
 function refillGuest(id) {
   const diner = diners[guestSeats.indexOf(id)]
   return diner?.departed ? undefined : diner

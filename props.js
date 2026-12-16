@@ -14,6 +14,7 @@ let held, target, phase='', elapsed=0, place=false
 // held slot and the same placement ray, including the mobile action button.
 export const propActions={}
 export const carryingProp=()=>!!held || !!propActions.busy
+const plateReserved=i=>reserved(i) && !diners[i]?.wineOnly
 export const reserved=i=>i<2 && prepared() && !diners[i]?.departed
 export function record(batch,start,label='book',options={}){
   ;(batch.props??=[]).push({start,end:batch.i.length,first:batch.i[start],label,options})
@@ -179,7 +180,7 @@ export function useProp(plateOnly=false){
 }
 export function updateProps(dt,p,free,site,reachable){
   target=null;place=false
-  for(const o of items)if(o.changed && o.seat!=null && reserved(o.seat)){
+  for(const o of items)if(o.changed && o.seat!=null && plateReserved(o.seat)){
     if(o===held){held=null;phase=''}
     o.pos.copy(o.home);sync(o,true);o.changed=false
   }
@@ -224,7 +225,7 @@ export function updateProps(dt,p,free,site,reachable){
   let best=2.45
   const ray=boxRay.set(point.copy(camera.position).applyMatrix4(inv),dir.transformDirection(inv))
   for(const o of items){
-    if(o.supported || o.storageHidden || !active(o) || (o.seat!=null && reserved(o.seat)))continue
+    if(o.supported || o.storageHidden || !active(o) || (o.seat!=null && plateReserved(o.seat)))continue
     const a=o.pos
     if(a.distanceToSquared(ray.origin)>7.4)continue
     box.min.set(a.x-o.w-.009,a.y-.006,a.z-o.d-.009)

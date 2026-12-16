@@ -39,7 +39,7 @@ const q=new T.Quaternion(), rot=new T.Euler(), scale=V(), pos=V(), point=V(), di
 const last=V(), forward=V(), destination=V()
 let glassMesh, glasses, levels, capacity, shape
 let id=-1, state='', time=0, phase=0, sway=0, speed=0, from=0
-export const carryingGlass=()=>id>=0
+export const carryingGlass=(index=id)=>id>=0 && id===index
 export const canSip=()=>id>=0 && !state && levels[id]>0 && (playerSeat(id)||diners[id]?.departed)
 
 export function setupGlassware(items, amounts, ml, reshape) {

@@ -5,7 +5,7 @@ import { deckPlanner } from './patio-route.js'
 import { guestBreath } from './guest-breath.js'
 import { queueDisposal, playDisposal } from './guidance.js'
 import { servingDialogue } from './serving-dialogue.js'
-import { servingGuest } from './wine-service.js'
+import { servingGuest, resumeWine } from './wine-service.js'
 import { places, guestSeats } from './seating.js'
 import { television } from './lodge.js'
 import { advanceEvening } from './evening.js'
@@ -440,7 +440,7 @@ function leavePatio(g,player,h){
   g.returning=true
   g.patio=g.lounge=g.rising=false
   g.riseAt=g.anchor=g.shins=null
-  // Keep the meal closed. Reuse the exact assigned chair and aisle point.
+  // Keep the meal closed until seated. Reuse the exact assigned chair and aisle point.
   g.seat=initialGuests[g.i].seat
   g.target=initialGuests[g.i].target
   g.speed=g.wait=g.retryAt=0
@@ -1039,6 +1039,12 @@ export function advanceFamily(dt, player, h, slide, cat, robot) {
       man.riseAt=clock
       woman.riseAt=clock+.58
     })
+  }
+  if(dialogueStage===10){
+    for(const guest of [man,woman]){
+      if(guest.returning && guest.settle===1 && guest.meal.departed)resumeWine(guest.meal)
+    }
+    if(man.meal?.wineOnly && woman.meal?.wineOnly)dialogueStage=11
   }
   // Undefined on first sitting, then react only to a falling power edge.
   if (boy.settle === 1) {
