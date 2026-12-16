@@ -7,7 +7,7 @@ float trollVisibility(vec3 w){
  if(any(greaterThan(abs(q-.5),vec3(.485))))return 1.;
  q.xy*=trollScale;
  q.z-=.00068;
- vec2 stepUV=vec2(.84,.37)/float(textureSize(trollDepth,0).x);
+ vec2 stepUV=vec2(1.08,.48)/float(textureSize(trollDepth,0).x);
  float light=0.;
  for(int i=0;i<4;i++){
    light+=texture(trollDepth,q+vec3(stepUV,0.));

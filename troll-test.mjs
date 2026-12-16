@@ -41,11 +41,11 @@ const code=fs.readFileSync('troll.js','utf8').replace(/^import .*$/gm,'').replac
 const test=new Function('T','U','camera','scene','gl','MeshoptDecoder','GLTFLoader','KTX2Loader','fetch',
   'const trollShadow="",resources={};'+code+';return {encounter,resetEncounter,center,ready:()=>pending}')(
   T,U,camera,scene,gl,MeshoptDecoder,Loader,Basis,async()=>new Response(lod))
-function tick(t,phase,face=true){
+function tick(t,phase,face=true,guests){
   U.dusk.value=phase
   camera.lookAt(face?test.center:new T.Vector3(3,1,-40))
   camera.updateMatrixWorld()
-  test.encounter(t)
+  test.encounter(t,guests)
 }
 for(let cycle=0;cycle<3;cycle++){
   camera.position.set(6,1.7,-19)
@@ -67,8 +67,26 @@ for(let cycle=0;cycle<3;cycle++){
   tick(36,1)
   assert.equal(U.trollScale.value,.5)
   assert.equal(U.trollFade.value,1)
+  // Initial entrance, patio departure, and a straggler on the doorstep.
+  const pair=[{active:true,p:{z:-2}},{active:true,p:{z:-2}}]
+  tick(37,1,true,pair)
+  pair[0].returning=pair[1].returning=true
+  pair[1].p.z=-.1
+  tick(113,1,true,pair)
+  assert.equal(U.trollFade.value,1)
+  pair[1].p.z=-.49
+  tick(120,1,false,pair)
+  tick(180,1,true,pair)
+  assert.equal(U.trollFade.value,1)
+  tick(186,1,true,pair)
+  assert.equal(U.trollFade.value,.5)
+  const before=draws
+  tick(192,1,cycle!==1,pair)
+  tick(360,1,true,pair)
+  assert.equal(draws,before)
+  assert(!model.visible && U.trollFade.value===0)
   test.resetEncounter()
   assert(!model.visible&&U.trollFade.value===0)
 }
 assert.equal(loads,1)
-console.log('Three midnight cycles, culling, LOD, shadow poses and rewind passed')
+console.log('Three midnight cycles, culling, LOD, shadow poses, paired re-entry, delayed fade, lockout and rewind passed')

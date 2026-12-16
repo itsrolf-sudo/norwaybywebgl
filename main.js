@@ -309,7 +309,7 @@ function draw(t, previewPhase = false) {
     screen(cm, weather)
     weatherDirty = false
   }
-  nightVisitor?.encounter(t)
+  nightVisitor?.encounter(t, explorer.movingFamily())
   renderGuestShadows(gl,U,camera,software || scale<.85 || navigator.maxTouchPoints>0)
   gl.setRenderTarget(img)
   lodge.bedroomVisibility(camera.position)

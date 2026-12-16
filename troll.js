@@ -8,10 +8,10 @@ import { camera, gl, scene, U } from './main.js'
 
 // Aligned with the gap beneath the mountain saddle from the patio. Coordinates are
 // in world space, independent of the rotated cabin and its collision grid.
-const origin = new T.Vector3(-27, -7.56, 9)
+const origin = new T.Vector3(-30.08, -8.46, 11.56)
 const size = 11.39
 const center = origin.clone().add(new T.Vector3(0, .925 * size, 0))
-const bounds = new T.Sphere(center, 13.7)
+const bounds = new T.Sphere(center, 15.6)
 const clip = new T.Matrix4(), frustum = new T.Frustum()
 const vertex = `
 #include <skinning_pars_vertex>
@@ -28,7 +28,7 @@ void main(){
   for(int i=0;i<4;i++)if(weights_1[i]>0.)pose+=weights_1[i]*getBoneMatrix(joints_1[i]);
   mat4 frame=modelMatrix*bindMatrixInverse*pose*bindMatrix;
   wp=(frame*vec4(position,1.)).xyz;
-  wp.y+=footing/32.;
+  wp.y+=footing/24.;
   wn=mat3(frame)*normal;
   tex=uv;
   gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
@@ -59,12 +59,24 @@ void main(){
   float spec=alpha*alpha/(3.14159*denom*denom+.001);
   vec3 F=mix(vec3(.04),base,rm.y);
   F+=(1.-F)*pow(1.-max(0.,dot(halfDir,v)),5.);
-  float sky=.19+.12*N.y;
+  // The broad sky fills the shadow side. Keep the narrow silver edge
+  // on the moon-facing contours, independent of the fine normal texels.
+  float sky=.176+.106*N.y;
+  float edge=1.-clamp(dot(n,v),0.,1.);
+  float facing=dot(n,solar);
   float cloud=texture2D(weather,(wp.xz-wp.y*vec2(-.52,-1.)/.322)/5600.+.5).r;
-  vec3 ambient=skyRatio*(base*sky+F*.22*pow(1.-abs(dot(N,v)),3.));
   float lit=trollVisibility(wp+n*.075);
-  vec3 direct=sunTint*nl*mix(.35,1.,cloud)*lit*(3.36*base*(1.-rm.y)+spec*F);
-  gl_FragColor=vec4(ambient+direct,trollFade);
+  float key=mix(.35,1.,cloud)*lit;
+  float rim=edge*edge*edge*smoothstep(-.22,.72,facing);
+  vec3 ambient=skyRatio*(base*sky+F*.115*edge*edge);
+  float diffuse=nl*smoothstep(-.19,.25,facing);
+  vec3 direct=sunTint*key*(2.82*base*(1.-rm.y)*diffuse+nl*spec*F+
+                          rim*(.083+.28*base)*(1.3-.5*rough));
+  // Ease the light away before the silhouette dissolves. Thin out depth
+  // coverage at the very end so distant fog and sky regain their depth.
+  float cover=smoothstep(0.,.14,trollFade);
+  if(cover<1. && fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))))>=cover)discard;
+  gl_FragColor=vec4(ambient+direct*(.54+.46*trollFade),trollFade);
 }`
 
 async function prepare(){
@@ -86,7 +98,7 @@ async function prepare(){
   const high=mesh.geometry, low=new T.BufferGeometry()
   const indices=new Uint32Array(new DataView(bytes).getUint32(0,true))
   // The LOD stream ends with a signed byte per shared vertex. These
-  // snow offsets (1/32 m) were sampled on the terrain triangles in the idle pose.
+  // snow offsets (1/24 m) were sampled on the terrain triangles in the idle pose.
   const feet=bytes.byteLength-high.attributes.position.count
   MeshoptDecoder.decodeIndexBuffer(new Uint8Array(indices.buffer),indices.length,4,new Uint8Array(bytes,4,feet-4))
   low.setIndex(new T.BufferAttribute(new Uint16Array(indices),1))
@@ -151,8 +163,13 @@ async function prepare(){
     last=elapsed
   }
 }
-let pending,actor,midnight
-export function encounter(time){
+let pending,actor,midnight,fadeAt,departed=false
+// returning is latched by leavePatio. Wait until both bodies have
+// cleared the slider, even if the player blocks one guest on the deck.
+function indoors(g){
+  return g?.active && g.returning && g.p.z<=-.42
+}
+export function encounter(time,guests){
   const phase=U.dusk.value
   if(phase>=.8&&!pending){
     pending=prepare().then(fn=>{actor=fn}).catch(e=>console.warn('Mountain encounter unavailable',e))
@@ -161,16 +178,27 @@ export function encounter(time){
     if(midnight!==undefined)resetEncounter()
     return
   }
+  if(departed)return
+  if(fadeAt===undefined && indoors(guests?.[0]) && indoors(guests[1]))fadeAt=time+60
+  // Advance on the simulation clock even off camera or during a late load.
+  const presence=fadeAt===undefined?1:1-T.MathUtils.smoothstep(time,fadeAt,fadeAt+12)
+  if(presence===0){
+    departed=true
+    U.trollFade.value=0
+    actor?.(0,false)
+    return
+  }
   if(!actor)return
   midnight??=time
   const elapsed=time-midnight
   frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
   const visible=elapsed>0&&frustum.intersectsSphere(bounds)
-  U.trollFade.value=visible?T.MathUtils.smoothstep(elapsed,0,9):0
+  U.trollFade.value=visible?presence*T.MathUtils.smoothstep(elapsed,0,9):0
   actor(elapsed,visible)
 }
 export function resetEncounter(){
-  midnight=undefined
+  midnight=fadeAt=undefined
+  departed=false
   actor?.(0,false)
   U.trollFade.value=0
 }
