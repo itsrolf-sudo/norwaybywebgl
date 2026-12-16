@@ -8,7 +8,7 @@ import { camera, gl, scene, U } from './main.js'
 
 // Aligned with the gap beneath the mountain saddle from the patio. Coordinates are
 // in world space, independent of the rotated cabin and its collision grid.
-const origin = new T.Vector3(-30.08, -8.46, 11.56)
+const origin = new T.Vector3(-41.61559, -11.25, 21.14802)
 const size = 11.39
 const center = origin.clone().add(new T.Vector3(0, .925 * size, 0))
 const bounds = new T.Sphere(center, 15.6)
