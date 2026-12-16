@@ -662,7 +662,7 @@ export function advance(dt, t, cat) {
   runVacuum(dt,feet<.3?p:null,cat,pantryBlocks)
   if(feet<.3 && vacuumPrompt(camera)){
     interact=1000
-    msg=vacuum.running?'Stop MATRIX':'Start MATRIX'
+    msg=vacuum.running?'Stop MATRIX':vacuum.cycle?.remaining?'Resume MATRIX':'Start MATRIX'
   }
   clearPlacement()
   const meal = updateMeal(camera, dt, !carryingFloor()&&!carryingProp() && !handsBusy() && !carryingWine(), tableSound)

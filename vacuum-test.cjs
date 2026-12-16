@@ -42,9 +42,9 @@ const { chromium } = require('playwright-core')
     await p.evaluate(() => document.getElementById('action').click())
     await p.evaluate(() => {
       const r = vacuum.cycle,
-        before = [r.x, r.z, r.yaw].join()
+        before = r.remaining
       runVacuum(0.04, null, null, () => false)
-      if (vacuum.running || before !== [r.x, r.z, r.yaw].join())
+      if (vacuum.running || before !== r.remaining || !r.paused)
         throw Error('stop')
     })
     // Mute before accelerating time so the simulation does not schedule hours of audio.

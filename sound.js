@@ -497,7 +497,7 @@ export function vacuumSound(pos,event,speed){
    motor=null
    return
  }
- const power=event==='clean'?1:.34
+ const power=event==='clean'?1:0
  fan.gain.gain.setTargetAtTime(.16*power,t,.17)
  tone.gain.gain.setTargetAtTime(.017*power,t,.15)
  tone.src.frequency.setTargetAtTime(182+power*119+speed*24,t,.2)

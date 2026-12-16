@@ -68,7 +68,20 @@ export function cleaner(boxes) {
     cat,
     door,
     retreat = false
+  // Preserve the interrupted lane separately from the route to the dock.
+  let checkpoint = null
   const robot = {
+    paused: false,
+    setCleaning(on) {
+      if (!on && remaining && !checkpoint)
+        checkpoint = { cell: here, lane: path.slice() }
+      robot.paused = !on
+      robot.speed = wait = retries = 0
+      path.length = 0
+      const ramp = ['leave','dock','charging'].includes(robot.phase)
+      retreat = !ramp && Math.hypot(robot.x-x(here),robot.z-z(here)) > .0001
+      robot.phase = ramp ? (on ? 'leave' : 'dock') : (on && remaining ? 'resume' : 'return')
+    },
     skipped: 0,
     x: 0.59,
     z: -10.55,
@@ -101,9 +114,9 @@ export function cleaner(boxes) {
     }
   }
   // Prefer long parallel passes. Search only at lane ends or when interrupted.
-  function route() {
+  function route(target) {
     path.length = 0
-    for (const d of [heading, -heading]) {
+    if (target == null) for (const d of [heading, -heading]) {
       const k = here + d
       if (floor[k] === 2 && !done[k] && !blocked(x(k), z(k))) {
         path.push(k)
@@ -116,7 +129,7 @@ export function cleaner(boxes) {
     let n = 1
     for (let i = 0; i < n; i++) {
       let k = queue[i]
-      if (remaining ? !done[k] : k === entry) {
+      if (target == null ? !done[k] : k === target) {
         while (k !== here) {
           path.push(k)
           k = prev[k]
@@ -132,7 +145,13 @@ export function cleaner(boxes) {
     }
     // A stationary player or pet may occupy the last patch indefinitely.
     // Never mark a blocked doorway or an unvisited room as swept.
-    if (remaining && ++retries >= 16 && prev[entry] !== -1) {
+    // If the saved position stays blocked, continue at the nearest
+    // reachable unswept patch. Its original cell remains on the map.
+    if (target != null && !robot.paused && checkpoint && ++retries >= 16) {
+      checkpoint = null
+      retries = 0
+    }
+    if (target == null && ++retries >= 16 && prev[entry] !== -1) {
       let occupied = 0
       for (let i = 0; i < count; i++) {
         if (floor[i] === 2 && !done[i] && blocked(x(i), z(i))) occupied++
@@ -165,9 +184,21 @@ export function cleaner(boxes) {
       return
     }
     const leave = robot.phase === 'leave'
-    if (!leave && !remaining && here === entry && !retreat) robot.phase = 'dock'
+    const returning = robot.paused || !remaining
+    if (!leave && returning && here === entry && !retreat) robot.phase = 'dock'
+    if (!leave && !returning && !retreat && checkpoint &&
+        (here === checkpoint.cell || floor[checkpoint.cell] !== 2)) {
+      if (here === checkpoint.cell && checkpoint.lane.every(k=>floor[k]===2))
+        path = checkpoint.lane
+      else path.length = 0
+      if (here === checkpoint.cell) clean(here)
+      if (!remaining) { robot.phase = 'return'; return }
+      checkpoint = null
+      retries = 0
+    }
+    if (!leave && !returning && !checkpoint) robot.phase = 'clean'
     const dock = robot.phase === 'dock'
-    if (!leave && !dock && !retreat && !path.length) route()
+    if (!leave && !dock && !retreat && !path.length) route(returning ? entry : checkpoint?.cell)
     if (wait > 0) {
       robot.speed = 0
       return
@@ -233,6 +264,10 @@ export function cleaner(boxes) {
     }
     path.pop()
     here = k
+    if (returning || checkpoint) {
+      robot.phase = returning ? 'return' : 'resume'
+      return
+    }
     if (remaining) clean(k)
     if (remaining && Math.abs(dir) === 1) {
       heading = dir

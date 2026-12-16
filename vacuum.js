@@ -37,10 +37,10 @@ export function vacuumPrompt(view) {
   return true
 }
 export function toggleVacuum() {
-  if (!vacuum.cycle || vacuum.cycle.phase === 'charging')
+  if (!vacuum.cycle || (vacuum.cycle.phase === 'charging' && !vacuum.cycle.remaining))
     vacuum.cycle = cleaner(obstacles)
   vacuum.running = !vacuum.running
-  vacuum.cycle.speed = 0
+  vacuum.cycle.setCleaning(vacuum.running)
   vacuumSound(chassis.position, vacuum.running ? 'start' : 'stop', 0)
 }
 function rug(x, z, w, d) {
@@ -51,11 +51,10 @@ function rug(x, z, w, d) {
 }
 let soundTime = 0
 export function runVacuum(dt, person, cat, door) {
-  if (!vacuum.running) return
   const r = vacuum.cycle
-  const phase = r.phase
+  if (!r || r.phase === 'charging') return
   r.advance(dt, person, cat, door)
-  if(phase==='leave' && r.phase==='clean')complete('vacuum')
+  if(r.phase==='clean' && !r.started){r.started=true;complete('vacuum')}
   const y =
     0.031 * rug(r.x - 0.38, r.z + 3.69, 2.46, 1.86) +
     0.024 * rug(r.x + 1.32, r.z + 12.96, 1.98, 1.98) +
