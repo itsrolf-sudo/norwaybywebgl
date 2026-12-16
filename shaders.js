@@ -50,18 +50,26 @@ float sunlit(vec3 p){
  float edge=smoothstep(.38,.495,max(abs(coord.x),abs(coord.y)));
  return mix(textureLod(weather,coord+.5,0.).r,.4,edge);
 }
-// Offset taps along the receiver plane so increasing the filter radius
-// does not introduce false self-shadowing on floors or wall panelling.
+uniform float shadowStep,shadowRise;
+// An upright light camera maps the horizontal tangent to atlas X. The
+// narrower Y projection reduces stretched texels along the light ray.
+float receiverBias(vec3 n){
+ float slope=abs(dot(n,solar));
+ float footprint=shadowStep*length(n.xz)+shadowRise*abs(n.y);
+ return footprint*(.62+.48*(1.-slope));
+}
 float surfaceShadow(vec3 p,vec3 n){
- if(penumbra<.001)return lightAt(p);
  if(dusk>=.36 && dusk<.56)return 1.;
- float d2=dot(p-eye,p-eye);
- if(d2>=324.)return lightAt(p);
- float spread=penumbra*(1.-smoothstep(196.,324.,d2));
- vec3 tangent=cross(n,solar)*(.024*spread);
- vec3 side=cross(tangent,n)*1.25;
- if(dusk<.36)return .5*(lightAt(p+side)+lightAt(p-side));
- return (lightAt(p+side)+lightAt(p-.5*side+tangent)+lightAt(p-.5*side-tangent))/3.;
+ vec3 delta=p-eye;
+ float d2=dot(delta,delta);
+ float close=(1.-smoothstep(9.,36.,d2))*smoothstep(.55,.9,n.y);
+ float fade=max(close,penumbra*(1.-smoothstep(81.,196.,d2)));
+ if(fade<=0.)return lightAt(p);
+ // Sample on the actual receiver so both comparisons retain the right
+ // depth on slopes. Transverse taps close gaps in thin diagonal shadows.
+ vec3 tangent=cross(n,solar);
+ vec3 offset=tangent*(shadowStep*(.53+.28*penumbra)*fade);
+ return .5*(lightAt(p+offset)+lightAt(p-offset));
 }
 `
 const screen =

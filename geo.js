@@ -577,13 +577,7 @@ void main(){
  #endif
  // Use the geometric receiver plane, not the snow's normal-map grain.
  vec3 plane=normalize(N);
- vec3 shift=w+plane*.022;
- float occ=lightAt(shift);
- if(dist<25.){
-   float rad=(.022+.03*penumbra)*(1.-smoothstep(18.,25.,dist));
-   vec3 u=cross(plane,solar)*rad,vv=cross(plane,u);
-   occ=.4*occ+.15*(lightAt(shift+u)+lightAt(shift-u)+lightAt(shift+vv)+lightAt(shift-vv));
- }
+ float occ=surfaceShadow(w+plane*receiverBias(plane),plane);
  #ifdef GROUND
  vec3 stag=(stagMatrix*vec4(w,1.)).xyz*.5+.5;
  if(all(lessThan(abs(stag-.5),vec3(.49)))){

@@ -17,7 +17,6 @@ export const materials = `
 varying vec3 irradiance;
 // World-space contact on the visible receiver, including split levels.
 uniform vec3 tvGlow;
-uniform float shadowStep;
 uniform vec3 robotPose;
 uniform float mealState,servingCue;
 #ifdef DINNER
@@ -856,13 +855,15 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  }
  // Scale the normal offset to the actual comparison footprint.
  bool loftFloor=(m==1.||m==4.) && p.y>3.125 && p.y<3.161 && on.y>.99 && p.z< -7.3;
- float bias=shadowStep*(.62+.41*(1.-abs(dot(on,solar))));
+ float bias=receiverBias(on);
  if(loftFloor){
    float lip=.011+.021*(1.-smoothstep(3.13,3.149,p.y));
-   bias=max(bias,shadowStep*sqrt(max(0.,1.-solar.y*solar.y))+lip);
+   bias=max(bias,shadowRise*sqrt(max(0.,1.-solar.y*solar.y))+lip);
  }
- float occ=surfaceShadow(w+on*bias,on)*(.156+.844*sunlit(w));
  float ndl=sat(dot(n,solar)+.022);
+ float occ=0.;
+ if(ndl>0. && !bath && (dusk<.36 || dusk>=.56))
+   occ=surfaceShadow(w+on*bias,on)*(.156+.844*sunlit(w));
  float windowLight=exp(min(0.,p.z)*.235)+.81*smoothstep(-4.5,-9.12,p.x);
  // Diffuse room bounce crosses the open stair bay. Preserve the loft
  // and suite fill above and behind the downstairs partitions.
@@ -892,7 +893,6 @@ vec3 cabin(vec3 n,vec3 p,vec3 v,float m){
  if(bath){
    vec2 k=clamp(round((p.xz-vec2(7.26,-12.68))/vec2(1.32,1.53)),-1.,1.);
    toKey=vec3(7.26+k.x*1.32,2.59,-12.68+k.y*1.53)-p;
-   occ=0.;
  }
  vec3 warm=vec3(1.,.548,.24),orange=vec3(1.,.399,.099);
  if(bath)warm=vec3(.86,.603,.405);

@@ -46,7 +46,7 @@ camera.rotation.order = 'YXZ'
 camera.rotation.x = 0.041
 camera.position.set(0, 2.45, 0)
 const sun = V(-0.52, 0.322, -1).normalize()
-const light = new T.OrthographicCamera(-43, 43, 43, -43, 3, 190)
+const light = new T.OrthographicCamera(-43, 43, 26, -26, 3, 190)
 light.position
   .copy(sun)
   .multiplyScalar(95)
@@ -110,6 +110,7 @@ add({
   priorMatrix: new T.Matrix4(), shadowPair: new T.Vector2(0,1),
   shadowTex: shadows.depthTexture,
   shadowStep: 86/shadowSize,
+  shadowRise: 52/shadowSize,
   ...guestUniforms(shadows.depthTexture),
   stagDepth: shadows.depthTexture,
   stagMatrix: new T.Matrix4().makeTranslation(10, 0, 0).multiply(new T.Matrix4().makeScale(0,0,0)),
@@ -383,7 +384,7 @@ function tick(ms) {
 }
 const shadowCenter = V(3, 0, -15)
 const shadowAxis = sun.clone()
-const cabinFocus = V(7, 1.5, -23)
+const cabinFocus = V(8, 3, -24.5)
 const nextCenter = V()
 let startPhase = 0, endPhase = 0, travelBlend = 1
 function chooseCoverage() {
@@ -395,9 +396,14 @@ function chooseCoverage() {
   else nextCenter.copy(shadowCenter)
   if (nextCenter.equals(shadowCenter) && close===(light.zoom>1)) return false
   shadowCenter.copy(nextCenter)
-  light.zoom = close ? 86/48 : 1
+  // Low winter light foreshortens horizontal receivers along light-space Y.
+  // Spend the same texels on the band occupied by the cabin and snow.
+  light.zoom = close ? 86/42 : 1
+  light.top = (close ? 10 : 26)*light.zoom
+  light.bottom = -light.top
+  U.shadowRise.value=(close ? 20 : 52)/shadowSize
   light.updateProjectionMatrix()
-  U.shadowStep.value=86/(light.zoom*shadowSize)
+  U.shadowStep.value=(close ? 42 : 86)/shadowSize
   return true
 }
 function trackShadowCoverage(dt) {
