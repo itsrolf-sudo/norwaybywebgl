@@ -19,56 +19,38 @@ export function bed(X,Z,h,level) {
   return h + mask*(level-h)
 }
 
-// Stamp the permanent grooves whenever the moving footprint map recentres.
-// RGBA stores depression, two normal components, and rail contact visibility.
-let stamps
-export function grooves(data,origin,size) {
-  // Cache a sparse copy once. Remapping it after a long walk only moves
-  // whole texels, so grain, edges and shadows stay fixed in world space.
-  const rgba = new Uint32Array(data.buffer)
-  if (stamps) {
-    const dx = Math.round(origin.x * size / 32), dz = Math.round(origin.y * size / 32)
-    for(let i=0;i<stamps.length;i+=3){
-      const u=stamps[i]-dx, v=stamps[i+1]-dz
-      if(u>=0 && v>=0 && u<size && v<size) rgba[v*size+u]=stamps[i+2]
-    }
-    return
-  }
-  const scale=size/32
-  const coverage=new Map()
+// Keep the closest runner sample. Evaluate the profile in metres so
+// the bank and compressed centre keep their width around tight bends.
+export function grooves(data,rect,width,height) {
+  const scale=width/rect.z
+  const coverage=new Float32Array(width*height).fill(.085)
   for (let i=-170;i<=800;i++) {
     const t=Math.max(0,i/800)
     const center=i<0?point(0,1.16+i*.01):path.getPointAt(t)
     const dir=i<0?V(s,0,c):path.getTangentAt(t)
     for (const side of [-1,1]) {
-      const X=(center.x+side*gauge*dir.z-origin.x)*scale+size/2-.5
-      const Z=(center.z-side*gauge*dir.x-origin.y)*scale+size/2-.5
+      const X=(center.x+side*gauge*dir.z-rect.x)*scale+width/2-.5
+      const Z=(center.z-side*gauge*dir.x-rect.y)*scale+height/2-.5
       const fade=sm(1,.79,t)*sm(-170,-157,i)
-      for(let j=Math.ceil(Z-3);j<=Z+3;j++)for(let k=Math.ceil(X-3);k<=X+3;k++){
-        if(k<0||k>=size||j<0||j>=size)continue
-        const d=Math.hypot(k-X,j-Z), idx=4*(j*size+k)
-        if(d>2.85 || d>=(coverage.get(idx)??3))continue
-        coverage.set(idx,d)
-        const a=(k-X)*dir.z-(j-Z)*dir.x
-        const grit=noise(k*.43,j*.43)
-        const width=.94+.55*grit
-        const furrow=sm(width+.43,.05,d)
-        const lip=sm(.88,0,Math.abs(d-width-.23))
-        const slope=Math.sign(a)*fade*(lip*.44-furrow*.89)
-        data[idx]=fade*furrow*(i<0?24:70+30*grit)
-        data[idx+1]=128+118*slope*dir.z
-        data[idx+2]=128-118*slope*dir.x
-        data[idx+3]=255-fade*((i<0?138:48)*furrow+lip*20)
+      for(let j=Math.ceil(Z-8);j<=Z+8;j++)for(let k=Math.ceil(X-8);k<=X+8;k++){
+        if(k<0||k>=width||j<0||j>=height)continue
+        const d=Math.hypot(k-X,j-Z)/scale, pixel=j*width+k, idx=pixel*4
+        if(d>=coverage[pixel])continue
+        coverage[pixel]=d
+        const lateral=((k-X)*dir.z-(j-Z)*dir.x)/scale
+        const grit=noise(k*.135,j*.135)
+        const radius=.032+.006*grit
+        const furrow=sm(radius+.017,.005,d)
+        const lip=sm(.023,0,Math.abs(d-radius-.012))
+        const wall=sm(.004,.024,d)*sm(radius+.012,.024,d)
+        const slope=Math.tanh(lateral*160)*fade*(lip*.19-wall*.48)
+        const contact=sm(0,-28,i)
+        data[idx]=fade*furrow*(75+15*grit)
+        data[idx+1]=Math.round(128+118*slope*dir.z)
+        data[idx+2]=Math.round(128-118*slope*dir.x)
+        data[idx+3]=255-fade*(40+76*contact)*furrow
       }
     }
-  }
-  stamps = new Uint32Array(coverage.size*3)
-  let n=0
-  for(const offset of coverage.keys()){
-    const px=offset/4
-    stamps[n++]=px%size
-    stamps[n++]=Math.floor(px/size)
-    stamps[n++]=rgba[px]
   }
 }
 

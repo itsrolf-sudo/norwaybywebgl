@@ -35,8 +35,7 @@ export function printBoot(g,side,inverse,time){
 }
 
 export const printVertex=`
-uniform sampler2D terrain,tracks;
-uniform vec2 origin;
+uniform sampler2D terrain;
 uniform float tm;
 attribute vec4 shoe,grid;
 attribute vec2 boot;
@@ -49,12 +48,10 @@ void main(){
    gl_Position=vec4(2.,2.,2.,1.);
    return;
  }
- // Re-evaluate exactly the same triangles and sled grooves
+ // Re-evaluate exactly the same triangles
  // as GROUND. Do not float a horizontal quad over a snow slope.
  ivec2 cell=ivec2(grid.xy)+ivec2(gl_VertexID%6,gl_VertexID/6);
  vec3 w=texelFetch(terrain,cell,0).xyz;
- vec2 t=(w.xz-origin)/32.+.5;
- if(all(lessThan(abs(t-.5),vec2(.497))))w.y-=texture2D(tracks,t).r*.1;
  mat2 axes=mat2(shoe.w,shoe.z,-shoe.z,shoe.w);
  uvBoot=axes*(w.xz-shoe.xy)*boot;
  keyDir=shoe.zw;
@@ -133,7 +130,7 @@ export function initBootprints(scene,U,pos,n){
   const shoe=attribute('shoe',4),grid=attribute('grid',4),boot=attribute('boot',2)
   geometry.instanceCount=0
   const surface=new T.ShaderMaterial({
-    uniforms:{terrain:{value:terrain},tracks:U.tracks,origin:U.origin,solar:U.solar,
+    uniforms:{terrain:{value:terrain},solar:U.solar,
       dusk:U.dusk,sunPower:U.sunPower,tm:U.tm},
     vertexShader:printVertex,fragmentShader:printFragment,
     depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,

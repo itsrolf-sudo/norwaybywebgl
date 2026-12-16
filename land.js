@@ -98,27 +98,22 @@ export function ground(x,z) {
 }
 const center = ground(0, 0)
 export const eyeHeight = 2.45 - center
-let pathTex, trailData
-const origin = new T.Vector2(),
-  size = 1024
+// Fixed runner map at 11.7 mm per texel. No reset uploads or terrain displacement.
 function footprints() {
-  trailData = new Uint8Array(size * size * 4)
-  pathTex = new T.DataTexture(trailData, size, size)
-  pathTex.magFilter = pathTex.minFilter = T.LinearFilter
-  clear()
-  add({ tracks: pathTex, origin })
-}
-function clear() {
-  for (let i = 0; i < trailData.length; i += 4) {
-    trailData[i] = 0
-    trailData[i + 1] = trailData[i + 2] = 128
-    trailData[i + 3] = 255
+  const width=512,height=1024,trackRect=new T.Vector4(2.75,-4.5,6,12)
+  const data=new Uint8Array(width*height*4)
+  for(let i=0;i<data.length;i+=4){
+    data[i+1]=data[i+2]=128
+    data[i+3]=255
   }
-  grooves(trailData,origin,size)
-  pathTex.needsUpdate = true
+  grooves(data,trackRect,width,height)
+  const tracks=new T.DataTexture(data,width,height)
+  tracks.generateMipmaps=true
+  tracks.minFilter=T.LinearMipmapLinearFilter
+  tracks.magFilter=T.LinearFilter
+  tracks.needsUpdate=true
+  add({tracks,trackRect})
 }
-// Only the fixed sled grooves need the displacement map. Boot tread
-// follows the rendered ground triangles without moving their vertices.
 export function step(x,z,yaw,foot) {
   printPlayer(x,z,yaw,foot,U.tm.value)
 }
@@ -278,6 +273,4 @@ export function land(frostData) {
 
 export function resetTracks(){
   resetBootprints()
-  origin.set(0,0)
-  clear()
 }

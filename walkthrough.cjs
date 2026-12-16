@@ -138,11 +138,9 @@ const { chromium } = require('playwright-core')
         for (let i = 0; i < before.length; i += 4) if (before[i + 3] < 255) grooves++
         if (grooves < 500) throw Error('Missing kicksled tracks')
         for (let i = 0; i < 41; i++) advance(0.025, i * 0.025)
-        let count = 0
-        let b = U.tracks.value.image.data
-        for (let i = 0; i < b.length; i += 4) if (b[i] > before[i]) count++
-        if (!count) throw Error("Missing new footprints")
-        return { position: camera.position.toArray(), pixelsInSnow: count }
+        const after = U.tracks.value.image.data
+        if (before.some((v,i)=>after[i]!==v)) throw Error('Walking changed sled tracks')
+        return { position: camera.position.toArray(), grooves }
       }),
     )
     await p.keyboard.up('w')

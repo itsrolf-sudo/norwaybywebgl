@@ -243,10 +243,7 @@ varying vec3 casePoint;
 #endif
 varying vec2 grain;
 uniform float tm;
-#ifdef GROUND
-uniform sampler2D tracks;
-uniform vec2 origin;
-#endif
+
 void main(){
  #ifdef STEMWARE
  glassCue=glassCues[gl_InstanceID];
@@ -348,10 +345,7 @@ void main(){
  w.z+=.012*cos(position.y*1.76+w.x*.41+tm*1.003)*max(.0,position.y*.16);
  w.x+=sin(w.x*.22+w.z*.29+tm*1.12)*clamp(position.y*.0035,0.,.045);
  #endif
- #ifdef GROUND
- vec2 t=(w.xz-origin)/32.+.5;
- if(all(lessThan(abs(t-.5),vec2(.497))))w.y-=texture2D(tracks,t).r*.1;
- #endif
+
  gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);
 }`
 const fs =
@@ -379,7 +373,7 @@ varying vec3 casePoint;
 #endif
 varying vec2 grain;
 uniform sampler2D tracks;
-uniform vec2 origin;
+uniform vec4 trackRect;
 uniform float fire1,fire2;
 uniform vec4 lamps[15];
 uniform sampler2D powder;
@@ -556,10 +550,10 @@ void main(){
    #endif
    sheen=.065;
    #ifdef GROUND
-   vec2 t=(w.xz-origin)/32.+.5;
+   vec2 t=(w.xz-trackRect.xy)/trackRect.zw+.5;
    if(all(lessThan(abs(t-.5),vec2(.49)))){
     vec4 tr=texture(tracks,t);
-    n=normalize(n+vec3((tr.g-.5)*1.6,0.,(tr.b-.5)*1.6));
+    n=normalize(n+vec3((tr.g-128./255.)*1.6,0.,(tr.b-128./255.)*1.6));
     albedo*=(1.-.42*tr.r)*tr.a;
    }
    #endif
