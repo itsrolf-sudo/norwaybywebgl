@@ -239,9 +239,11 @@ async function prepare(){
     last=elapsed
   }
 }
-let pending,actor,midnight,fadeAt,departed=false
-// Midnight is set on actual spawn and survives culling and departure.
-export function hasSpawned(){return midnight!==undefined}
+let pending,actor,spawnTime,fadeAt,departed=false
+// Latch both completed sofa poses even if the model is still loading.
+let sofaReady=false
+const seated=g=>g?.active && g.lounge && !g.patio && g.settle===1
+export function hasSpawned(){return spawnTime!==undefined}
 // returning is latched by leavePatio. Wait until both bodies have
 // cleared the slider, even if the player blocks one guest on the deck.
 function indoors(g){
@@ -249,14 +251,12 @@ function indoors(g){
 }
 export function encounter(time,guests){
   const phase=U.dusk.value
-  if(phase>=.8&&!pending){
+  if(departed)return
+  sofaReady ||= seated(guests?.[0]) && seated(guests[1])
+  if((phase>=.8 || sofaReady)&&!pending){
     pending=prepare().then(fn=>{actor=fn}).catch(e=>console.warn('Mountain encounter unavailable',e))
   }
-  if(phase<1){
-    if(midnight!==undefined)resetEncounter()
-    return
-  }
-  if(departed)return
+  if(!sofaReady)return
   if(fadeAt===undefined && indoors(guests?.[0]) && indoors(guests[1]))fadeAt=time+60
   // Advance on the simulation clock even off camera or during a late load.
   const presence=fadeAt===undefined?1:1-T.MathUtils.smoothstep(time,fadeAt,fadeAt+12)
@@ -268,8 +268,8 @@ export function encounter(time,guests){
     return
   }
   if(!actor)return
-  midnight??=time
-  const elapsed=time-midnight
+  spawnTime??=time
+  const elapsed=time-spawnTime
   frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
   const visible=elapsed>0&&frustum.intersectsSphere(bounds)
   const strength=presence*T.MathUtils.smoothstep(elapsed,0,9)
@@ -279,8 +279,8 @@ export function encounter(time,guests){
 }
 export function resetEncounter(){
   mountainBreath(null,0)
-  midnight=fadeAt=undefined
-  departed=false
+  spawnTime=fadeAt=undefined
+  sofaReady=departed=false
   actor?.(0,false)
   U.trollFade.value=0
 }

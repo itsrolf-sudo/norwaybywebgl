@@ -57,7 +57,13 @@ for(let cycle=0;cycle<3;cycle++){
   const model=scene.children[0], mesh=model.getObjectByProperty('isSkinnedMesh',true)
   tick(21,.999)
   assert(!test.hasSpawned())
-  tick(22,1)
+  tick(21.2,1)
+  assert(!test.hasSpawned())
+  const sofa=[{active:true,lounge:true,settle:1},{active:true,lounge:true,settle:.95}]
+  tick(21.5,1,true,sofa)
+  assert(!test.hasSpawned())
+  sofa[1].settle=1
+  tick(22,1,true,sofa)
   assert(test.hasSpawned())
   assert(!model.visible)
   tick(24,1)
@@ -99,4 +105,4 @@ for(let cycle=0;cycle<3;cycle++){
   assert(!model.visible&&U.trollFade.value===0)
 }
 assert.equal(loads,1)
-console.log('Three midnight cycles, culling, LOD, shadow poses, paired re-entry, delayed fade, lockout and rewind passed')
+console.log('Three sofa-triggered cycles, culling, LOD, shadow poses, paired re-entry, delayed fade, lockout and rewind passed')
