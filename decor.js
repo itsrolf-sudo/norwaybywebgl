@@ -373,10 +373,11 @@ export function workshop(a, b) {
           for (let i = -1; i <= 1; i++) B(u + i * 0.01, 0.015, -0.067, 0.004, 0.006, 0.051, brass, metal)
         } else if (u < 0.2) B(u - 0.004, 0.015, -0.052, 0.023, 0.008, 0.108, brass, metal)
         else L(u, 0.016, -0.045, 0.021, 0.006, 0.032, brass, metal)
-        if (dishes && seat>=0 && u < .2) track(a, first, u < 0 ? 'fork' : 'knife')
+        if (dishes && seat>=0) track(a, first, u < 0 ? 'fork' : u < .2 ? 'knife' : 'spoon')
       }
       // Keep baked light addresses stable while excluding unused triangles.
       if (seat<0) a.i.length=toolsStart
+      else record(a,toolsStart,'cutlery',{animated:true})
     })
     function track(batch, first, key) {
       ;(batch.placeRanges ??= []).push({first, end: batch.p.length, seat, key})

@@ -1,4 +1,4 @@
-import {fromWorld,hide} from './contacts.js'
+import {vessel,hide} from './contacts.js'
 import {restoreGuestGlasses,propSite,bottleBases} from './glass-carry.js'
 import {reserved} from './props.js'
 const bottleSite=new T.Vector3()
@@ -289,7 +289,7 @@ function carryPose() {
 const foot=new T.Vector3()
 function bottleContact(b){
   foot.set(0,-.141*b.scale.y,0).applyQuaternion(b.quaternion).add(b.position)
-  fromWorld(b,foot,.047,.047,.49)
+  vessel(b,foot,b.quaternion,.268*b.scale.y,.047*b.scale.y,.49)
 }
 function move(b, p, q, scale, t, arc = 0) {
   b.position.lerpVectors(motion.start, p, t)

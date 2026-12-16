@@ -467,6 +467,20 @@ void main(){
  #if defined(SERVABLE) && !defined(MOVED_PROP)
  float cue=mealState==1. ? servingCue : 0.;
  #elif defined(DINNER)
+ // Tight contact on the actual food/porcelain surface, above the table receiver.
+ if(mealState==2. && abs(p.z+4.187)<.2 && abs(p.x+6.948)<.49){
+   int base=p.x< -6.948?0:4;
+   for(int k=0;k<4;k+=2){
+     vec3 a0=utensilEnds[base+k],axis=utensilEnds[base+k+1]-a0;
+     vec3 delta=w-a0;
+     float along=clamp(dot(delta.xz,axis.xz)/max(.00001,dot(axis.xz,axis.xz)),0.,1.);
+     delta-=axis*along;
+     float gap=max(0.,-delta.y);
+     float mask=(1.-smoothstep(.004,.019+.32*gap,length(delta.xz)))*
+       (1.-smoothstep(.0,.12,gap))*(1.-smoothstep(.001,.009,delta.y));
+     litSurface*=1.-mask*(.31+.09*roomLights.y);
+   }
+ }
  float cue=mealState==0. ? servingCue : (m==51.?plateCue:0.);
  #else
  // The brushed shell, lid and pedal share the bin's steel finish.

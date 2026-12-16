@@ -1,5 +1,6 @@
+import {initCutlery} from './dining-motion.js'
 import {setupFloor,updateFloor,floorFocus,useFloor,carryingFloor,rotateFloor} from './floor-move.js'
-import {fromWorld} from "./contacts.js"
+import {plateContact} from "./contacts.js"
 import {initContacts,refreshSettings,updateProps,carryingProp,useProp,propFocus,register} from './props.js'
 import {propSite,reachable} from './glass-carry.js'
 import {mountMeals,consuming} from './dinner.js'
@@ -384,8 +385,9 @@ export function activate() {
 export {setupFloor}
 export function controls(showChecklist) {
   resetYarn()
-  mountMeals(register,local,refreshSettings,fromWorld)
+  mountMeals(register,local,refreshSettings,plateContact)
   initContacts()
+  initCutlery()
   installChecklist(checklistSound, () => {
     pendingLook = false
     keys = {}

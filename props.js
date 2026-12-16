@@ -42,6 +42,7 @@ export function mountProps(batch,mesh){
     mid.y=box.min.y
     const home=mid.clone().applyMatrix4(cabinFrame)
     bounds.union(box)
+    if(options.animated)continue // The guest rig drives these shared vertices.
     let obj
     if(label==="salad bowl"||label==="sandwich plate")options.contact=true
     const count=end-start

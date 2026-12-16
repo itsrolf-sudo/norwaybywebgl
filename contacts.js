@@ -46,9 +46,10 @@ function allocate(capacity){
       float blur=gap/(.08+gap);
       float radius=1.32+blur*1.65;
       vec2 q=position.xy*radius;
-      uvFoot=q-light*(.16+.56*blur);
+      uvFoot=q;
       float c=cos(anchor.w),s=sin(anchor.w);
       vec2 xz=p.xz+mat2(c,-s,s,c)*(q*halfSize);
+      xz+=light*(.16*min(halfSize.x,halfSize.y)+.23*gap);
       bounds.zw=receiver.zw;
       // Signed offsets are needed to interpolate across the receiver centre.
       bounds.xy=xz-receiver.xy;
@@ -71,7 +72,9 @@ function allocate(capacity){
   scene.add(mesh)
 }
 export function hide(o){
+  if(o.bodyShadow)hide(o.bodyShadow)
   if(o.shadowId==null)return
+  if(pose.getY(o.shadowId)===-100)return
   pose.setY(o.shadowId,-100);pose.needsUpdate=true
 }
 export function project(o,p,w,d,strength,moving=false,yaw=0,ground){
@@ -123,4 +126,33 @@ export function project(o,p,w,d,strength,moving=false,yaw=0,ground){
 }
 export function fromWorld(o,p,w,d,strength,moving=true,yaw=0){
   project(o,point.copy(p).applyMatrix4(inverse??=cabinFrame.clone().invert()),w,d,strength,moving,yaw)
+}
+
+// Project the same centreline that drives the visible object. Two samples
+// describe the handle and working end without putting either into sun depth.
+const mid=new T.Vector3(), axis=new T.Vector3()
+export function segment(owner,a,b,width,strength,flat=false){
+  const inv=inverse??=cabinFrame.clone().invert()
+  mid.lerpVectors(a,b,.5).applyMatrix4(inv)
+  axis.copy(b).applyMatrix4(inv).sub(mid)
+  const half=Math.hypot(axis.x,axis.z)
+  mid.y-=flat ? .005 : 0
+  project(owner,mid,half+width*.45,width,strength,true,Math.atan2(-axis.z,axis.x))
+}
+const bottom=new T.Vector3(),top=new T.Vector3()
+export function vessel(o,base,rotation,height,radius,opacity){
+  const body=o.bodyShadow??={}
+  top.set(0,height,0).applyQuaternion(rotation).add(base)
+  bottom.copy(base)
+  const tilt=Math.min(1,Math.hypot(top.x-base.x,top.z-base.z)/height)
+  fromWorld(o,base,radius,radius,opacity*(1-.72*tilt))
+  if(tilt<.02)return hide(body)
+  segment(body,bottom,top,radius,opacity*.86*tilt)
+}
+
+// A tilted circular plate projects to an ellipse along the surface normal.
+export function plateContact(o,center,q,radius){
+  axis.set(0,1,0).applyQuaternion(q)
+  const angle=Math.atan2(-axis.z,axis.x)-Math.PI/2+.39
+  fromWorld(o,center,radius,radius*Math.max(.12,Math.abs(axis.y)),.49,true,angle)
 }

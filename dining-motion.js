@@ -1,9 +1,10 @@
+import {segment} from './contacts.js'
 import * as T from 'three'
 import { V, scene, U } from './main.js'
-import { placeParts, sm } from './geo.js'
+import { placeParts, sm, world } from './geo.js'
 import { portions, diners } from './dinner.js'
 import { moveGuestGlass } from './glass-carry.js'
-import { guestSeats } from './seating.js'
+import { guestSeats, places } from './seating.js'
 import { drink } from './wine-service.js'
 import { tableSound } from './sound.js'
 
@@ -25,6 +26,7 @@ const bites = 8,
 
 // Transform only the small ranges in the original batches, always from rest.
 function move(parts, matrix) {
+  projectTool(parts, matrix)
   for (let k = 0; k < 2; k++) {
     const { attr, first, rest } = parts[k]
     for (let j = 0; j < rest.length; j += 3) {
@@ -343,4 +345,31 @@ export function resetCutlery(){
     move(placeParts[id].knife,identity)
     move(placeParts[id].fork,identity)
   }
+}
+
+const tip=new T.Vector3(),join=new T.Vector3(),heel=new T.Vector3()
+function projectTool(parts,matrix){
+  const t=parts.contact
+  if(!t)return
+  tip.copy(t.tip).applyMatrix4(matrix)
+  join.copy(t.join).applyMatrix4(matrix)
+  heel.copy(t.heel).applyMatrix4(matrix)
+  segment(t.handle,heel,join,.011,-.52,true)
+  segment(t.end,join,tip,t.width,t.round ? .5 : -.5,true)
+  if(t.index>=0){
+    U.utensilEnds.value[t.index].copy(heel)
+    U.utensilEnds.value[t.index+1].copy(tip)
+  }
+}
+export function initCutlery(){
+  const identity=new T.Matrix4()
+  places.forEach(({side,row},i)=>{
+    for(const [key,u,end,width] of [['fork',-.198,-.092,.014],['knife',.19,-.106,.013],['spoon',.231,-.077,.022]]){
+      const parts=placeParts[i][key]
+      const at=z=>world(-6.948+side*(.299+z),.801,-5.128+row*.941-side*u)
+      parts.contact={heel:at(.124),join:at(-.015),tip:at(end),width,round:key==='spoon',
+        handle:{},end:{},index:i<2 && key!=='spoon'?4*i+(key==='knife'?2:0):-1}
+      projectTool(parts,identity)
+    }
+  })
 }

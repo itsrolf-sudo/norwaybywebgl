@@ -1,0 +1,46 @@
+const T=require('three'),assert=require('node:assert/strict'),fs=require('fs')
+const scene=new T.Scene(),U={lamps:{value:[new T.Vector4(-7,2,-5,1)]},utensilEnds:{value:Array.from({length:8},()=>new T.Vector3())}}
+const cabinFrame=new T.Matrix4().makeRotationY(-.39).setPosition(6.32,0,-19.6)
+const world=(...p)=>new T.Vector3(...p).applyMatrix4(cabinFrame)
+const read=p=>fs.readFileSync(p+'.js','utf8').replace(/^import .*$/gm,'').replaceAll('export ','')
+const tools=Array.from({length:3},()=>({knife:[],fork:[],spoon:[]}))
+const api=new Function('T','scene','U','cabinFrame','world','placeParts',
+ read('contacts')+read('seating')+read('dining-motion')+
+ '\nreturn {projectTool,initCutlery,project,vessel,hide,receivers,plateContact}')(T,scene,U,cabinFrame,world,tools)
+api.receivers([[-6.943,-5.178,.786,1.095,2.968],[1,2,.92,2,2]])
+api.initCutlery()
+const geometry=scene.children[0].geometry,{anchor,foot}=geometry.attributes
+assert.equal(geometry.instanceCount,18)
+for(const seat of tools)for(const part of Object.values(seat)){
+ const id=part.contact.handle.shadowId
+ const x=anchor.getX(id)
+ assert(Math.abs(anchor.getY(id)-.792)<1e-5)
+ for(let j=0;j<=60;j++){
+   const t=Math.sin(Math.PI*j/60)
+   api.projectTool(part,new T.Matrix4().makeTranslation(.15*t,.32*t,0))
+   assert(Math.abs(foot.getZ(id)-(.004+.32*t))<1e-4)
+   if(j===30)assert(Math.abs(anchor.getX(id)-x)>.1)
+ }
+ assert.equal(anchor.getX(id),x)
+}
+const o={},q=new T.Quaternion(),z=new T.Vector3(0,0,1)
+for(let j=0;j<100;j++){
+ api.vessel(o,world(1,1.2,2),q.setFromAxisAngle(z,.9),.22,.046,.32)
+ assert(anchor.getY(o.bodyShadow.shadowId)>0)
+ api.hide(o)
+ assert.equal(anchor.getY(o.shadowId),-100)
+ assert.equal(anchor.getY(o.bodyShadow.shadowId),-100)
+}
+assert.equal(geometry.instanceCount,20)
+for(const strength of [.49,-.51]){
+ const item={}
+ api.project(item,new T.Vector3(-7.247,.792,-5.128),.12,.09,strength)
+ api.hide(item)
+ assert.equal(anchor.getY(item.shadowId),-100)
+ api.project(item,new T.Vector3(1,1.18,2),.12,.09,strength,true)
+ assert(foot.getZ(item.shadowId)>.25)
+ api.project(item,new T.Vector3(1,.92,2),.12,.09,strength)
+ assert.equal(foot.getZ(item.shadowId),0)
+ assert.equal(anchor.getX(item.shadowId),1)
+}
+console.log('Nine utensils, repeated vessel tilt and removal, round and rectangular contacts passed')

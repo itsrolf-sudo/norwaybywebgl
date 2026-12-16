@@ -288,7 +288,7 @@ export function updateMeal(camera, dt, available, tableSound) {
     size.setScalar(
       1 + t * ((half * Math.min(0.41, camera.aspect * 0.72)) / 0.14 - 1),
     )
-    projectMeal(counterItem,point,.132,.132,.49)
+    projectMeal(counterItem,point,rotation,.132*size.x)
     plate.setMatrixAt(0, matrix.compose(point, rotation, size))
     plate.instanceMatrix.needsUpdate = true
     plate.boundingSphere = null

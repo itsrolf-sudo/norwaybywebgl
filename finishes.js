@@ -19,6 +19,9 @@ varying vec3 irradiance;
 uniform vec3 tvGlow;
 uniform vec3 robotPose;
 uniform float mealState,servingCue;
+#ifdef DINNER
+uniform vec3 utensilEnds[8];
+#endif
 uniform vec3 lunchBase;
 uniform vec3 catJoints[6];
 float catContact(vec3 pos, float up){

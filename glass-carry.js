@@ -1,4 +1,4 @@
-import {fromWorld,hide,receivers} from './contacts.js'
+import {vessel,hide,receivers} from './contacts.js'
 import {diners} from './dinner.js'
 import {occupied,reserved} from './props.js'
 import { playerSeats as ids, playerSeat, placeIndex } from './seating.js'
@@ -86,12 +86,13 @@ export function setupGlassware(items, amounts, ml, reshape) {
 export function moveGuestGlass(i,transform){
   pose.identity().setPosition(glasses[i].base).premultiply(transform)
   glassMesh.setMatrixAt(i,pose)
-  fromWorld(glasses[i],shadowPoint.setFromMatrixPosition(pose),.046,.046,.32)
+  vessel(glasses[i],shadowPoint.setFromMatrixPosition(pose),q.setFromRotationMatrix(transform),.18,.046,.32)
   glassMesh.instanceMatrix.needsUpdate=true
 }
 function rest(i){
   const p=glasses[i].base
   glassMesh.setMatrixAt(i,pose.identity().setPosition(p))
+  hide(glasses[i])
   fromWorld(glasses[i],p,.046,.046,.32,false)
   glassMesh.instanceMatrix.needsUpdate=true
   shape(i,0)
@@ -233,7 +234,7 @@ export function updateGlass(dt,p){
   pos.y+=.17*Math.sin(lift*Math.PI)
   q.slerp(identity,1-lift)
   pose.compose(pos,q,scale.setScalar(1+(size-1)*lift))
-  fromWorld(g,pos,.046,.046,.32)
+  vessel(g,pos,q,.18*scale.x,.046*scale.x,.32)
   glassMesh.setMatrixAt(id,pose)
   glassMesh.instanceMatrix.needsUpdate=true
   if(levels[id]||sip){
