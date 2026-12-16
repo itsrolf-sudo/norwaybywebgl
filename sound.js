@@ -818,3 +818,62 @@ export function catCall(head,blocked){
   const frame=Math.floor((time-call.time)*50)
   return frame<60 ? envelope[call.index*60+frame] : 0
 }
+
+// A single distant emitter. Preserve loop phase across doorway crossings.
+// Camera culling controls drawing only, never the acoustic envelope.
+let mountainClip, loadingMountain, mountainLoop, mountainEpoch
+export function mountainBreath(position, strength) {
+  if (!ctx) return
+  const now = ctx.currentTime
+  if (!position) mountainEpoch = undefined
+  if (!enabled || !strength) {
+    if (mountainLoop) {
+      const {source, gain} = mountainLoop
+      if (mountainLoop.stopAt === undefined) {
+        gain.setTargetAtTime(0, now, .14)
+        mountainLoop.stopAt = now + 1.1
+        mountainLoop.last = -1
+      }
+      // A quick step outside reverses the fade on the same source.
+      if (position && now < mountainLoop.stopAt) return
+      source.stop(Math.max(now, mountainLoop.stopAt))
+      mountainLoop = null
+    }
+    return
+  }
+  if (!mountainClip) {
+    loadingMountain ??= fetch(resources['mountain-breath.mp3'])
+      .then(r => r.arrayBuffer()).then(bytes => ctx.decodeAudioData(bytes))
+      .then(buffer => { mountainClip = buffer })
+      .catch(e => console.warn('Mountain audio unavailable', e))
+    return
+  }
+  if (!mountainLoop) {
+    const source = ctx.createBufferSource(), filter = ctx.createBiquadFilter()
+    const pan = ctx.createPanner(), level = ctx.createGain()
+    source.buffer = mountainClip
+    source.loop = true
+    filter.type = 'lowpass'
+    filter.frequency.value = 1250
+    filter.Q.value = -.8
+    pan.setPosition(position.x, position.y, position.z)
+    pan.refDistance = 22
+    pan.rolloffFactor = 1
+    level.gain.value = 0
+    source.connect(filter).connect(pan).connect(level).connect(master)
+    source.onended = () => {
+      source.disconnect()
+      filter.disconnect()
+      pan.disconnect()
+      level.disconnect()
+    }
+    mountainEpoch ??= now
+    source.start(now, (now - mountainEpoch) % mountainClip.duration)
+    mountainLoop = {source, gain: level.gain, last: -1}
+  }
+  mountainLoop.stopAt = undefined
+  if (Math.abs(strength - mountainLoop.last) > .005) {
+    mountainLoop.gain.setTargetAtTime(.23 * strength, now, .45)
+    mountainLoop.last = strength
+  }
+}

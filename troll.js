@@ -1,3 +1,4 @@
+import { mountainBreath } from "./sound.js"
 import { trollShadow } from "./troll-shadow.js"
 // Distant, non-colliding encounter. The only time source is the dinner cycle.
 import * as T from 'three'
@@ -184,6 +185,7 @@ export function encounter(time,guests){
   const presence=fadeAt===undefined?1:1-T.MathUtils.smoothstep(time,fadeAt,fadeAt+12)
   if(presence===0){
     departed=true
+    mountainBreath(null,0)
     U.trollFade.value=0
     actor?.(0,false)
     return
@@ -193,10 +195,13 @@ export function encounter(time,guests){
   const elapsed=time-midnight
   frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
   const visible=elapsed>0&&frustum.intersectsSphere(bounds)
-  U.trollFade.value=visible?presence*T.MathUtils.smoothstep(elapsed,0,9):0
+  const strength=presence*T.MathUtils.smoothstep(elapsed,0,9)
+  mountainBreath(center,U.exterior.value?strength:0)
+  U.trollFade.value=visible?strength:0
   actor(elapsed,visible)
 }
 export function resetEncounter(){
+  mountainBreath(null,0)
   midnight=fadeAt=undefined
   departed=false
   actor?.(0,false)

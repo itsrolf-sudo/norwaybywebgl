@@ -13,7 +13,7 @@ assert(j.images.every(img=>img.mimeType==='image/ktx2'))
 delete j.textures;delete j.images;j.materials=[{}]
 b.fill(32,20,20+len);b.write(JSON.stringify(j),20)
 const lod=fs.readFileSync('troll.lod')
-const U={moonDir:{value:new T.Vector3(-.381,.373,-1).normalize()},trollMatrix:{value:new T.Matrix4()}}
+const U={exterior:{value:1},moonDir:{value:new T.Vector3(-.381,.373,-1).normalize()},trollMatrix:{value:new T.Matrix4()}}
 for(const name of ['dusk','trollScale','trollDepth','trollFade'])U[name]={value:0}
 let loads=0,draws=0
 class Loader extends GLTFLoader{
@@ -39,7 +39,7 @@ const gl={compileAsync:async()=>{},getRenderTarget(){},setRenderTarget(){},rende
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(46,2,.055,16500)
 const code=fs.readFileSync('troll.js','utf8').replace(/^import .*$/gm,'').replaceAll('export ','')
 const test=new Function('T','U','camera','scene','gl','MeshoptDecoder','GLTFLoader','KTX2Loader','fetch',
-  'const trollShadow="",resources={};'+code+';return {encounter,resetEncounter,center,ready:()=>pending}')(
+  'const mountainBreath=()=>{},trollShadow="",resources={};'+code+';return {encounter,resetEncounter,center,ready:()=>pending}')(
   T,U,camera,scene,gl,MeshoptDecoder,Loader,Basis,async()=>new Response(lod))
 function tick(t,phase,face=true,guests){
   U.dusk.value=phase
