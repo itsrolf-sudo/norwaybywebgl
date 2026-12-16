@@ -175,8 +175,7 @@ let refillSeat = -1, slot = -1
 const eat = 'Eat a bite'
 const refill = 'Refill plate'
 const take = 'Pick up dinner plate',
-  serve = 'Serve all three plates',
-  back = 'Put plate back'
+  serve = 'Serve all three plates'
 export function useMeal(tableSound) {
   if (!action || consuming) return
   if (action === eat || (action === refill && slot >= 0)) {
@@ -210,22 +209,15 @@ export function useMeal(tableSound) {
     meal.value = 1
     contacts()
     lift = 0
-  } else {
-    lowering=1
-    counterItem.pos.copy(drop)
-    counter.copy(selectedPlate)
-    origin.setPosition(counter)
-  }
+  } else return
   plate.instanceMatrix.needsUpdate = true
   plate.boundingSphere = null
   action = ''
 }
-let counterItem,lowering=0
-const homePlate=new T.Matrix4(),drop=new T.Vector3()
+let counterItem
 let contacts,projectMeal
 export function mountMeals(register,local,refresh,project){
   projectMeal=project
-  homePlate.copy(origin)
   counterItem=register('dinner plate',local(counter.x,counter.y,counter.z),.155,.155,.087,()=>{},{
     supported:true,contact:true,active:()=>meal.value===0
   })
@@ -242,7 +234,7 @@ export function mountMeals(register,local,refresh,project){
   })
   contacts=refresh
 }
-export function updateMeal(camera, dt, available, tableSound,site,player,world) {
+export function updateMeal(camera, dt, available, tableSound) {
   action = ''
   plateScore = -1
   if (consuming) {
@@ -281,13 +273,7 @@ export function updateMeal(camera, dt, available, tableSound,site,player,world) 
   }
   if (holdingMeal()) {
     // Keep a constant screen footprint in portrait and landscape.
-    lift = lowering ? Math.max(0,lift-dt*2.9) : Math.min(1, lift + dt * 2.9)
-    if(lowering && lift===0){
-      meal.value=lowering=0
-      plate.setMatrixAt(0,origin);plate.instanceMatrix.needsUpdate=true;plate.boundingSphere=null
-      contacts()
-      return
-    }
+    lift = Math.min(1, lift + dt * 2.9)
     const t = lift * lift * (3 - 2 * lift)
     const half = Math.tan((camera.fov * Math.PI) / 360) * 0.21
     point
@@ -312,27 +298,24 @@ export function updateMeal(camera, dt, available, tableSound,site,player,world) 
   camera.getWorldDirection(dir)
   point.subVectors(counter, camera.position)
   if (!holdingMeal() && point.lengthSq() < 5.2 && point.normalize().dot(dir) > 0.991)
-    action = holdingMeal() ? back : take
-  else if (holdingMeal()) {
-    let best=.981
+    action = take
+  else if (holdingMeal() && dir.y < 0) {
+    // Intersect the plate plane so aiming between settings cannot serve dinner.
     for (const pose of seats) {
       point.setFromMatrixPosition(pose).sub(camera.position)
-      if (point.lengthSq() < 4.3 && point.normalize().dot(dir) > best) {
-        best=point.dot(dir)
+      const reach = point.y / dir.y
+      if (reach <= 0 || reach * reach > 4.3) continue
+      if (point.addScaledVector(dir, -reach).lengthSq() <= .155 ** 2) {
         selectedPlate.setFromMatrixPosition(pose)
         action = serve
+        break
       }
-    }
-    if(!action && site(player,.155,.155,drop)){
-      selectedPlate.copy(world(drop.x,drop.y,drop.z))
-      action=back
     }
   }
   return action
 }
 
 export function resetDinner(){
-  lowering=0;origin.copy(homePlate);counter.setFromMatrixPosition(origin)
   diners.length=0
   portions.set(1,1)
   playerFood.value=1

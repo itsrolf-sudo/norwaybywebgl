@@ -583,7 +583,7 @@ export function advance(dt, t, cat) {
     interact=1000
     msg=vacuum.running?'Stop MATRIX':'Start MATRIX'
   }
-  const meal = updateMeal(camera, dt, !carryingFloor()&&!carryingProp() && !handsBusy() && !carryingWine(), tableSound,propSite,p,world)
+  const meal = updateMeal(camera, dt, !carryingFloor()&&!carryingProp() && !handsBusy() && !carryingWine(), tableSound)
   if (meal) {
     interact = 1001
     msg = meal
