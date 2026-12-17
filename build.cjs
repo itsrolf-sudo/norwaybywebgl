@@ -43,6 +43,7 @@ for (const n of [
   'surf.jpg',
   'powder.jpg',
   'spruce-tips.webp',
+  'forest.png',
   'grocery.webp',
   'dinner.gz','dinner.ktx2',
   'frost.gz','frost.webp','frost-n.webp',

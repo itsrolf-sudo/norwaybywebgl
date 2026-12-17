@@ -237,6 +237,9 @@ attribute vec4 seatLight0,seatLight1,seatLight2,seatLight3,seatLight4,seatLight5
 #elif defined(LODGE) && defined(USE_INSTANCING)
 attribute vec3 baked1, baked2;
 #endif
+#ifdef TREE
+varying vec2 treeFade;
+#endif
 varying vec4 a;
 varying vec3 w,N;
 #ifdef PORTABLE
@@ -244,6 +247,9 @@ varying vec3 casePoint;
 #endif
 varying vec2 grain;
 uniform float tm;
+#ifdef TREE
+attribute vec3 lodBand;
+#endif
 
 void main(){
  #ifdef STEMWARE
@@ -344,8 +350,23 @@ void main(){
  #endif
  #endif
  #ifdef TREE
- w.z+=.012*cos(position.y*1.76+w.x*.41+tm*1.003)*max(.0,position.y*.16);
- w.x+=sin(w.x*.22+w.z*.29+tm*1.12)*clamp(position.y*.0035,0.,.045);
+ vec3 root=instanceMatrix[3].xyz;
+ vec2 toEye=cameraPosition.xz-root.xz;
+ float range=length(toEye), boundary=abs(lodBand.x);
+ treeFade=vec2(sign(lodBand.x),smoothstep(boundary-lodBand.y,boundary+lodBand.y,range));
+ #ifdef TREE_CARD
+ if(treeFade.y<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}
+ vec2 right=vec2(toEye.y,-toEye.x)/max(range,.001);
+ w=root+instanceMatrix[1].xyz*position.y;
+ w.xz+=right*position.x*length(instanceMatrix[0].xyz);
+ grain=vec2((uv.x+lodBand.z)/3.,1.-uv.y);
+ #else
+ float wind=1.-smoothstep(32.,54.,range);
+ if(wind>0.){
+   w.z+=wind*.012*cos(position.y*1.76+w.x*.41+tm*1.003)*max(.0,position.y*.16);
+   w.x+=wind*sin(w.x*.22+w.z*.29+tm*1.12)*clamp(position.y*.0035,0.,.045);
+ }
+ #endif
  #endif
 
  gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);
@@ -368,12 +389,18 @@ uniform float trollFade;
 uniform sampler2DShadow stagDepth;
 uniform mat4 stagMatrix;
 #endif
+#ifdef TREE
+varying vec2 treeFade;
+#endif
 varying vec4 a;
 varying vec3 w,N;
 #ifdef PORTABLE
 varying vec3 casePoint;
 #endif
 varying vec2 grain;
+#ifdef TREE_CARD
+uniform sampler2D forestAtlas;
+#endif
 uniform sampler2D tracks;
 uniform vec4 trackRect;
 uniform float fire1,fire2;
@@ -449,6 +476,23 @@ void main(){
  return;
  #endif
  #ifdef TREE
+ // Complementary screen-space coverage keeps depth writes opaque.
+ if(treeFade.x!=0.){
+   float threshold=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+   if((treeFade.y>threshold)!=(treeFade.x>0.))discard;
+ }
+ #ifdef TREE_CARD
+ // Atlas stores sqrt(red), remapped normal Y and sqrt(blue). Recover
+ // coverage-weighted samples after mip filtering against transparent black.
+ vec4 sampleTree=texture(forestAtlas,grain);
+ if(sampleTree.a<.38)discard;
+ vec3 data=sampleTree.rgb/sampleTree.a;
+ vec3 base=vec3(data.r,mix(data.r,data.b,.54),data.b);
+ float ny=mix(data.g*2.-1.,.78,smoothstep(.12,.59,data.r));
+ vec3 crownFill=mix(skyRatio*vec3(.104,.118,.168),cold,.48+.52*ny);
+ gl_FragColor=vec4(base*base*(crownFill+sunTint*(.053+2.97*sat(ny*solar.y+.132))*sunlit(w)),1.);
+ return;
+ #else
  // Exterior trees only require skylight, sun and snow bounce.
  float back=sat(dot(-v,solar));
  float vis=lightAt(w+n*.034)*(.16+.84*sunlit(w));
@@ -464,6 +508,7 @@ void main(){
  vec3 branches=a.rgb*(skySnow*(.953+grit*.5)+sunTint*scattering*powderCap);
  branches+=sunTint*.044*vis*fres*back;
  gl_FragColor=vec4(branches,1.);
+ #endif
  return;
  #endif
  if(m==7.){

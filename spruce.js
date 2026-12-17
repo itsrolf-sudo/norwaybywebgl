@@ -186,7 +186,8 @@ function tree(lod, shape) {
 let forest = [],
   batches = [],
   last = V(10000, 0, 0)
-export function trees() {
+const cells = []
+export async function trees(yieldFrame) {
   let material = surface({ TREE: 1 }, { side: T.DoubleSide })
   function plant(x, z, h, side = 1) {
     ;[x, z] = outsideRoom(x, z, 0.24 * h)
@@ -207,7 +208,7 @@ export function trees() {
       x,
       z,
       h,
-      mtx,
+      mtx: new Float32Array(mtx.elements),
       bounds: new T.Sphere(V(x, y + h * 0.5, z), 0.583 * h + 1.5),
       kind: floor(rand() * 3),
     })
@@ -251,50 +252,147 @@ export function trees() {
     if (x < 1 && x > -14 && z < -15 && z > -38) continue
     plant(x, z, h, 0.761 + rand() * 0.38)
   }
+  const grid = new Map(),
+    sizes = [0, 0, 0]
+  for (const t of forest) {
+    const key = floor(t.x / 16) * 256 + floor(t.z / 16)
+    let cell = grid.get(key)
+    if (!cell) {
+      cell = { bounds: new T.Sphere(), trees: [] }
+      grid.set(key, cell)
+      cells.push(cell)
+    }
+    cell.bounds.union(t.bounds)
+    cell.trees.push(t)
+    sizes[t.kind]++
+    t.blend = -1
+    // Tall crowns keep their branch geometry farther into the forest.
+    const size = clamp((t.h - 4) / 8, 0, 1)
+    t.bands = [8.9, 29 + 4 * size, 43 + 16 * size, 55 + 27 * size]
+    cell.reach = max(cell.reach || 0, t.bands[3] + 7)
+  }
+  function batch(g, mat, capacity) {
+    const band = new T.InstancedBufferAttribute(new Float32Array(capacity * 3), 3)
+    g.setAttribute('lodBand', band.setUsage(T.DynamicDrawUsage))
+    const mesh = new T.InstancedMesh(g, mat, capacity)
+    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    mesh.frustumCulled = false // culled by cell and crown below
+    near.add(mesh)
+    batches.push(mesh)
+  }
   for (let lod = 0; lod < 4; lod++)
     for (let i = 0; i < 3; i++) {
-      let mesh = new T.InstancedMesh(tree(lod, i), material, forest.length)
-      mesh.frustumCulled = false
-      near.add(mesh)
-      batches.push(mesh)
+      if (yieldFrame && (!lod || !i)) await yieldFrame()
+      batch(tree(lod, i), material, sizes[i])
     }
+  batch(
+    new T.PlaneGeometry(6, 11.2).translate(0, 5, 0),
+    surface({ TREE: 1, TREE_CARD: 1 }),
+    forest.length,
+  )
+  // One immutable buffer for the entire horizon. No per-frame matrix
+  // uploads, no distant shadow pass and no streaming holes during fast pans.
+  const horizon = batches[12]
+  horizon.count = 0
+  for (const t of forest) emit(t, 4, t.bands[3], widths[3])
   updateTrees(true, true)
 }
 const view = new T.Frustum(),
   proj = new T.Matrix4(),
   rot = new T.Quaternion()
-let prevAspect = 0
+const widths = [0.78, 2.5, 3.5, 6]
+let prevAspect = 0,
+  prevFov = 0,
+  lastTime = 0
+function emit(t, lod, center = 0, width = 1) {
+  const b = batches[lod === 4 ? 12 : lod * 3 + t.kind]
+  b.geometry.attributes.lodBand.setXYZ(b.count, center, width, t.kind)
+  b.instanceMatrix.array.set(t.mtx, b.count++ * 16)
+}
 export function updateTrees(force = false, shadow = false) {
+  const eye = camera.position
   if (
     !force &&
-    camera.position.distanceToSquared(last) < 0.49 &&
-    rot.angleTo(camera.quaternion) < 0.073 &&
-    prevAspect === camera.aspect
+    eye.distanceToSquared(last) < 0.25 &&
+    rot.angleTo(camera.quaternion) < 0.035 &&
+    prevAspect === camera.aspect &&
+    prevFov === camera.fov
   )
     return
-  last.copy(camera.position)
-  rot.copy(camera.quaternion)
-  prevAspect = camera.aspect
-  for (let mesh of batches) mesh.count = 0
-  const cullCamera=shadow?.isCamera ? shadow : camera
-  cullCamera.updateMatrixWorld()
-  view.setFromProjectionMatrix(proj.multiplyMatrices(cullCamera.projectionMatrix, cullCamera.matrixWorldInverse))
-  for (let t of forest) {
-    if (shadow!==true && !view.intersectsSphere(t.bounds)) continue
-    let d = hypot(last.x - t.x, last.z - t.z)
-    if (d > (shadow ? 59 : 117)) continue
-    let lod = d < 11 ? 0 : d < 35 ? 1 : d < 49 ? 2 : 3
-    if (shadow) lod = Math.max(lod, d > 25 ? 2 : 1)
-    if (d > 67 && t.h < 5.4) continue
-    if (lod == 3 && d < 67 && t.h > 6.4) lod = 2
-    let b = batches[lod * 3 + t.kind]
-    b.setMatrixAt(b.count++, t.mtx)
+  for (let i = 0; i < 12; i++) batches[i].count = 0
+  batches[12].count = shadow ? 0 : forest.length
+  const c = shadow?.isCamera ? shadow : camera
+  c.updateMatrixWorld()
+  view.setFromProjectionMatrix(proj.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse))
+  if (!shadow) {
+    // Stream the union of the current and predicted view into the instance
+    // buffers. Cap prediction on teleports and retain a guard for camera turns.
+    const now = performance.now(),
+      ahead = min(5, 220 / max(16, now - lastTime))
+    const dx = (eye.x - last.x) * ahead,
+      dz = (eye.z - last.z) * ahead
+    // Expand the four lateral planes by the maximum cached angular motion.
+    const e = c.matrixWorld.elements
+    for (let j = 0; j < 4; j++) {
+      const plane = view.planes[j]
+      plane.normal.x -= 0.055 * e[8]
+      plane.normal.y -= 0.055 * e[9]
+      plane.normal.z -= 0.055 * e[10]
+      plane.normal.normalize()
+      plane.constant = -plane.normal.dot(eye)
+      const n = plane.normal
+      plane.constant += 0.55 + min(1.25, max(0, -dx * n.x - dz * n.z))
+    }
+    lastTime = now
+    last.copy(eye)
+    rot.copy(camera.quaternion)
+    prevAspect = camera.aspect
+    prevFov = camera.fov
   }
-  for (let b of batches) {
-    b.instanceMatrix.clearUpdateRanges()
-    if (b.count) {
-      b.instanceMatrix.addUpdateRange(0, b.count * 16)
-      b.instanceMatrix.needsUpdate = true
+  for (const cell of cells) {
+    const p = cell.bounds.center,
+      reach = cell.bounds.radius + (shadow ? 59 : cell.reach)
+    if ((eye.x - p.x) ** 2 + (eye.z - p.z) ** 2 > reach * reach) continue
+    if (shadow !== true && !view.intersectsSphere(cell.bounds)) continue
+    for (const t of cell.trees) {
+      if (shadow !== true && !view.intersectsSphere(t.bounds)) continue
+      const dx = eye.x - t.x,
+        dz = eye.z - t.z,
+        d = sqrt(dx * dx + dz * dz)
+      if (!shadow && d > t.bands[3] + 7) {
+        t.blend = -1
+        continue
+      }
+      if (shadow) {
+        if (d <= 59) emit(t, d < 25 ? 1 : d < 49 || t.h > 6.4 ? 2 : 3)
+        continue
+      }
+      // Load both sides before entering a blend, retire only after exiting
+      // the wider hysteresis band. The shader follows the eye every frame.
+      let i = 0
+      for (; i < 4; i++) {
+        const delta = d - t.bands[i],
+          margin = widths[i] + (t.blend === i ? 1 : 0.51)
+        if (delta > margin) continue
+        if (delta >= -margin) {
+          emit(t, i, -t.bands[i], widths[i])
+          if (i < 3) emit(t, i + 1, t.bands[i], widths[i])
+        } else emit(t, i)
+        t.blend = delta >= -margin ? i : -1
+        break
+      }
+      if (i === 4) {
+        t.blend = -1
+      }
+    }
+  }
+  for (let i = 0; i < 12; i++) {
+    const b = batches[i]
+    if (!b.count) continue
+    for (const a of [b.instanceMatrix, b.geometry.attributes.lodBand]) {
+      a.clearUpdateRanges()
+      a.addUpdateRange(0, b.count * a.itemSize)
+      a.needsUpdate = true
     }
   }
 }

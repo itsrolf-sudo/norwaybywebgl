@@ -801,9 +801,11 @@ async function init() {
   const { displayVinyl } = await import('./vinyl.js')
   displayVinyl(vinylData, samples.slice(vinylStart), circuits.subarray(split))
   seed = 3894572356 // Keep the terrain and forest distribution independent of furniture edits.
+  const crowns = tex('forest.png')
   await stage(80)
   updateTorches=land.land(frostData)
-  treeLOD.trees()
+  add({forestAtlas: await crowns})
+  await treeLOD.trees(() => stage(80))
   weatherEffects.effects()
   const { terraceSnow } = await import("./thaw.js")
   terraceSnow()
