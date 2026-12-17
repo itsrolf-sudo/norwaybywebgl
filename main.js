@@ -881,7 +881,7 @@ async function init() {
     await new Promise(resolve => setTimeout(resolve, 200))
     // The start button is live throughout the fade, even on slow image connections.
     setTimeout(() => document.getElementById('loadPanel')?.remove(), 500)
-    loading.setAttribute('aria-label', 'Start Norway by WebGL')
+    loading.setAttribute('aria-label', 'Start Christmas Simulator 2026')
     loading.addEventListener('click', enter, { once: true })
     loading.disabled = false
     last=performance.now()

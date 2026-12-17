@@ -65,12 +65,17 @@ for (const n of [
         ';base64,' +
         fs.readFileSync(n).toString('base64')
       : n
+// Hosted builds stream the intro independently of the game asset bundle.
+const intro = (name,type) => pack && !process.argv.includes('hosted') || process.argv.includes('test')
+  ? 'data:'+type+';base64,'+fs.readFileSync(name).toString('base64')
+  : name
 const html = fs
   .readFileSync('layout.html', 'utf8')
   .replace('CHECKLIST_ART','data:image/webp;base64,'+fs.readFileSync('to-do-checklist.webp').toString('base64'))
   .replace('READY_ART','data:image/webp;base64,'+fs.readFileSync('ready-title.webp').toString('base64'))
-  .replace('PRELOADER_BG', 'data:image/jpeg;base64,' + fs.readFileSync('preloader-bg.jpg').toString('base64'))
-  .replaceAll('PRELOADER_LOGO', 'data:image/svg+xml;base64,' + fs.readFileSync('norway-by-webgl.svg').toString('base64'))
+  .replace('PRELOADER_POSTER',intro('preloader-poster.jpg','image/jpeg'))
+  .replace('PRELOADER_VIDEO',intro('preloader-video.mp4','video/mp4'))
+  .replaceAll('PRELOADER_LOGO',intro('Christmas-Simulator-2026-Logo.png','image/png'))
   .replace(
     '<html lang="en">',
     () => '<html lang="en"><!--\n' + fs.readFileSync('THREE-LICENSE.txt', 'utf8') + '\n' + fs.readFileSync('MESHOPT-LICENSE.txt', 'utf8') + '\n-->',
