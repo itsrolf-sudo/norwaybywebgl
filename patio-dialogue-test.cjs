@@ -11,7 +11,8 @@ let dialogueStage=8,clock=10,audioDay=1,queue=Promise.resolve(),voices=[],guests
 const musicBus={gain:{setTargetAtTime(){}}},ctx={},preloadVoices=()=>{}
 const played=[]
 let finish
-const line=(g,n)=>new Promise(r=>{played.push([guests.indexOf(g),n]);finish=r})
+const delays=[]
+const line=(g,n,delay)=>new Promise(r=>{delays.push(delay);played.push([guests.indexOf(g),n]);finish=r})
 ${exchange}
 const foodUnits=8,sips=4
 ${schedule}
@@ -61,6 +62,19 @@ audioDay++;dialogueStage=0;guests=[{},{}]
 finish();await flush()
 assert.equal(played.length,3)
 assert(old.concat(guests).every(g=>g.riseAt==null))
+guests.push({})
+let dancing=true
+const landing=()=>exchange([guests[2],guests[1]],23,()=>dancing)
+landing();await flush()
+assert.deepEqual(played.slice(3),[[2,23]])
+finish();await flush()
+assert.deepEqual(played.slice(3),[[2,23],[1,24]])
+assert.equal(delays.at(-1),.26)
+finish();await flush()
+landing();await flush()
+dancing=false
+finish();await flush()
+assert.deepEqual(played.slice(5),[[2,23]])
 console.log('Queue order, single dispatch, response completion and reset cancellation passed')
 `)
 run(assert)

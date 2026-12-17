@@ -115,9 +115,11 @@ assert.deepEqual(events.filter(e=>e[1]===22).map(e=>e[2]),[[3]])
 if(scenario.early==='ENTERING_CABIN')assert.equal(events.length,1)
 partyProgress(true,true)
 assert.equal(party.state,'COMPLETED')
+if(scenario.duration<9 || scenario.early)assert(!events.some(e=>e[1]===23))
 if(scenario.duration>24){
  assert(watched)
- assert.deepEqual(events.map(e=>e[1]),[18,20,19,22])
+ assert.deepEqual(events[3][2],[2,1])
+ assert.deepEqual(events.map(e=>e[1]),[18,20,19,23,22])
  assert.deepEqual(events[1][2],[0,1])
  assert(abs(events[2][0]-start-8)<dt*1.1)
 }

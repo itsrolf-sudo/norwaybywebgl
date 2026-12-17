@@ -1065,6 +1065,24 @@ function update(g, dt, player, h, slide, cat, robot) {
     g.chest.rotateY(.025*t*sin(u*.37))
   }
   if (g.lounge && phase) sofaPose(g,phase)
+  // Follow actual playback, not the time the exchange entered the queue.
+  const speakingAtLanding = g.watch !== 'return' && (g.talking === 23 || g.talking === 24)
+  if (speakingAtLanding || g.landingLook || g.landingPitch) {
+    const target = i === 2 ? company?.[3]?.p : guests[2].p
+    const looking = speakingAtLanding && target
+    const yaw = looking ? clamp(wrap(atan2(target.x-p.x,target.z-p.z)-g.yaw),-1.17,1.17) : 0
+    const pitch = looking ? (i === 2 ? -.065 : .19) : 0
+    const ease = (from,to) => {
+      const value=T.MathUtils.damp(from || 0,to,6,Math.min(step,.08))
+      return abs(value)<.0001 ? 0 : value
+    }
+    const focus = g.landingLook = ease(g.landingLook,yaw)
+    g.landingPitch = ease(g.landingPitch,pitch)
+    g.chest.rotateY(.32*focus)
+    g.head.rotateY(.68*focus)
+    g.head.rotateX(g.landingPitch)
+    g.mesh.userData.gaze.value.x=.00085*focus
+  }
   if(watchingNow){
     g.head.rotateY(.09*sin(u*.89)*g.rest)
     g.head.rotateX((.08+.045*sin(u*2.5))*g.rest)

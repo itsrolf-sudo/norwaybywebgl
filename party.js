@@ -265,6 +265,16 @@ export function christmasVisit() {
         exchange(guests.slice(0, 2), 20, dancing)
       }
     } else if (state === 'DANCING') {
+      // Follow the actual descent, including waits for a blocked landing.
+      const boy = guests[2]
+      if (boy.watch === 'approach' && !g.landingSpoken) {
+        if (boy.p.y > 0 && boy.p.y < 3 && boy.p.x < -3.48 && boy.p.x > -4.49)
+          g.descending = true
+        if (g.descending && boy.p.y === 0 && boy.p.z >= -1.98) {
+          g.landingSpoken = true
+          exchange([boy, guests[1]], 23, dancing)
+        }
+      }
       elapsed += dt
       const duration = g.action === 1 ? 8 : 15
       if (elapsed + 1e-8 >= duration) {
