@@ -182,21 +182,10 @@ for i in range(36):
          size,size*.93,size,tint((148,1,24),rand(.76,1.09)),wet,8,6,0,.075)
 
 
-def bake():
-    mesh = np.array(points)
-    triangles = np.array(faces)
-    xyz = mesh[:, :3]
-    A, B, C = xyz[triangles].transpose(1,0,2)
-    cross = np.cross(B-A, C-A)
-    normal = np.zeros_like(xyz)
-    for group in triangles.T:
-        np.add.at(normal, group, cross)
-    # Merge the split centre normals on the patties for a continuous crust.
-    for cx,cz in [(-76,24),(-39,69)]:
-        mask=(mesh[:,3]==roast)&(np.hypot(xyz[:,0]-cx,xyz[:,2]-cz)<3)
-        normal[mask]=[0,1,0]
-    normal /= np.maximum(1e-8,np.linalg.norm(normal,axis=1)[:,None])
-
+def lighting(xyz,normal,triangles,receivers):
+    A,B,C=xyz[triangles].transpose(1,0,2)
+    cross=np.cross(B-A,C-A)
+    xyz,normal=xyz[:receivers],normal[:receivers]
     # Hemisphere occlusion and soft visibility from the existing cabinet strip.
     # Sample triangle surfaces proportional to their area, then project depth
     # from a Fibonacci hemisphere. No visibility calculations run in the game.
@@ -234,6 +223,41 @@ def bake():
         ray/=np.linalg.norm(ray)
         lamp+=visible(ray)*np.clip(normal@ray,0,1)/12
     lamp=np.sqrt(.035+.215*lamp)
+    return ao,lamp
+
+
+def portions(xyz,normal,triangles):
+    # Same collapse centres and bite intervals as dinner.js. Only the well
+    # and the sauce receive new light. The other pieces retain their detail.
+    sections=[(1512,0,0,0,8),(3112,-76,24,0,1),(3442,-39,69,4,5),
+        (3772,85,35,6,7),(4058,58,49,3,4),(4344,31,44,1,2),
+        (4630,-55,-68,5,6),(5370,-87,-27,4,5),(6110,-38,-22,2,3),
+        (6850,14,-63,2,6),(10142,74,-24,3,8),(13722,14,93,0,8)]
+    for bite in range(1,9):
+        shape=xyz.copy()
+        for (start,x,z,a,b),end in zip(sections,[r[0] for r in sections[1:]]+[len(xyz)]):
+            t=min(1,max(0,(bite-a)/(b-a)))
+            shape[start:end]+=t*t*(3-2*t)*([x,10,z]-shape[start:end])
+        ao,lamp=lighting(shape,normal,triangles,3112)
+        yield np.rint(np.column_stack((lamp,ao))*255).astype('u1').tobytes()
+
+
+def bake():
+    mesh = np.array(points)
+    triangles = np.array(faces)
+    xyz = mesh[:, :3]
+    A, B, C = xyz[triangles].transpose(1,0,2)
+    cross = np.cross(B-A, C-A)
+    normal = np.zeros_like(xyz)
+    for group in triangles.T:
+        np.add.at(normal, group, cross)
+    # Merge the split centre normals on the patties for a continuous crust.
+    for cx,cz in [(-76,24),(-39,69)]:
+        mask=(mesh[:,3]==roast)&(np.hypot(xyz[:,0]-cx,xyz[:,2]-cz)<3)
+        normal[mask]=[0,1,0]
+    normal /= np.maximum(1e-8,np.linalg.norm(normal,axis=1)[:,None])
+
+    ao,lamp=lighting(xyz,normal,triangles,len(xyz))
     # Quantized vertex streams; face indices follow the vertex data.
     out=struct.pack('<II',len(points),triangles.size)
     out+=np.round(xyz*128).astype('<i2').tobytes()
@@ -243,6 +267,7 @@ def bake():
     if len(out)%2: out+=bytes(1)
     out+=triangles.astype('<u2').tobytes()
     assert len(points)<65535 and np.isfinite(mesh).all()
+    out+=b''.join(portions(xyz,normal,triangles))
     Path('dinner.gz').write_bytes(gzip.compress(out,mtime=0))
     print(len(points), 'vertices,',len(faces),'triangles')
 

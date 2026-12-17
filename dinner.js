@@ -89,6 +89,12 @@ export function counterDinner(bytes, { cabinFrame, surface }, scene, state) {
     surface({ LODGE: 1, DINNER: 1 }, { side: T.DoubleSide }),
     places.length,
   )
+  // Each bite has a separate pair of lamp visibility and ambient occlusion
+  // values for the porcelain and gravy. Keep all three servings instanced.
+  const states = new T.DataTexture(take(Uint8Array, 3112 * 8 * 2), 1556, 16, T.RGFormat)
+  states.needsUpdate = true
+  plate.material.uniforms.biteLighting = { value: states }
+  plate.userData.liveShadow = true
   plate.material.uniforms.portions = {value: portions}
   plate.material.uniforms.playerFood = playerFood
   if(DEBUG)window.playerFood=playerFood

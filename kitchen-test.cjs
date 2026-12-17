@@ -173,6 +173,7 @@ assert.equal(tray.taken.size,1)
 resetProps()
 assert(!items[0].empty&&!items[1].empty)
 take(bowl,4)
+assert.equal(bowl.mesh.material.uniforms.emptyBowl.value,1)
 for(let i=0;i<tray.pieces.length;i++){
   const j=tray.pieces.length-1-i
   const box=new T.Box3()
@@ -187,13 +188,23 @@ for(let i=0;i<tray.pieces.length;i++){
   else eat(2)
 }
 assert(tray.empty)
+for(const id of tray.original.subarray(0,tray.pieces[0]))
+  assert(cookies.geometry.attributes.baked.getZ(id)>.95)
 resetProps()
+assert.equal(bowl.mesh.material.uniforms.emptyBowl.value,0)
 assert(!tray.empty&&tray.taken.size===0)
 assert.deepEqual(cookies.geometry.index.array,tray.original)
 console.log('Food servings, individual cookies, sink, wash, storage, retrieval and reset passed')
 const dinner=mocks['./dinner.js']
 dinner.counterDinner(read('dinner'),mocks['./geo.js'],scene,{value:0})
 dinner.mountMeals(register,local,()=>{},()=>{},hooks)
+const states=dinner.plate.material.uniforms.biteLighting.value.image.data
+assert.equal(states.length,3112*2*8)
+// Each of the 72 central well vertices should recover its light on the final bite.
+for(let j=1440;j<1512;j++){
+  const offset=2*(3112*7+j)
+  assert(states[offset]>100 && states[offset+1]>225)
+}
 dinner.serveNow()
 const guest=items.at(-3),woman=items.at(-2),player=items.at(-1)
 for(const o of [guest,woman]){

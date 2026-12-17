@@ -676,8 +676,9 @@ export function lodge(samples, sculpture, circuits, cookies) {
   table(0.138, 3.14, -7.855, 0.824, 0.564, 0.441)
   // Preserve the seeded layout of the remaining decor after removing five stems.
   for (let i = 0; i < 5 * (4 + 7 * 3); i++) rand()
-  const lunchStart=a.i.length
+  const lunchStart=a.i.length, toastFirst=a.p.length/3
   matpakke(a, 0.316, 3.581, -7.838)
+  const toastEnd=a.p.length/3
   record(a,lunchStart,"sandwich plate",{food:"brunost toast",pieces:[a.sandwichEnd-lunchStart]})
   for (let i = 0; i < 5; i++) rand() // Preserve the five former cup UV offsets.
   // Kitchen and dining wing
@@ -1202,6 +1203,16 @@ export function lodge(samples, sculpture, circuits, cookies) {
   mesh.renderOrder = -1
   if (samples) {
     if (circuits.length !== mesh.geometry.attributes.position.count) throw Error('Stale cabin light bake')
+    // The toast footprint is controlled by loafTaken. Do not also imprint
+    // the occupied lightmap on the porcelain shared by both states.
+    for(let i=toastFirst;i<toastEnd;i++){
+      if(mesh.geometry.attributes.surface.getW(i)!==107)continue
+      const up=mesh.geometry.attributes.normal.getY(i)
+      if(up<=0)continue
+      bake.light[i*3]=.23+.105*up
+      bake.light[i*3+1]=.019
+      bake.light[i*3+2]=.94
+    }
     // Replace the old bowl samples with soft overhead irradiance. The
     // portable shader switches to the destination room circuit on pickup.
     for(let i=pigStart;i<pigEnd;i++){

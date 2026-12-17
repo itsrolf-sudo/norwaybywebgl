@@ -75,6 +75,7 @@ function take(o,i){
   const part=extract(g,attr.array.subarray(first,last))
   attr.array.fill(attr.array[first],first,last)
   attr.addUpdateRange(first,last-first);attr.needsUpdate=true
+  if(o.food==='riskrem')mesh.material.uniforms.emptyBowl.value=1
   if(o.food==='pepperkake')settle(o)
   if(o.food==='brunost toast')U.loafTaken.value=1
   if(o.food==='marzipan pig')U.pigTaken.value=1
@@ -295,6 +296,7 @@ export function resetSnack(o){
   }
   if(o.fullHeight)o.h=o.fullHeight
   o.lastRay=null
+  if(o.food==='riskrem')o.mesh.material.uniforms.emptyBowl.value=0
   o.taken.clear();o.empty=false
   U.loafTaken.value=U.pigTaken.value=0
 }

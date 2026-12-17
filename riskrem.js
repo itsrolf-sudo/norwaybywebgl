@@ -55,7 +55,7 @@ export function riskrem(){
     piece(g,3)
   }
   const mat=new T.ShaderMaterial({
-    uniforms:{atlas:U.riskremMap,solar:U.solar,skyRatio:U.skyRatio,sunTint:U.sunTint},
+    uniforms:{emptyBowl:{value:0},atlas:U.riskremMap,solar:U.solar,skyRatio:U.skyRatio,sunTint:U.sunTint},
     vertexShader:`
       attribute float kind;
       varying float m;
@@ -70,7 +70,7 @@ export function riskrem(){
         gl_Position=projectionMatrix*viewMatrix*w;
       }`,
     fragmentShader:`
-      uniform sampler2D atlas;uniform vec3 skyRatio,sunTint;
+      uniform float emptyBowl;uniform sampler2D atlas;uniform vec3 skyRatio,sunTint;
       varying float m;
       varying vec3 P,N,V,S;
       varying vec2 st;
@@ -79,7 +79,7 @@ export function riskrem(){
         float gloss=.28,ao=1.;
         if(m<.5){
           if(st.y>1.)base=pow(texture2D(atlas,vec2(fract(st.x),(768.+st.y)/960.)).rgb,vec3(2.2));
-          ao=.29+.71*smoothstep(1.,34.,P.y);
+          ao=mix(.29+.71*smoothstep(1.,34.,P.y),.92,emptyBowl*step(10.,P.y));
         }else{
           vec4 food=texture2D(atlas,(P.xz*(6.16-.035*(P.y-14.))+384.)/vec2(768.,960.));
           float syrup=m<1.5?smoothstep(.09,.96,food.b):1.;

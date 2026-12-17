@@ -229,6 +229,11 @@ varying float plateCue;
 uniform vec2 portions;
 uniform float playerFood;
 attribute vec4 course;
+uniform highp sampler2D biteLighting;
+vec2 dishLight(int state){
+  if(state==0)return baked.rb;
+  return texelFetch(biteLighting,ivec2(gl_VertexID%1556,(state-1)*2+gl_VertexID/1556),0).rg;
+}
 #endif
 uniform vec3 tapAngles;
 uniform float flushPress;
@@ -259,8 +264,8 @@ void main(){
  vec3 nn=normal;
  #ifdef USE_INSTANCING
  #ifdef DINNER
+ float portion=gl_InstanceID==0?portions.x:gl_InstanceID==1?portions.y:playerFood;
  if(surface.w!=51.){
-   float portion=gl_InstanceID==0?portions.x:gl_InstanceID==1?portions.y:playerFood;
    if(portion<1.){
      float scale=1.-smoothstep(course.z,course.w,8.*(1.-portion));
      vec3 pivot=vec3(course.x,10.,course.y)*.001;
@@ -329,6 +334,13 @@ void main(){
    a.w=3.;
  }
  #ifdef DINNER
+ #ifdef USE_INSTANCING
+ if(gl_VertexID<3112 && portion<1.){
+   float bite=clamp(8.*(1.-portion),0.,8.);
+   int lower=int(floor(bite));
+   irradiance.rb=mix(dishLight(lower),dishLight(int(ceil(bite))),smoothstep(0.,1.,fract(bite)));
+ }
+ #endif
  dishPosition=position;
  plateCue=gl_InstanceID==0?guidance.x:gl_InstanceID==1?guidance.y:0.;
  vec2 roomXZ=mat2(.924909,-.380188,.380188,.924909)*(w.xz-vec2(6.32,-19.6));
