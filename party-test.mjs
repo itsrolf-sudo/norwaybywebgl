@@ -1,0 +1,142 @@
+// Headless integration of the shipped skins, clips, navigation and event.
+// Substitute texture upload, audio playback and the post-patio starting poses.
+import fs from 'node:fs'
+import assert from 'node:assert/strict'
+import * as T from 'three'
+import { GLTFLoader as Loader } from 'three/addons/loaders/GLTFLoader.js'
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+const read = (file) =>
+  fs
+    .readFileSync(file + '.js', 'utf8')
+    .replace(/^import .*$/gm, '')
+    .replace(/^export /gm, '')
+const obstacles = JSON.parse(fs.readFileSync('party-floor.json'))
+const nav = read('companion').split('export async function companion')[0].split('async function companion')[0]
+const events = []
+let ready
+class GLTFLoader extends Loader {
+  async loadAsync(name) {
+    const b = fs.readFileSync(name),
+      len = b.readUInt32LE(12)
+    const j = JSON.parse(b.subarray(20, 20 + len))
+    if (name === 'party.glb') assert(j.images.every((i) => i.mimeType === 'image/ktx2'))
+    delete j.textures
+    delete j.images
+    j.materials = [{}]
+    b.fill(32, 20, 20 + len)
+    b.write(JSON.stringify(j), 20)
+    const gltf = await this.parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.length), '')
+    if (name === 'party.glb') setImmediate(ready)
+    return gltf
+  }
+}
+const simulate = new (Object.getPrototypeOf(async () => {}).constructor)(
+  'T',
+  'GLTFLoader',
+  'MeshoptDecoder',
+  'fs',
+  'assert',
+  'obstacles',
+  'events',
+  'scenario',
+  `
+const DEBUG=false, resources=new Proxy({},{get:(_,k)=>k}),fetch=async name=>new Response(fs.readFileSync(name))
+const noop=()=>{},gl={compileAsync:noop,initTexture:noop},scene=new T.Scene(),camera=new T.PerspectiveCamera(72,1.8,.05,500)
+class KTX2Loader{setWorkerLimit(){return this} detectSupport(){return this} dispose(){}}
+const U={roomLights:{value:{x:1,y:1}},tm:{value:0}}
+const floorItems=[],revision=0,rounds=[],a9Scale=1.38,ground=()=>-.86,television={on:true}
+const world=(x,y,z)=>new T.Vector3(x,y,z).applyMatrix4(cabinFrame)
+const local=(x,y,z)=>new T.Vector3(x,y,z).applyMatrix4(cabinFrame.clone().invert())
+const cabinFrame=new T.Matrix4().makeRotationY(-.39).setPosition(6.32,0,-19.6)
+const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),sm=(a,b,x)=>clamp((x-a)/(b-a))**2*(3-2*clamp((x-a)/(b-a)))
+const navigation=(()=>{${nav};return navigation})()
+const guestBreath=()=>noop,cabinSkin=noop,walkSound=noop,voicePose=()=>0,advanceEvening=noop,playDisposal=noop,dine=noop,servingDialogue=()=>noop
+let speakerOn=scenario.on,speakerStops=0,starts=0
+const toggleSpeaker=()=>{speakerOn=true;starts++}
+const exchange=(people,id)=>events.push([clock,id,people.map(g=>g.i)])
+${read('guest-prints')}
+${read('seating')}
+const {guestGeometry,shadowInView,setGuestCasters}=(()=>{${read('guest-shadows')};return {guestGeometry,shadowInView,setGuestCasters}})()
+const {christmasVisit,poseSanta}=(()=>{${read('party')};return {christmasVisit,poseSanta}})()
+${read('family')}
+await prepare()
+requested=true;dialogueStage=11;clock=200
+for(const g of guests){
+ g.active=g.inside=true;g.settle=1;g.anchor=g.target.clone();g.route=[]
+ g.p.copy(g.seat);g.p.y=g.anchor.y
+ if(g.i!==2){
+  g.returning=true
+  g.meal={done:true,wineOnly:true,spine:g.model.getObjectByName('Spine'),morsel:new T.Mesh()}
+ }
+}
+const dt=scenario.dt,player=point(-2.7,-.65)
+camera.position.copy(world(player.x,1.65,player.z))
+camera.lookAt(world(1,1,-1))
+let slide=0,start,off=false,watched=false,closest=10
+partyProgress(true,false)
+await scenario.ready
+assert.equal(party.state,'WAITING_FOR_TROLL')
+for(let frame=0;frame<140/dt;frame++){
+ partyProgress(true,true)
+ if(scenario.block)player.set(clock>scenario.until?-2.7:scenario.block[0],0,clock>scenario.until?-.65:scenario.block[1])
+ const door=advanceFamily(dt,player,0,slide,clock>204&&clock<207?point(2.95,15):null,null)
+ slide=clamp(slide+dt*(door?2.9:-1.85))
+ const now=party.state
+ if(scenario.exitBlock && now==='LEAVING')player.set(3.7,0,5)
+ if(party.dancing())start??=clock
+ if(guests.every(g=>g.watch==='watch'))watched=true
+ const actors=movingFamily()
+ if((scenario.duration===38 && party.dancing()) || (now==='LEAVING' && actors[3]?.blend<1)){
+  const g=actors[3], age=clock-start
+  const dance=(age+1e-7)%23<8
+  assert.equal(g.action,now==='LEAVING'?0:dance?1:2)
+  // Check the lowest point of the whole skin against the sampled support
+  // vertices during each crossfade, and over a complete spin.
+  if(now==='LEAVING' || age<.55 || (age>7.99&&age<9.6) || (age>22.99&&age<23.55)){
+   let minY=Infinity
+   const v=new T.Vector3()
+   for(let j=0;j<g.high.attributes.position.count;j++)minY=min(minY,g.mesh.getVertexPosition(j,v).y)
+   assert(abs(minY+g.model.position.y)<.03,'ground error '+(minY+g.model.position.y)+' at '+age)
+  }
+ }
+ for(const a of actors)for(const b of actors)if(a!==b&&abs(a.p.y-b.p.y)<1.2)closest=min(closest,distance(a.p,b.p))
+ if(!off && (scenario.early?now===scenario.early:clock-start>=scenario.duration)){
+   off=true;speakerOn=false;speakerStops++
+   if(scenario.restart)speakerOn=true
+ }
+ if(now==='COMPLETED'&&guests.every(g=>g.settle===1&&!g.watch))break
+}
+console.log(scenario.duration??scenario.early,party.state,closest); if(party.state!=='COMPLETED'||guests.some(g=>g.settle!==1))console.log(events, movingFamily().map(g=>[g.watch,g.settle,g.p.toArray(),g.route.length]))
+assert.equal(party.state,'COMPLETED')
+assert(guests.every(g=>g.settle===1&&!g.watch&&distance(g.p,g.seat)<.01))
+assert(closest>.50)
+assert.equal(starts,scenario.on?0:1)
+if(scenario.early==='ENTERING_CABIN')assert.equal(events.length,0)
+partyProgress(true,true)
+assert.equal(party.state,'COMPLETED')
+if(scenario.duration>24){
+ assert(watched)
+ assert.deepEqual(events.map(e=>e[1]),[18,20,19,19,19])
+ assert.deepEqual(events[1][2],[0,1])
+ for(const [i,t] of [8,23,31].entries())assert(abs(events[i+2][0]-start-t)<dt*1.1)
+}
+resetFamily()
+assert.equal(party.state,'WAITING_FOR_TROLL')
+`,
+)
+for (const scenario of [
+  { dt: 1 / 30, on: true, duration: 1 },
+  { dt: 1 / 30, on: true, duration: 6 },
+  { dt: 1 / 30, on: true, duration: 4, block: [0, 0], until: 224 },
+  { dt: 1 / 30, on: true, duration: 8.25, block: [1.37, -1.12], until: 230 },
+  { dt: 0.04, on: true, duration: 20, block: [-1.6, -1.76], until: 257 },
+  { dt: 1 / 30, on: false, duration: 38 },
+  { dt: 0.04, on: true, duration: 12, restart: true },
+  { dt: 1 / 60, on: true, early: 'WALKING_TO_SPEAKER' },
+  { dt: 1 / 30, on: true, early: 'ENTERING_CABIN' },
+  { dt: 1 / 30, on: true, duration: 10, exitBlock: true },
+]) {
+  events.length = 0
+  scenario.ready = new Promise((r) => (ready = r))
+  await simulate(T, GLTFLoader, MeshoptDecoder, fs, assert, obstacles, events, scenario)
+}

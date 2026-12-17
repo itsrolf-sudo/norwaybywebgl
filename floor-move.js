@@ -145,6 +145,8 @@ function fits(o,x,z,y,w,d,upper,p,cat){
     if(abs(x+4.245)<w+.74&&z-d< -8.37||abs(x+8.1)<w+.36&&abs(z+1.76)<d+.34||
        abs(x-3.95)<w+.7&&abs(z+10.06)<d+.45||abs(x-5)<w+.58&&abs(z+10.9)<d+.55||
        abs(x-5.7)<w+.57&&abs(z+10.21)<d+.5||abs(x-.59)<w+.25&&abs(z+10.62)<d+.53)return false
+    // Keep the measured 1.03 m spin radius clear of dropped parcels and luggage.
+    if(hypot(max(0,abs(x-1.28)-w),max(0,abs(z+1.12)-d))<1.06)return false
     const robot=U.robotPose.value
     if(abs(x-robot.x)<w+.24&&abs(z-robot.y)<d+.24)return false
   }else{
@@ -157,7 +159,7 @@ function fits(o,x,z,y,w,d,upper,p,cat){
   if(!clear(x,z,y,w,d,o))return false
   for(const c of routes)if(abs(c.y-y)<.6&&near(c,.285))return false
   for(const g of movingFamily()||[])if(g.active){
-    if(abs(g.p.y-y)<1.1&&near(g.p,.45))return false
+    if(abs(g.p.y-y)<1.1&&near(g.p,g.action?1.26:.45))return false
     for(const c of g.route)if(abs(c.y-y)<.7&&near(c,.29))return false
   }
   return true

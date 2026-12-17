@@ -377,10 +377,10 @@ export const finish =
   screen +
   `
 uniform sampler2DShadow guestDepth;
-uniform mat4 guestMatrix[3];
-uniform vec4 guestCenter[3], guestLight[3];
+uniform mat4 guestMatrix[4];
+uniform vec4 guestCenter[4], guestLight[4];
 uniform float guestActive;
-uniform vec4 guestFeet[6],guestRest[3];
+uniform vec4 guestFeet[8],guestRest[4];
 // Resolve contact against visible depth instead of a floating floor card.
 // The two foot frames are independent even on separate stair treads.
 float guestContact(int i,vec3 p,vec3 delta){
@@ -405,7 +405,8 @@ float guestContact(int i,vec3 p,vec3 delta){
 // competes for samplers with the cabin's material and baked-light textures.
 float guestVisibility(vec3 p,vec3 n){
  float cover=0.;
- for(int i=0;i<3;i++){
+ float rows=float(textureSize(guestDepth,0).y)/float(textureSize(guestDepth,0).x);
+ for(int i=0;i<4;i++){
   vec4 center=guestCenter[i];
   if(center.w<=0.)continue;
   vec3 diff=p-center.xyz;
@@ -426,7 +427,7 @@ float guestVisibility(vec3 p,vec3 n){
   vec3 uv=(guestMatrix[i]*vec4(q,1.)).xyz*.5+.5;
   if(any(greaterThan(abs(uv-.5),vec3(.478))))continue;
   uv.z-=.00029+.039*texel;
-  uv.xy=uv.xy*vec2(light.w,light.w/3.)+vec2(0.,float(i)/3.);
+  uv.xy=uv.xy*vec2(light.w,light.w/rows)+vec2(0.,float(i)/rows);
   float blocked;
   if(light.w<.99){
     blocked=1.-texture(guestDepth,uv);
@@ -436,8 +437,8 @@ float guestVisibility(vec3 p,vec3 n){
     float radius=(.0036+.007*smoothstep(.65,3.5,range2))*(1.+.42*penumbra);
     vec3 tangent=cross(n,abs(n.y)<.85?vec3(0,1,0):vec3(1,0,0));
     vec3 s=normalize(tangent)*radius;
-    vec3 a=(guestMatrix[i]*vec4(s,0.)).xyz*vec3(.5,1./6.,.5);
-    vec3 b=(guestMatrix[i]*vec4(cross(n,s),0.)).xyz*vec3(.5,1./6.,.5);
+    vec3 a=(guestMatrix[i]*vec4(s,0.)).xyz*vec3(.5,.5/rows,.5);
+    vec3 b=(guestMatrix[i]*vec4(cross(n,s),0.)).xyz*vec3(.5,.5/rows,.5);
     blocked=1.-.25*(texture(guestDepth,uv+a)+texture(guestDepth,uv-a)
                        +texture(guestDepth,uv+b)+texture(guestDepth,uv-b));
   }

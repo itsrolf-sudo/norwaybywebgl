@@ -169,6 +169,15 @@ export async function audio(toggle = false) {
   initiated = true
   enabled = !enabled
   if (!ctx) init()
+  // Safari requires the element's first play to originate in a gesture.
+  // Unlock the same A9 element silently on entry for later NPC playback.
+  if (!player) {
+    player = new Audio(resources['music-for-speaker.mp3'])
+    player.muted = true
+    player.play().then(() => {
+      if (!speakerOn) { player.pause(); player.currentTime = 0 }
+    }).catch(() => {})
+  }
   if (enabled && soundtrack.paused) soundtrack.play().catch(console.warn)
   if (ctx.state === 'suspended') await ctx.resume()
   master.gain.setTargetAtTime(enabled ? 0.75 : 0, ctx.currentTime, 0.093)
@@ -314,12 +323,15 @@ export function runningWater(position, id, spa=false) {
 }
 
 
-let player
+let player, speakerConnected=false
 export let speakerOn = false
+export let speakerStops = 0
 export function toggleSpeaker(position) {
   if (!ctx) init()
-  if (!player) {
-    player = new Audio(resources['music-for-speaker.mp3'])
+  if (!speakerConnected) {
+    player ??= new Audio(resources['music-for-speaker.mp3'])
+    speakerConnected = true
+    player.muted = false
     player.loop = true
     const pan = ctx.createPanner()
     pan.refDistance = 1.4
@@ -332,6 +344,7 @@ export function toggleSpeaker(position) {
   if (speakerOn) {
     player.pause()
     player.currentTime = 0
+    speakerStops++
     speakerOn = false
     music.gain.setTargetAtTime(0.18, ctx.currentTime, 0.35)
     return
@@ -341,6 +354,7 @@ export function toggleSpeaker(position) {
   music.gain.setTargetAtTime(0, ctx.currentTime, 0.12)
   player.play().catch(error => {
     if (error.name === 'AbortError') return
+    speakerStops++
     speakerOn = false
     music.gain.setTargetAtTime(0.18, ctx.currentTime, 0.35)
     console.warn(error)
@@ -652,7 +666,7 @@ export function exchange(guests, first, valid, notBefore) {
       musicBus.gain.setTargetAtTime(0.55, ctx.currentTime, 0.1)
       try {
         await line(guests[0], first, first >= 12 ? 0 : notBefore ? Math.max(.08, notBefore - performance.now() / 1000) : first === 8 ? .42 : first === 6 ? .48 : first >= 5 ? .16 : first === 2 ? 0.22 : 0.025)
-        if (day===audioDay && guests.length > 1) await line(guests[1], first + 1, first === 8 ? 0.52 : first === 0 ? 0.38 : 0.26)
+        if (day===audioDay && guests.length > 1 && (!valid || valid())) await line(guests[1], first + 1, first === 8 ? 0.52 : first === 0 ? 0.38 : 0.26)
       } finally {
         if(day!==audioDay)return
         if (response) responsePending = false

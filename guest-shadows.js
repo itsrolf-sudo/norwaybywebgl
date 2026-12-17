@@ -81,11 +81,11 @@ function lighting(g,U,tile,dt) {
   tile.power+=blend*(Math.min(.57,strength)-tile.power)
 }
 const up=new T.Vector3(0,1,0)
-const rows=fn=>Array.from({length:3},fn)
+const rows=fn=>Array.from({length:4},fn)
 export function guestUniforms(fallback) {
   return {
     guestDepth:fallback, guestActive:0,
-    guestFeet:Array.from({length:6},()=>new T.Vector4()),guestRest:rows(()=>new T.Vector4()),
+    guestFeet:Array.from({length:8},()=>new T.Vector4()),guestRest:rows(()=>new T.Vector4()),
     guestMatrix:rows(()=>new T.Matrix4()),
     guestCenter:rows(()=>new T.Vector4()),
     guestLight:rows(()=>new T.Vector4())
@@ -107,16 +107,16 @@ export function loseGuestAtlas(){
   atlas=null
   for(const tile of tiles)tile.valid=false
 }
-function allocate(s) {
-  const depth=new T.DepthTexture(s,3*s,T.UnsignedShortType)
+function allocate(s,rows) {
+  const depth=new T.DepthTexture(s,rows*s,T.UnsignedShortType)
   depth.compareFunction=T.LessEqualCompare
   depth.minFilter=depth.magFilter=T.LinearFilter
-  const rt=new T.WebGLRenderTarget(s,3*s,{format:T.RedFormat,depthTexture:depth})
+  const rt=new T.WebGLRenderTarget(s,rows*s,{format:T.RedFormat,depthTexture:depth})
   rt.scissorTest=true
   return rt
 }
 const ankle=new T.Vector3(),forward=new T.Vector3()
-const soleHeight=[.128,.134,.146]
+const soleHeight=[.128,.134,.146,.12]
 function updateContacts(g,U){
   const rest=U.guestRest.value[g.i]
   for(let side=0;side<2;side++){
@@ -176,6 +176,9 @@ export function renderGuestShadows(gl,U,camera,limited) {
     if(U.shadowTex)U.guestDepth.value=U.shadowTex.value
     return
   }
+  const count=family.length>3?4:3
+  if(atlas && atlas.height!==atlas.width*count)loseGuestAtlas()
+  U.guestCenter.value[3].w=0
   for(const g of family){
     const i=g.i, tile=tiles[i], info=U.guestCenter.value[i]
     info.w=0
@@ -183,7 +186,7 @@ export function renderGuestShadows(gl,U,camera,limited) {
     const center=g.bounds.center
     const d=camera.position.distanceTo(center)
     if(d>=30){tile.valid=false;continue}
-    atlas??=allocate(limited?320:512)
+    atlas??=allocate(limited?320:512,count)
     const scale=d<(tile.size===atlas.width?9:8)?1:d<17?.5:.25
     const size=scale*atlas.width
     // Reuse the last tile when both the pose and root are unchanged.

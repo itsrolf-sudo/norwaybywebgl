@@ -40,7 +40,7 @@ const gl={compileAsync:async()=>{},getRenderTarget(){},setRenderTarget(){},rende
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(46,2,.055,16500)
 const code=fs.readFileSync('troll.js','utf8').replace(/^import .*$/gm,'').replaceAll('export ','')
 const test=new Function('T','U','camera','scene','gl','MeshoptDecoder','GLTFLoader','KTX2Loader','fetch',
-  'const mountainBreath=()=>{},trollShadow="",resources={};'+code+';return {hasSpawned,encounter,resetEncounter,center,ready:()=>pending}')(
+  'const mountainBreath=()=>{},trollShadow="",resources={};'+code+';return {hasSpawned,hasDeparted,encounter,resetEncounter,center,ready:()=>pending}')(
   T,U,camera,scene,gl,MeshoptDecoder,Loader,Basis,async()=>new Response(lod))
 function tick(t,phase,face=true,guests){
   U.dusk.value=phase
@@ -94,13 +94,16 @@ for(let cycle=0;cycle<3;cycle++){
   assert.equal(U.trollFade.value,1)
   tick(186,1,true,pair)
   assert.equal(U.trollFade.value,.5)
+  assert(!test.hasDeparted())
   const before=draws
   tick(192,1,cycle!==1,pair)
+  assert(test.hasDeparted())
   tick(360,1,true,pair)
   assert.equal(draws,before)
   assert(!vapor.visible && !model.visible && U.trollFade.value===0)
   assert(test.hasSpawned())
   test.resetEncounter()
+  assert(!test.hasDeparted())
   assert(!test.hasSpawned())
   assert(!model.visible&&U.trollFade.value===0)
 }

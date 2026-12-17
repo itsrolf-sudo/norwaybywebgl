@@ -1,3 +1,4 @@
+import { christmasVisit, poseSanta } from './party.js'
 import {plantCrossing,printBoot,updateBootprints} from './guest-prints.js'
 import {guestGeometry,shadowInView,setGuestCasters} from './guest-shadows.js'
 import { placements } from './vaughn.js'
@@ -23,7 +24,9 @@ import { navigation, cabinSkin } from './companion.js'
 const { sin, cos, hypot, atan2, min, max, abs, PI } = Math
 let requestSeconds = servingDialogue(exchange)
 const playerView = new T.Vector3()
-let initialGuests
+let initialGuests,company
+let party=christmasVisit()
+export function partyProgress(spawned,gone){party.progress(spawned,gone)}
 let dialogueStage = 0,
   retries = 0,
   loading,
@@ -385,17 +388,17 @@ export function familyBlocks(p, h, playerStep = false) {
     boyContact = true
     exchange([boy], 4)
   }
-  return guests?.some((g) => g.active && abs(g.p.y - h) < 1.4 &&
-    (distance(g.p,p) < .46 || (g.shins && distance(g.shins,p) < .39)))
+  return (company||guests)?.some((g) => g.active && abs(g.p.y - h) < 1.4 &&
+    (distance(g.p,p) < (g.action ? 1.19 : .46) || (g.shins && distance(g.shins,p) < .39)))
 }
 // Test the swept step, including the space a guest is moving into at a chair.
-export const movingFamily = () => requested ? guests : null
+export const movingFamily = () => requested ? (company||guests) : null
 export function guestInWay(p, x, z) {
   if (!requested || !guests) return false
-  for (const g of guests) {
+  for (const g of company||guests) {
     if (!g.active || abs(g.p.y - p.y) > .65) continue
     const d = hypot(x - g.p.x, z - g.p.z)
-    if (d < .44 && d < distance(p, g.p)) return true
+    if (d < (g.action ? 1.17 : .44) && d < distance(p, g.p)) return true
     if (g.shins) {
       const gap = hypot(x - g.shins.x, z - g.shins.z)
       if (gap < .36 && gap < distance(p,g.shins)) return true
@@ -409,8 +412,9 @@ export function guestInWay(p, x, z) {
 function passOutside(g, player) {
   const p = g.p
   if (p.z < 1.4 || distance(p, player) > .65 || g.bypass) return
+  const direction=g.leaving?1:-1
   for (const sign of [-1,1]) {
-    const end = point(player.x + sign * .79, player.z - .48)
+    const end = point(player.x + sign * .79, player.z + direction*.48)
     const start = point(end.x, p.z)
     let clear = true
     for (let j = 1; j <= 14 && clear; j++) {
@@ -425,7 +429,7 @@ function passOutside(g, player) {
         o.hi > 0 && o.low < 1.6 && abs(q.x-o.x)<o.w+.27 && abs(q.z-o.z)<o.d+.27)) clear = false
     }
     if (!clear) continue
-    while (g.route.length > 1 && g.route[0].z >= end.z) g.route.shift()
+    while (g.route.length > 1 && (g.route[0].z-end.z)*direction<=0) g.route.shift()
     g.route.unshift(start,end)
     g.bypass = end
     break
@@ -480,7 +484,62 @@ function leavePatio(g,player,h){
   for(const foot of g.stance)foot.cycle=-1
   g.waitingPath=!diningRoute(g,n=>abs(h-n.y)<1.45 && distance(n,player)<(n.z>0 ? .518 : .56)) && !diningRoute(g)
 }
+// Reuse the seated approach in reverse. The audience leaves the doorway
+// clear and is spaced along the west side of the living room.
+const watching=[[-1.56,-1.76],[-.67,-2.48],[-.51,-.88]]
+function visitRoute(g,avoid){
+  const restrict=n=>avoid?.(n) || (g.i!==2 && (n.y>0 || (n.x>-4.49 && n.x<-3.48 && n.z<-1.93)))
+  if(g.leaving){
+    const indoors=g.p.z<0 && (abs(g.p.x)>.57 || g.p.z<-.7)
+    const approach=indoors ? nav.path(g.p,threshold,restrict) : []
+    if(indoors && !approach?.length)return false
+    const exit=g.path.slice().reverse().filter(q=>q.z>g.p.z+.08 && q.z>0)
+    exit.push(local(0,0,0),point(1.4,24),point(1.2,29))
+    g.target=exit.at(-1)
+    g.route=approach.concat(exit)
+    g.inside=g.p.z<0
+    return true
+  }
+  if(g.santa)g.target=g.atSpeaker?point(1.28,-1.12):point(3.32,-1.12)
+  const path=nav.path(g.p,g.target,restrict)
+  if(!path?.length && distance(g.p,g.target)>.21)return false
+  g.route=path||[]
+  g.inside=true
+  return true
+}
+function audience(g){
+  if(party.dancing()){
+    if(!g.watch && g.settle===1 && (g.i===2 || (g.returning && (g.meal?.wineOnly || g.meal?.departed) &&
+       (g.meal.done || g.meal.t<0) && !g.meal.held))){
+      g.watch='react'
+      g.riseAt=clock+[.14,2.17,.55][g.i]
+    }
+    if(g.watch==='react' && g.rising && !g.settle){
+      g.riseAt=g.anchor=g.shins=null
+      g.rising=false
+      g.watch='approach'
+      g.target=point(...watching[g.i])
+      g.speed=g.wait=g.retryAt=0
+      g.waitingPath=!visitRoute(g)
+    }
+    if(g.watch==='approach' && !g.waitingPath && !g.route.length)g.watch='watch'
+  }else if(g.watch && g.watch!=='return'){
+    // An interrupted rise reverses in the same chair, even on frame one.
+    g.riseAt=null
+    g.rising=false
+    g.watch='return'
+    g.target=initialGuests[g.i].target
+    if(!g.settle){
+      g.anchor=null
+      g.route=[]
+      g.speed=g.wait=g.retryAt=0
+      g.waitingPath=!visitRoute(g)
+    }
+  }
+  if(g.watch==='return' && g.settle===1)g.watch=null
+}
 function routeInside(g, avoid) {
+  if(g.santa || g.watch)return visitRoute(g,avoid)
   if(g.returning)return diningRoute(g,avoid)
   if(g.patio)return patioRoute(g,avoid)
   const path = nav.path(g.p, g.target, g.lounge
@@ -520,12 +579,13 @@ function climb(g, inside) {
       c = foot.getWorldPosition(new T.Vector3())
     const thigh = a.distanceTo(b),
       shin = b.distanceTo(c)
-    const phase = (progress + side + 2) % 2
+    const descending=cos(g.yaw)>0
+    const phase = ((descending?steps-progress:progress) + side + 2) % 2
     const lift = clamp(phase - 1)
-    const planted = progress - phase + 0.5 + 2 * lift * lift * (3 - 2 * lift)
+    const planted = progress + (descending?-1:1)*(-phase + 0.5 + 2 * lift * lift * (3 - 2 * lift))
     const target = c
       .clone()
-      .addScaledVector(forward, (planted - progress) * run - 0.04 - c.clone().sub(origin).dot(forward))
+      .addScaledVector(forward, (planted - progress) * (descending?-run:run) - 0.04 - c.clone().sub(origin).dot(forward))
     target.y = (inside ? 0 : -5 * rise) + (planted + 0.5) * rise + 0.12 * g.scale + 0.12 * sin(PI * lift)
     target.lerp(c, 1 - weight)
     plant([hip, knee, foot], target, forward, a, b, c, thigh, shin)
@@ -672,7 +732,7 @@ function sofaPose(g, phase) {
 const toCabin=cabinFrame.clone().invert()
 function update(g, dt, player, h, slide, cat, robot) {
   if (g.meal?.departed && !g.returning && !g.lounge && !g.settle) leaveTable(g)
-  if(g.rising && !g.settle){
+  if(!g.watch && g.rising && !g.settle){
     if(g.patio)leavePatio(g,player,h)
     else leaveSofa(g)
   }
@@ -692,13 +752,14 @@ function update(g, dt, player, h, slide, cat, robot) {
   if (next && distance(next, p) < (g.route.length === 1 ? 0.035 : g.inside ? 0.081 : 0.19)) {
     if (next === g.bypass) g.bypass = null
     g.route.shift()
-    if (!g.route.length && !g.inside) routeInside(g)
+    if (!g.route.length && !g.inside && !g.leaving) g.waitingPath=!routeInside(g) && !g.route.length
     next = g.route[0]
   }
   const stair = p.x < -3.48 && p.x > -4.49 && p.z < -1.93 && p.z > -6.5
   const porch = p.z > 3.95 && p.z < 5.94
   const gap = next ? distance(next, p) : 0
-  const heading = next ? bearing(g, stair || porch ? 0.32 : 0.6) : (g.patio ? g.chairYaw : g.lounge ? -PI / 2 : i === 2 ? .43 : -g.side * PI / 2)
+  const watchingNow=g.watch==='watch'||(g.watch==='approach'&&!next)
+  const heading = watchingNow ? atan2(1.28-p.x,-1.12-p.z) : g.santa && !next ? (g.leaving?0:-PI/2) : next ? bearing(g, stair || porch ? 0.32 : 0.6) : (g.patio ? g.chairYaw : g.lounge ? -PI / 2 : i === 2 ? .43 : -g.side * PI / 2)
   const delta = wrap(heading - g.yaw)
   // Damped yaw. The head leads the shoulders into the bend.
   const rate = clamp(7 * delta, -2.65, 2.65)
@@ -706,7 +767,7 @@ function update(g, dt, player, h, slide, cat, robot) {
   g.yaw += g.turnRate * dt
   g.lead = T.MathUtils.damp(g.lead, clamp(delta, -0.6, 0.6), 9, dt)
   if (next) {
-    const pace = stair ? 0.72 : porch ? 0.9 : [1.32, 1.26, 1.14][i]
+    const pace = stair ? 0.72 : porch ? 0.9 : [1.32, 1.26, 1.14,1.245][i]
     const steering = bearing(g, min(gap * 1.5, stair || porch ? 0.085 : g.inside ? 0.132 : 0.32))
     const bend = abs(wrap(heading - steering))
     const turn = 1 - 0.39 * sm(0.18, 1.2, bend) - 0.35 * sm(0.45, 1.55, abs(delta))
@@ -726,29 +787,37 @@ function update(g, dt, player, h, slide, cat, robot) {
     check(player, .51, h)
     check(cat, .43)
     check(robot, .41)
-    for (const other of guests) {
+    for (const other of company||guests) {
       if (other === g || !other.active) continue
-      check(other.p, other.i === 2 || i === 2 ? .53 : .61)
+      check(other.p, other.action ? 1.32 : other.i === 2 || i === 2 ? .53 : .61)
       if (other.shins) check(other.shins, .40)
     }
-    if (g.patio && slide < .85 && p.z<0 && dz>0)free=min(free,max(0,-p.z-.42))
-    if (!g.patio && slide < .85 && p.z >= 0) free = min(free, max(0, p.z - .54))
-    const pivot = (g.lounge || g.returning) ? 1 - sm(.65, 1.6, abs(delta)) : 1
+    if ((g.patio || g.leaving) && slide < .85 && p.z<0 && dz>0)free=min(free,max(0,-p.z-.42))
+    if (!g.patio && !g.leaving && slide < .85 && p.z >= 0) free = min(free, max(0, p.z - .54))
+    const pivot = (g.lounge || g.returning || g.santa || g.watch) ? 1 - sm(.65, 1.6, abs(delta)) : 1
     const desired = min(pace * turn * braking * pivot, Math.sqrt(4.6 * free))
     g.speed += clamp(desired - g.speed, -3.6 * dt, 2.15 * dt)
     const step = min(gap, dt * g.speed, free)
     if (free < .015) {
       g.wait += dt
-      if (g.wait > .65 && !g.inside && clock >= g.retryAt) {
-        passOutside(g,player)
+      if (g.wait > .65 && (!g.inside || (g.leaving && abs(p.z)<1.5)) && clock >= g.retryAt) {
+        if(g.santa && abs(player.z)<.45 && abs(player.x)<.58 && abs(p.z)<1.5 && !g.bypass){
+          // Pass a stationary observer in the open half of the slider.
+          const side=player.x>0?-.55:.55
+          const direction=g.leaving?1:-1
+          const end=point(side,player.z+direction*.66)
+          while(g.route.length && direction*(g.route[0].z-end.z)<0)g.route.shift()
+          g.route.unshift(point(side,p.z),end)
+          g.bypass=end
+        }else passOutside(g,player)
         g.retryAt = clock + .7
       }
       if (g.wait > (cat && distance(p,cat)<.48 ? 1.5 : .55) && g.inside && !stair && clock >= g.retryAt) {
         routeInside(g, n => (abs(n.y - h)<1.45 && distance(n,player)<((g.patio || g.returning) && n.z>0 ? .518 : .56)) ||
           (cat && abs(n.y - cat.y) < .7 && distance(n, cat) < .49) ||
           (robot && n.y < .7 && distance(n, robot) < .47) ||
-          guests.some(o => o !== g && o.active && abs(n.y - o.p.y) < 1.25 &&
-            (distance(n,o.p) < .66 || (o.shins && distance(n,o.shins) < .45))))
+          (company||guests).some(o => o !== g && o.active && abs(n.y - o.p.y) < 1.25 &&
+            (distance(n,o.p) < (o.action?1.36:.66) || (o.shins && distance(n,o.shins) < .45))))
         g.retryAt = clock + .7
       }
     } else {
@@ -769,6 +838,9 @@ function update(g, dt, player, h, slide, cat, robot) {
       )
         walkSound(p.z <= 6, world(p.x, p.y, p.z))
     }
+  } else if (g.santa || watchingNow) {
+    g.speed=0
+    if(!g.action)g.travel+=abs(g.turnRate)*dt*.16/g.cycle
   } else if (g.riseAt != null) {
     const clear=!nearPlayer(g.anchor) && !(cat && abs(cat.y-p.y)<.65 && distance(cat,g.anchor)<.47)
       && !(robot && distance(robot,g.anchor)<.43)
@@ -776,10 +848,10 @@ function update(g, dt, player, h, slide, cat, robot) {
     if(clock>=g.riseAt && clear && dt>0){
       if(!g.rising){
         g.rising=true
-        if(i===1 && !g.patio)exchange([g],15)
+        if(i===1 && !g.patio && !g.watch)exchange([g],15)
       }
       g.settle=max(0,g.settle-dt*(i ? .46 : .42))
-      p.lerpVectors(g.anchor,seat,sm(.09,.86,g.settle))
+      p.lerpVectors(g.anchor,seat,g.watch?(i===2?sm(0,1,g.settle):sm(.035,.455,g.settle)):sm(.09,.86,g.settle))
       p.y=g.anchor.y
     }
   } else if (g.meal?.departed && !g.returning && !g.lounge) {
@@ -814,7 +886,14 @@ function update(g, dt, player, h, slide, cat, robot) {
     p.lerpVectors(g.anchor, seat, g.lounge ? sm(.09,.86,g.settle) : i === 2 ? t : sm(0.035, 0.455, g.settle))
     p.y = g.anchor.y
   }
-  g.rest = T.MathUtils.damp(g.rest, next && g.wait > .08 && !stair && !porch ? 1 : 0, 9, dt)
+  if(g.santa){
+    if(g.leaving && p.z>=0)g.inside=false
+    poseSanta(g,dt,clock,frustum)
+    const print=p.z>6?plantCrossing(travelBefore,g.travel):-1
+    if(print>=0)printBoot(g,print,toCabin,U.tm.value)
+    return
+  }
+  g.rest = T.MathUtils.damp(g.rest, watchingNow || next && g.wait > .08 && !stair && !porch ? 1 : 0, 9, dt)
   const phase = g.settle
   const dining = i < 2 && !g.lounge && phase > 0
   const t = g.lounge ? sm(.23,.84,phase) : dining ? sm(0.49, 0.87, phase) : phase * phase * (3 - 2 * phase)
@@ -830,7 +909,7 @@ function update(g, dt, player, h, slide, cat, robot) {
   g.elapsed += dt
   const d = center.distanceTo(camera.position)
   g.voice.press.value=0
-  if (g.voice && (!g.meal || g.meal.done || g.meal.paused)) {
+  if (g.voice && (g.watch || !g.meal || g.meal.done || g.meal.paused)) {
     g.voice.z = g.voice.w = 0
     const level = voicePose(g)
     g.voice.x = level
@@ -841,7 +920,7 @@ function update(g, dt, player, h, slide, cat, robot) {
   const strike=p.z>6 ? plantCrossing(travelBefore,g.travel) : -1
   g.castVisible=body.visible || shadowInView(g,frustum)
   g.shadowTime=clock
-  if (strike<0 && !g.castVisible && g.talking !== 11 && g.talking !== 14 && g.talking !== 15 && g.talking !== 16 && g.talking !== 17 && !refill && (!g.meal || g.meal.done || g.meal.paused)) return
+  if (strike<0 && !g.castVisible && g.talking !== 11 && g.talking !== 14 && g.talking !== 15 && g.talking !== 16 && g.talking !== 17 && !refill && (g.watch || !g.meal || g.meal.done || g.meal.paused)) return
   const handling = d < 4 && g.meal && !g.meal.done && g.meal.t >= 0
   const interval = !body.visible ? .095 : d > 14 ? .05 : d > 9 || (g.settle === 1 && !handling) ? .032 : 0
   if (strike<0 && g.elapsed < interval) return
@@ -859,7 +938,7 @@ function update(g, dt, player, h, slide, cat, robot) {
   for (const { bone, rotation } of g.pose) bone.quaternion.copy(rotation)
   g.mixer.update(0)
   for (const { bone, rotation } of g.pose) rotation.copy(bone.quaternion)
-  if (!g.meal || g.meal.departed) {
+  if (g.watch || !g.meal || g.meal.departed) {
     g.blinkIn -= step
     g.blink.value = sm(0,.075,g.blinkIn) * (1 - sm(.075,.155,g.blinkIn))
     if (g.blinkIn < 0) g.blinkIn = 2.7 + Math.random()*3.5
@@ -877,7 +956,7 @@ function update(g, dt, player, h, slide, cat, robot) {
     g.chest.rotateZ(-.035 * sway)
     g.chest.rotateX(0.29 * brace)
     g.head.rotateX(-0.15 * brace + 0.075 * sm(0.15, 0.39, phase) * (1 - t))
-    if (g.meal?.departed && !g.returning) {
+    if (g.watch || (g.meal?.departed && !g.returning)) {
       const rise = sm(.55,.83,phase) * (1-sm(.83,1,phase))
       g.meal.spine.rotateX(.25*rise)
       g.head.rotateX(-.11*rise)
@@ -955,7 +1034,7 @@ function update(g, dt, player, h, slide, cat, robot) {
     g.mesh.userData.gaze.value.set(.0013*clamp(yaw-g.playerYaw*.8,-1,1),
       .0022*g.playerPitch).multiplyScalar(g.playerFocus)
   }
-  if ((!g.meal || g.meal.done || g.meal.paused) && g.voice?.y) {
+  if ((g.watch || !g.meal || g.meal.done || g.meal.paused) && g.voice?.y) {
     const emphasis = g.voice.y
     g.head.rotateX(0.052 * emphasis * sin(u * 5.2))
     g.head.rotateY((i === 0 ? -1 : 1) * 0.075 * emphasis * (1 - t))
@@ -986,7 +1065,13 @@ function update(g, dt, player, h, slide, cat, robot) {
     g.chest.rotateY(.025*t*sin(u*.37))
   }
   if (g.lounge && phase) sofaPose(g,phase)
-  if (g.meal && !g.meal.departed) dine(g,step,plant)
+  if(watchingNow){
+    g.head.rotateY(.09*sin(u*.89)*g.rest)
+    g.head.rotateX((.08+.045*sin(u*2.5))*g.rest)
+    g.chest.rotateX(.022*sin(u*1.75)*g.rest)
+    g.chest.rotateZ(.028*sin(u*.83)*g.rest)
+  }
+  if (!g.watch && g.meal && !g.meal.departed) dine(g,step,plant)
   const lamps = U.roomLights.value
   const light = p.y > 2 || p.z > 0 ? 1 : p.x < -4.6 ? lamps.y : lamps.x
   g.mesh.material.color.setScalar(0.63 + 0.54 * light)
@@ -1004,12 +1089,28 @@ export let firstDinnerFinished = false
 export function advanceFamily(dt, player, h, slide, cat, robot) {
   updateBootprints(U.tm.value,camera.position)
   if (!requested || !guests) return false
-  setGuestCasters(guests)
+  const arrival=party.spawn(initialGuests[0],player)
+  if(arrival)company=[...guests,arrival]
   if (boyContact && (h < 3 || distance(player, guests[2].p) > 0.67)) boyContact = false
   clock += dt
   camera.updateMatrixWorld()
   frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
-  for (const g of guests) update(g, min(0.04, dt), player, h, slide, cat, robot)
+  if(company){
+    party.tick(dt,guests,visitRoute,frustum,player,h,cat,robot)
+    const santa=company[3]
+    if(!santa.active)company=null
+    else {
+      if(santa.delay>0){
+        santa.delay-=dt
+        poseSanta(santa,dt,clock,frustum)
+      }else update(santa,min(.04,dt),player,h,slide,cat,robot)
+    }
+  }
+  setGuestCasters(company||guests)
+  for (const g of guests){
+    if(company||g.watch)audience(g)
+    update(g, min(0.04, dt), player, h, slide, cat, robot)
+  }
   if (dialogueStage === 0 && guests[0].active && guests[0].p.z <= 0) {
     dialogueStage = 1
     exchange(guests, 0)
@@ -1076,7 +1177,7 @@ export function advanceFamily(dt, player, h, slide, cat, robot) {
   }
   if(dialogueStage===10){
     for(const guest of [man,woman]){
-      if(guest.returning && guest.settle===1 && guest.meal.departed)resumeWine(guest.meal)
+      if(!guest.watch && guest.returning && guest.settle===1 && guest.meal.departed)resumeWine(guest.meal)
     }
     if(man.meal?.wineOnly && woman.meal?.wineOnly)dialogueStage=11
   }
@@ -1091,10 +1192,13 @@ export function advanceFamily(dt, player, h, slide, cat, robot) {
     }
     boy.tvOn = television.on
   }
-  return guests.some((g) => g.active && abs(g.p.z) < 1.9 && abs(g.p.x) < 1.5)
+  return (company||guests).some((g) => g.active && abs(g.p.z) < 1.9 && abs(g.p.x) < 1.5)
 }
 
 export function resetFamily(){
+  party.dispose()
+  party=christmasVisit()
+  company=null
   setGuestCasters(null)
   requested=boyContact=firstDinnerFinished=false
   requestSeconds=servingDialogue(exchange)

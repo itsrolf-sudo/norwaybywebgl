@@ -20,8 +20,8 @@ export function yieldRoute(nav, guests, p, route, player, yielding) {
   function reserved(q,r){
     if (stairs && landing(q)) return true
     for (const g of moving) {
-      if (near(q,g.p,r)) return true
-      if (!g.route.length && (near(q,g.seat,r) || (g.anchor && near(q,g.anchor,r)))) return true
+      if (near(q,g.p,g.santa && g.atSpeaker && !g.leaving ? Math.max(1.34,r) : r)) return true
+      if (!g.santa && !g.route.length && (near(q,g.seat,r) || (g.anchor && near(q,g.anchor,r)))) return true
       const limit = Math.min(g.route.length,20)
       for(let i=0;i<limit;i++) if(near(q,g.route[i],r))return true
     }

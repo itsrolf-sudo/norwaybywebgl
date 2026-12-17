@@ -244,6 +244,7 @@ let pending,actor,spawnTime,fadeAt,departed=false
 let sofaReady=false
 const seated=g=>g?.active && g.lounge && !g.patio && g.settle===1
 export function hasSpawned(){return spawnTime!==undefined}
+export function hasDeparted(){return departed}
 // returning is latched by leavePatio. Wait until both bodies have
 // cleared the slider, even if the player blocks one guest on the deck.
 function indoors(g){

@@ -9,7 +9,7 @@ export function plantCrossing(before,after) {
 }
 const capacity=96, life=155
 // Sole widths, lengths and ankle offsets measured in the unscaled GLBs.
-const boots=[[.149,.343,.062],[.135,.337,.063],[.189,.393,.074]]
+const boots=[[.149,.343,.062],[.135,.337,.063],[.189,.393,.074],[.17,.32,.06]]
 const foot=new T.Vector3(), toe=new T.Vector3(), contact=new T.Vector3()
 let pool
 export function printPlayer(x,z,yaw,side,time){
