@@ -75,10 +75,11 @@ const html = fs
   .replace('READY_ART','data:image/webp;base64,'+fs.readFileSync('ready-title.webp').toString('base64'))
   .replace('PRELOADER_POSTER',intro('preloader-poster.jpg','image/jpeg'))
   .replace('PRELOADER_VIDEO',intro('preloader-video.mp4','video/mp4'))
-  .replaceAll('PRELOADER_LOGO',intro('Christmas-Simulator-2026-Logo.png','image/png'))
+  .replace('START_FONT','data:font/ttf;base64,'+fs.readFileSync('start.ttf').toString('base64'))
+  .replace('PRELOADER_LOGO',intro('Christmas-Simulator-2026-Logo.png','image/png'))
   .replace(
     '<html lang="en">',
-    () => '<html lang="en"><!--\n' + fs.readFileSync('THREE-LICENSE.txt', 'utf8') + '\n' + fs.readFileSync('MESHOPT-LICENSE.txt', 'utf8') + '\n-->',
+    () => '<html lang="en"><!--\n' + fs.readFileSync('start-OFL.txt','utf8') + '\n' + fs.readFileSync('THREE-LICENSE.txt', 'utf8') + '\n' + fs.readFileSync('MESHOPT-LICENSE.txt', 'utf8') + '\n-->',
   )
   .replace(
     '<!--app-->',
