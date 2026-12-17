@@ -237,9 +237,6 @@ attribute vec4 seatLight0,seatLight1,seatLight2,seatLight3,seatLight4,seatLight5
 #elif defined(LODGE) && defined(USE_INSTANCING)
 attribute vec3 baked1, baked2;
 #endif
-#ifdef TREE
-varying vec2 treeFade;
-#endif
 varying vec4 a;
 varying vec3 w,N;
 #ifdef PORTABLE
@@ -249,6 +246,9 @@ varying vec2 grain;
 uniform float tm;
 #ifdef TREE
 attribute vec3 lodBand;
+#ifndef TREE_CARD
+attribute vec3 crownTarget;
+#endif
 #endif
 
 void main(){
@@ -352,19 +352,21 @@ void main(){
  #ifdef TREE
  vec3 root=instanceMatrix[3].xyz;
  vec2 toEye=cameraPosition.xz-root.xz;
- float range=length(toEye), boundary=abs(lodBand.x);
- treeFade=vec2(sign(lodBand.x),smoothstep(boundary-lodBand.y,boundary+lodBand.y,range));
  #ifdef TREE_CARD
- if(treeFade.y<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}
- vec2 right=vec2(toEye.y,-toEye.x)/max(range,.001);
+ if(lodBand.x==0.){gl_Position=vec4(2.,2.,2.,1.);return;}
+ vec2 right=vec2(toEye.y,-toEye.x)/max(length(toEye),.001);
  w=root+instanceMatrix[1].xyz*position.y;
  w.xz+=right*position.x*length(instanceMatrix[0].xyz);
  grain=vec2((uv.x+lodBand.z)/3.,1.-uv.y);
  #else
+ float range=length(toEye);
+ float collapse=smoothstep(lodBand.x-max(lodBand.y,.001),lodBand.x,range);
+ vec3 branch=mix(position,crownTarget,collapse);
+ w=(instanceMatrix*vec4(branch,1.)).xyz;
  float wind=1.-smoothstep(32.,54.,range);
  if(wind>0.){
-   w.z+=wind*.012*cos(position.y*1.76+w.x*.41+tm*1.003)*max(.0,position.y*.16);
-   w.x+=wind*sin(w.x*.22+w.z*.29+tm*1.12)*clamp(position.y*.0035,0.,.045);
+   w.z+=wind*.012*cos(branch.y*1.76+w.x*.41+tm*1.003)*max(.0,branch.y*.16);
+   w.x+=wind*sin(w.x*.22+w.z*.29+tm*1.12)*clamp(branch.y*.0035,0.,.045);
  }
  #endif
  #endif
@@ -388,9 +390,6 @@ ${trollShadow}
 uniform float trollFade;
 uniform sampler2DShadow stagDepth;
 uniform mat4 stagMatrix;
-#endif
-#ifdef TREE
-varying vec2 treeFade;
 #endif
 varying vec4 a;
 varying vec3 w,N;
@@ -476,11 +475,6 @@ void main(){
  return;
  #endif
  #ifdef TREE
- // Complementary screen-space coverage keeps depth writes opaque.
- if(treeFade.x!=0.){
-   float threshold=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
-   if((treeFade.y>threshold)!=(treeFade.x>0.))discard;
- }
  #ifdef TREE_CARD
  // Atlas stores sqrt(red), remapped normal Y and sqrt(blue). Recover
  // coverage-weighted samples after mip filtering against transparent black.

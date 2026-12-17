@@ -806,6 +806,8 @@ async function init() {
   updateTorches=land.land(frostData)
   add({forestAtlas: await crowns})
   await treeLOD.trees(() => stage(80))
+  // Preserve the weather and prop sequence after removing independent LOD generation.
+  seed = 238793322
   weatherEffects.effects()
   const { terraceSnow } = await import("./thaw.js")
   terraceSnow()

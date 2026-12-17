@@ -19,7 +19,11 @@ import {
 import { ground, outsideRoom } from './land.js'
 const { PI, sin, cos, abs, max, min, sqrt, atan, floor, hypot } = Math
 const tau = PI * 2
-function tree(lod, shape) {
+function tree(shape) {
+  // Record contiguous strips on the original spruce. Every tier reuses
+  // the same branch anchors, snow coverage, surface colours and normals.
+  const strips = []
+  let rank = 3
   let a = new Batch(),
     branch = 0x24332f
   let seed = 521 + shape * 1843,
@@ -47,10 +51,11 @@ function tree(lod, shape) {
       th += 2.404
     }
   }
-  let count = [112, 82, 68, 32][lod]
+  let count = 112
   let wide = 0.927 + shape * 0.112
-  a.cyl(0, 4.888, 0, 0.154, 10.44, 0x50382c, bark, null, 0.019, lod ? 6 : 12)
+  a.cyl(0, 4.888, 0, 0.154, 10.44, 0x50382c, bark, null, 0.019, 12)
   function bough(base, dir, end, side, w, h, m, c, ao, segments = 4) {
+    if (rank >= 0) strips.push({ first: a.p.length / 3, segments, rank })
     let off = a.p.length / 3,
       top = m === snow
     for (let j = 0; j <= segments; j++) {
@@ -90,18 +95,21 @@ function tree(lod, shape) {
     let axis = V(cos(th), 0, sin(th)),
       perp = V(-sin(th), 0, cos(th))
     let len = (1.97 - 1.74 * f) * wide * (0.64 + 0.53 * rand()),
-      w = (0.12 + 0.198 * (1 - f)) * (lod === 3 ? 2.24 : lod === 2 ? 1.55 : 1),
+      w = 0.12 + 0.198 * (1 - f),
       drop = len * (0.123 + 0.334 * rand() - 0.19 * f)
     let base = V(0, y, 0),
       tip = axis.clone().multiplyScalar(len)
     tip.y = y - drop + 0.096
-    let bulk = (0.113 + 0.105 * rand()) * (lod >= 2 ? 1.49 : 1),
+    let bulk = 0.113 + 0.105 * rand(),
       lift = 0.08 - 0.215 * rand()
     let green = tint(branch, 0.56 + rand() * 0.812),
       white = tint(0xe6efff, 0.784 + rand() * 0.255)
     let ao = 0.663 + f * 0.22
-    if (lod < 1) a.rod(base, tip, 0.033, 0x47352f, bark, 0.006, 4)
-    bough(base, lift, tip, perp, w, bulk, leaf, green, ao, lod > 1 ? 1 : 4)
+    rank = 3
+    const rodStart = a.p.length / 3
+    a.rod(base, tip, 0.033, 0x47352f, bark, 0.006, 4)
+    strips.push({ first: rodStart, end: a.p.length / 3, rank: 0 })
+    bough(base, lift, tip, perp, w, bulk, leaf, green, ao, 4)
     let t = tip.clone().add(V(0, bulk * 0.58, 0))
     t.x *= 0.986
     t.z *= 0.986
@@ -116,9 +124,9 @@ function tree(lod, shape) {
         snow,
         white,
         ao,
-        lod === 3 ? 1 : lod === 2 ? 2 : 3,
+        3,
       )
-    let pairs = lod === 0 ? 7 : lod === 1 ? 3 : 0
+    let pairs = 7
     for (let i = 0; i < pairs; i++) {
       let f = (i + 0.315 * rand()) / pairs
       let stem = base.clone().lerp(tip, f)
@@ -135,7 +143,9 @@ function tree(lod, shape) {
         .addScaledVector(axis, -0.73 * sign)
         .normalize()
       let sz = span * 0.347 + 0.039
-      bough(stem, 0.048, dest, sd, sz, sz * 0.79, leaf, green, ao + 0.113, lod ? 1 : 3)
+      rank = i === 1 || i === 4 || i === 5 ? 1 : 0
+      const anchor = a.p.length / 3
+      bough(stem, 0.048, dest, sd, sz, sz * 0.79, leaf, green, ao + 0.113, 3)
       if (rand() > 0.183) {
         let d = stem.clone().lerp(dest, 0.989)
         d.y += sz * 0.558
@@ -149,20 +159,23 @@ function tree(lod, shape) {
           snow,
           white,
           ao + 0.178,
-          lod ? 1 : 3,
+          3,
         )
       }
-      if (!lod)
-        for (let k = 0; k < 3; k++) {
-          let s = stem.clone().lerp(dest, 0.29 + rand() * 0.67)
-          let e = s
-            .clone()
-            .addScaledVector(sd, (rand() - 0.49) * sz * 3.08)
-            .addScaledVector(axis, sz * rand())
-          e.y -= sz * (0.46 + rand() * 0.84)
-          bough(s, 0, e, sd, sz * 0.228, sz * 0.253, leaf, green, ao, 1)
-          needles(s, e.clone().sub(s), sz * 0.44)
-        }
+      const retained = rank === 1
+      rank = -1
+      for (let k = 0; k < 3; k++) {
+        const first = a.p.length / 3
+        let s = stem.clone().lerp(dest, 0.29 + rand() * 0.67)
+        let e = s
+          .clone()
+          .addScaledVector(sd, (rand() - 0.49) * sz * 3.08)
+          .addScaledVector(axis, sz * rand())
+        e.y -= sz * (0.46 + rand() * 0.84)
+        bough(s, 0, e, sd, sz * 0.228, sz * 0.253, leaf, green, ao, 1)
+        needles(s, e.clone().sub(s), sz * 0.44)
+        strips.push({ first, end: a.p.length / 3, rank: 0, anchor: retained ? first : anchor })
+      }
     }
   }
   for (let i = 0; i < 9; i++) {
@@ -180,8 +193,61 @@ function tree(lod, shape) {
       5,
     )
   }
-  let g = a.geo()
-  return g
+  // Collapse whole twigs to their stems, and intermediate rings onto
+  // retained rings. Degenerate triangles are omitted from the next index
+  // buffer, so either side of a switch has the same projected geometry.
+  const n = a.p.length / 3
+  const target = Uint32Array.from({ length: n }, (_, i) => i)
+  let indices = a.i
+  const levels = []
+  for (let level = 0; level < 4; level++) {
+    const ids = new Int32Array(n).fill(-1)
+    let count = 0
+    for (const i of indices) if (ids[i] < 0) ids[i] = count++
+    const g = new T.BufferGeometry()
+    g.setIndex(Array.from(indices, (i) => ids[i]))
+    for (const { first, segments, rank, end, anchor } of strips) {
+      if (rank === level && level < 3) {
+        target.fill(anchor ?? first, first, end ?? first + 4 * (segments + 1))
+      } else if (rank > level && level === 0) {
+        for (let j = 1; j < segments; j++) {
+          const keep = rank === 3 && j >= 2 ? 2 : 0
+          for (let k = 0; k < 4; k++) target[first + 4 * j + k] = first + 4 * keep + k
+        }
+      } else if (rank === 3 && (level === 1 || level === 2)) {
+        const ring = first + (level === 1 ? 4 * segments : 0)
+        target.fill(ring, ring, ring + 4)
+      }
+    }
+    const pos = new Float32Array(count * 3),
+      next = new Float32Array(count * 3)
+    const normals = new Int8Array(count * 3),
+      colors = new Float32Array(count * 4)
+    for (let i = 0; i < n; i++) {
+      const id = ids[i]
+      if (id < 0) continue
+      for (let k = 0; k < 3; k++) {
+        pos[id * 3 + k] = a.p[i * 3 + k]
+        next[id * 3 + k] = a.p[target[i] * 3 + k]
+        normals[id * 3 + k] = Math.round(clamp(a.n[i * 3 + k], -1, 1) * 127)
+      }
+      for (let k = 0; k < 4; k++) colors[id * 4 + k] = a.a[i * 4 + k]
+    }
+    g.setAttribute('position', new T.BufferAttribute(pos, 3))
+    g.setAttribute('normal', new T.BufferAttribute(normals, 3, true))
+    g.setAttribute('surface', new T.BufferAttribute(colors, 4))
+    g.setAttribute('crownTarget', new T.BufferAttribute(next, 3))
+    levels.push(g)
+    const reduced = []
+    for (let i = 0; i < indices.length; i += 3) {
+      const x = target[indices[i]],
+        y = target[indices[i + 1]],
+        z = target[indices[i + 2]]
+      if (x !== y && y !== z && x !== z) reduced.push(x, y, z)
+    }
+    indices = reduced
+  }
+  return levels
 }
 let forest = [],
   batches = [],
@@ -255,21 +321,34 @@ export async function trees(yieldFrame) {
   const grid = new Map(),
     sizes = [0, 0, 0]
   for (const t of forest) {
+    sizes[t.kind]++
+    // Distance to the cabin wings, spa yard and spawn approach, including
+    // the walking margin in explore.onProperty. Horizon membership never
+    // changes with the camera, even on teleport or a field-of-view change.
+    const { x, z } = local(t.x, 0, t.z)
+    const distance = (left, right, back, front) =>
+      hypot(max(left - x, 0, x - right), max(back - z, 0, z - front))
+    const clearance = min(
+      distance(-9.28, 6.04, -10.22, 3.97) - 7.1,
+      distance(-3.23, 4.99, -16.55, -10) - 7.1,
+      distance(5, 11, -22, -14),
+      distance(1, 4, 6, 21) - 4.6,
+    )
+    const size = clamp((t.h - 4) / 8)
+    t.card = clearance > 31 + 19 * size
+    if (t.card && clearance > 59) continue
+    t.lod = 3
+    t.bands = [7 + 3 * size, 18 + 8 * size, 28 + 10 * size]
     const key = floor(t.x / 16) * 256 + floor(t.z / 16)
     let cell = grid.get(key)
     if (!cell) {
-      cell = { bounds: new T.Sphere(), trees: [] }
+      cell = { bounds: new T.Sphere(), trees: [], casters: [] }
       grid.set(key, cell)
       cells.push(cell)
     }
     cell.bounds.union(t.bounds)
-    cell.trees.push(t)
-    sizes[t.kind]++
-    t.blend = -1
-    // Tall crowns keep their branch geometry farther into the forest.
-    const size = clamp((t.h - 4) / 8, 0, 1)
-    t.bands = [8.9, 29 + 4 * size, 43 + 16 * size, 55 + 27 * size]
-    cell.reach = max(cell.reach || 0, t.bands[3] + 7)
+    cell.casters.push(t)
+    if (!t.card) cell.trees.push(t)
   }
   function batch(g, mat, capacity) {
     const band = new T.InstancedBufferAttribute(new Float32Array(capacity * 3), 3)
@@ -280,10 +359,14 @@ export async function trees(yieldFrame) {
     near.add(mesh)
     batches.push(mesh)
   }
+  const crowns = []
+  for (let i = 0; i < 3; i++) {
+    if (yieldFrame) await yieldFrame()
+    crowns.push(tree(i))
+  }
   for (let lod = 0; lod < 4; lod++)
     for (let i = 0; i < 3; i++) {
-      if (yieldFrame && (!lod || !i)) await yieldFrame()
-      batch(tree(lod, i), material, sizes[i])
+      batch(crowns[i][lod], material, sizes[i])
     }
   batch(
     new T.PlaneGeometry(6, 11.2).translate(0, 5, 0),
@@ -294,13 +377,13 @@ export async function trees(yieldFrame) {
   // uploads, no distant shadow pass and no streaming holes during fast pans.
   const horizon = batches[12]
   horizon.count = 0
-  for (const t of forest) emit(t, 4, t.bands[3], widths[3])
+  for (const t of forest) emit(t, 4, +t.card)
   updateTrees(true, true)
 }
 const view = new T.Frustum(),
   proj = new T.Matrix4(),
   rot = new T.Quaternion()
-const widths = [0.78, 2.5, 3.5, 6]
+const widths = [3, 6, 7, 0]
 let prevAspect = 0,
   prevFov = 0,
   lastTime = 0
@@ -349,41 +432,25 @@ export function updateTrees(force = false, shadow = false) {
     prevAspect = camera.aspect
     prevFov = camera.fov
   }
+  // Projected crown height relative to the reference vertical field of view.
+  const scale = clamp(c.projectionMatrix.elements[5] * 0.625, 0.76, 1.15)
   for (const cell of cells) {
-    const p = cell.bounds.center,
-      reach = cell.bounds.radius + (shadow ? 59 : cell.reach)
-    if ((eye.x - p.x) ** 2 + (eye.z - p.z) ** 2 > reach * reach) continue
     if (shadow !== true && !view.intersectsSphere(cell.bounds)) continue
-    for (const t of cell.trees) {
+    for (const t of shadow ? cell.casters : cell.trees) {
       if (shadow !== true && !view.intersectsSphere(t.bounds)) continue
       const dx = eye.x - t.x,
         dz = eye.z - t.z,
         d = sqrt(dx * dx + dz * dz)
-      if (!shadow && d > t.bands[3] + 7) {
-        t.blend = -1
-        continue
-      }
       if (shadow) {
         if (d <= 59) emit(t, d < 25 ? 1 : d < 49 || t.h > 6.4 ? 2 : 3)
         continue
       }
-      // Load both sides before entering a blend, retire only after exiting
-      // the wider hysteresis band. The shader follows the eye every frame.
-      let i = 0
-      for (; i < 4; i++) {
-        const delta = d - t.bands[i],
-          margin = widths[i] + (t.blend === i ? 1 : 0.51)
-        if (delta > margin) continue
-        if (delta >= -margin) {
-          emit(t, i, -t.bands[i], widths[i])
-          if (i < 3) emit(t, i + 1, t.bands[i], widths[i])
-        } else emit(t, i)
-        t.blend = delta >= -margin ? i : -1
-        break
-      }
-      if (i === 4) {
-        t.blend = -1
-      }
+      const bands = t.bands
+      let level = t.lod
+      while (level < 3 && d > bands[level] * scale + 1.4) level++
+      while (level > 0 && d < bands[level - 1] * scale + 0.55) level--
+      t.lod = level
+      emit(t, level, level === 3 ? 0 : bands[level] * scale, widths[level] * scale)
     }
   }
   for (let i = 0; i < 12; i++) {

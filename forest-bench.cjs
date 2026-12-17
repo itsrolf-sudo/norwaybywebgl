@@ -87,6 +87,30 @@ require('esbuild')
       })
     }
 
+    // At each switch, the nondegenerate triangles of the collapsed mesh
+    // must exactly match the next tier, including winding and branch tips.
+    for (let i = 0; i < 9; i++) {
+      const fine = meshes[i].geometry
+      const coarse = meshes[i + 3].geometry
+      const target = fine.attributes.crownTarget.array
+      const position = coarse.attributes.position.array
+      const same = (a, b) =>
+        target[a] === target[b] &&
+        target[a + 1] === target[b + 1] &&
+        target[a + 2] === target[b + 2]
+      let cursor = 0
+      for (let j = 0; j < fine.index.count; j += 3) {
+        const a = fine.index.array[j] * 3
+        const b = fine.index.array[j + 1] * 3
+        const c = fine.index.array[j + 2] * 3
+        if (same(a, b) || same(b, c) || same(a, c)) continue
+        for (const v of [a, b, c]) {
+          const k = coarse.index.array[cursor++] * 3
+          for (let axis = 0; axis < 3; axis++) assert.equal(target[v + axis], position[k + axis])
+        }
+      }
+      assert.equal(cursor, coarse.index.count)
+    }
     // Sample actual cached updates, including abrupt turns and shadow overrides.
     const cards = meshes[12]
     if (!cards) return
@@ -117,11 +141,7 @@ require('esbuild')
         assert(m.count <= band.count)
         for (let i = 0; i < m.count; i++) {
           point.fromArray(m.instanceMatrix.array, 16 * i + 12)
-          const d = Math.hypot(point.x - c.position.x, point.z - c.position.z)
-          const center = band.getX(i),
-            half = band.getY(i)
-          const fade = T.MathUtils.smoothstep(d, Math.abs(center) - half, Math.abs(center) + half)
-          coverage[index.get(point.x)] += center > 0 ? fade : center < 0 ? 1 - fade : 1
+          coverage[index.get(point.x)] += m === cards ? band.getX(i) : 1
         }
       }
       for (let i = 0; i < total; i++) {
