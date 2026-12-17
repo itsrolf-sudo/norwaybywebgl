@@ -229,6 +229,7 @@ export function christmasVisit() {
       state = 'LEAVING'
       motion(g, 0)
       g.leaving = true
+      exchange([g], 22, () => !disposed && g.active && g.leaving)
       g.delay = 0.48
       g.route.length = 0
       g.speed = 0
@@ -270,7 +271,10 @@ export function christmasVisit() {
       if (elapsed + 1e-8 >= duration) {
         elapsed = Math.max(0, elapsed - duration)
         motion(g, 3 - g.action)
-        exchange([g], 19, dancing)
+        if (!g.banterPlayed) {
+          g.banterPlayed = true
+          exchange([g], 19, dancing)
+        }
       }
     }
     if (g.action) g.actions[g.action].time = elapsed % g.actions[g.action].getClip().duration

@@ -13,7 +13,7 @@ let files = {}
 for (const n of [
   'family0.glb','family1.glb','family2.glb','family0.lod','family1.lod','family2.lod','basis_transcoder.js','basis_transcoder.wasm',
   'deer.glb','deer.lod','troll.glb','troll.lod',
-  'party.glb','party.lod','guest-18.mp3','guest-19.mp3','guest-20.mp3','guest-21.mp3',
+  'party.glb','party.lod','guest-18.mp3','guest-19.mp3','guest-20.mp3','guest-21.mp3','guest-22.mp3',
   'companion.glb.gz',
   'vinyl.gz', 'vinyl.jpg', 'vinyl-detail.jpg',
   'desktop.jpg',
