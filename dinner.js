@@ -182,8 +182,13 @@ const eat = 'Pick up a bite'
 const refill = 'Refill plate'
 const take = 'Pick up dinner plate',
   serve = 'Serve all three plates'
+export function serveDinnerNow(){
+  if(meal.value===2)return
+  action=serve
+  useMeal()
+}
 export function useMeal(tableSound) {
-  if (!action || consuming) return
+  if (!action || (consuming && action!==serve)) return
   if (action === eat || (action === refill && slot >= 0)) {
     const id = slot, from = playerFood.value
     if (action === refill) {

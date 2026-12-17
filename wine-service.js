@@ -706,3 +706,11 @@ export function resetWine(){
   })
   resetGlasses()
 }
+
+export function fillDinnerGlasses(){
+  if(!liquid)init()
+  if(served)return
+  levels.fill(capacity)
+  levels.forEach((_,i)=>shape(i,0))
+  checkService()
+}

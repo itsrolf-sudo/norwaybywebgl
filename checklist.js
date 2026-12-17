@@ -28,7 +28,7 @@ const strokes=[
 ]
 const bounds=[39,141,205,314,370,430]
 const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches
-export function installChecklist(sound, releaseControls, showAtStart, resumeLook){
+export function installChecklist(sound, releaseControls, showAtStart, resumeLook, prepareTasks){
   const mini=document.querySelector('#checklist')
   const dialog=document.querySelector('#tasks')
   const sheet=dialog.querySelector('.sheet')
@@ -128,8 +128,41 @@ export function installChecklist(sound, releaseControls, showAtStart, resumeLook
       e.preventDefault()
     }
   })
+  let chord=0, hold
+  const bit=e=>e.code==='KeyJ'?1:e.code==='KeyK'?2:0
+  function cancelHold(){
+    clearTimeout(hold)
+    chord=0
+  }
+  window.addEventListener('keydown',e=>{
+    const key=bit(e)
+    if(!key || e.repeat || e.ctrlKey || e.metaKey || e.altKey || prepared() ||
+       document.hidden || (chord & key))return
+    chord|=key
+    if(chord!==3)return
+    hold=setTimeout(()=>{
+      if(chord!==3 || prepared() || document.hidden)return
+      const missing=tasks.filter((task,i)=>!(done & (1<<i)))
+      // Commit once so the shortcut produces one chime and one arrival.
+      done=allTasks
+      nextTask=undefined
+      prepareTasks(missing)
+      tasks.forEach((_,i)=>mark(i))
+      render(tasks.length-1)
+      import('./family.js').then(({familyProgress})=>familyProgress(prepared()))
+    },3000)
+  })
+  window.addEventListener('keyup',e=>{
+    if(bit(e)){
+      chord&=~bit(e)
+      clearTimeout(hold)
+    }
+  },true)
+  window.addEventListener('blur',cancelHold)
+  document.addEventListener('visibilitychange',cancelHold)
   let noticeTimer, closeTimer
   resetChecklist=()=>{
+    cancelHold()
     done=0
     nextTask=tasks[0]
     clearTimeout(closeTimer)

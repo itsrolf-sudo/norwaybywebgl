@@ -5,7 +5,7 @@ import {setupFloor,updateFloor,floorFocus,useFloor,carryingFloor,rotateFloor} fr
 import {plateContact} from "./contacts.js"
 import {propActions,initContacts,refreshSettings,updateProps,carryingProp,useProp,propFocus,register} from './props.js'
 import {propSite,reachable,clearPlacement,releaseClear} from './glass-carry.js'
-import {mountMeals,consuming} from './dinner.js'
+import {serveDinnerNow,mountMeals,consuming} from './dinner.js'
 let rotating=false,movePlate=false
 import {hungryEntry} from './sound.js'
 import {resetYarn,updateYarn,useYarn,yarnFocus} from './yarn.js'
@@ -13,7 +13,7 @@ import { restartDay } from './replay.js'
 import { switches } from './switches.js'
 import { doorOffset, stove } from './sauna.js'
 import { chassis } from './matrix.js'
-import { servingGuide, wineFocus } from './wine-service.js'
+import { fillDinnerGlasses, servingGuide, wineFocus } from './wine-service.js'
 import { mealFocus } from './dinner.js'
 import { groceryGuide, pantryFocus } from './pantry.js'
 import {tableSound} from './sound.js'
@@ -26,7 +26,7 @@ import { canSip, sipGlass, carryingGlass } from './glass-carry.js'
 import { guidancePulse, updateGuidance } from "./guidance.js"
 import { shakingWine, holdingEmptyBottle, updateWine, useWine, carryingWine, discardingWine } from './wine-service.js'
 import { diners, updateMeal, useMeal, holdingMeal } from './dinner.js'
-import { handsBusy } from './pantry.js'
+import { storeGroceriesNow, handsBusy } from './pantry.js'
 import { vacuumPrompt, toggleVacuum, runVacuum, vacuum } from './vacuum.js'
 import {flyby,preloadBirds} from "./flyby.js"
 import { installSwitches, flipSwitch, updateSwitches, switchPrompt } from './switches.js'
@@ -410,6 +410,12 @@ export function controls(showChecklist) {
     // movement key can acquire unrestricted pointer lock.
     pendingLook = !document.pointerLockElement
     lockMouse()
+  }, missing=>{
+    if(missing.includes('cat'))fill()
+    if(missing.includes('vacuum') && !vacuum.running)toggleVacuum()
+    if(missing.includes('groceries'))storeGroceriesNow()
+    if(missing.includes('food'))serveDinnerNow()
+    if(missing.includes('wine'))fillDinnerGlasses()
   })
   // Capture input even when the canvas has pointer lock.
   for (const type of ['keydown','pointerdown','click']) addEventListener(type,e=>{

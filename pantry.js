@@ -197,3 +197,12 @@ export function resetPantry(){
   place(0)
   doors(0)
 }
+
+export function storeGroceriesNow(){
+  if(stored)return
+  action=''
+  carry=false
+  stored=atShelf=true
+  place(0)
+  doors(opened?1:0)
+}
