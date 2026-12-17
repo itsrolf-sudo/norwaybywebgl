@@ -21,7 +21,10 @@ const menu = [
   [-0.085, -0.035, 0xc68962],
   [-0.074, 0.024, 0xdbab6c],
 ]
-const bites = 8,
+// The shader, refill prompts and meal events use eight portion units.
+// Five gestures preserve the second-bite line and the separate halfway pause.
+const portionSize = food => food < 2 ? 1 : 2
+const foodUnits = menu.length,
   sips = 4, gestureDuration = 6.1
 
 // Transform only the small ranges in the original batches, always from rest.
@@ -41,7 +44,7 @@ function move(parts, matrix) {
 }
 
 function schedule(m) {
-  m.sip = m.food === bites || (m.food >= m.nextSip && m.wine < sips)
+  m.sip = m.food === foodUnits || (m.food >= m.nextSip && m.wine < sips)
   m.t = -0.25 - Math.random() * 0.95
   m.speed = (m.seat ? 1.08 : 1.18) + Math.random() * 0.16
   if (m.seat && !m.sip) m.t -= 0.18
@@ -101,7 +104,7 @@ export function startDining(g) {
     morsel,
     get progress() {
       const gesture = Math.min(1, Math.max(0, this.t / gestureDuration))
-      return this.done ? 1 : (this.food + this.wine + gesture) / (bites + sips)
+      return this.done ? 1 : (this.food + this.wine + gesture * (this.sip ? 1 : portionSize(this.food))) / (foodUnits + sips)
     },
     food: 0,
     wine: 0,
@@ -284,7 +287,7 @@ export function dine(g, dt, plant) {
     event(3, 'sip')
     event(4.94, 'glass')
   } else {
-    const remaining = Math.max(0, 1 - (m.food + consume) / bites)
+    const remaining = Math.max(0, 1 - (m.food + consume * portionSize(m.food)) / foodUnits)
     const [x, z, color] = menu[m.food]
     portions.setComponent(i, remaining)
     for (let side = 0; side < 2; side++) {
@@ -339,13 +342,13 @@ export function dine(g, dt, plant) {
     if (sip) {
       m.wine = Math.min(sips, m.wine + 1)
       m.nextSip += 2 + Math.floor(Math.random() * 2)
-    } else m.food++
-    if (m.food === bites && m.wine === sips) m.done = true
+    } else m.food += portionSize(m.food)
+    if (m.food === foodUnits && m.wine === sips) m.done = true
     else {
       schedule(m)
       // Pause only after utensils are down. Keep the next gesture and timer intact.
       if (!sip && !i && m.food === 2 && !m.secondBitePlayed) m.paused = 'second'
-      if (!sip && m.food === bites / 2 && !m.midPlayed) m.paused = 'middle'
+      if (!sip && m.food === foodUnits / 2 && !m.midPlayed) m.paused = 'middle'
     }
   }
 }

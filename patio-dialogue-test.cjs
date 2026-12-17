@@ -13,7 +13,7 @@ const played=[]
 let finish
 const line=(g,n)=>new Promise(r=>{played.push([guests.indexOf(g),n]);finish=r})
 ${exchange}
-const bites=8,sips=4
+const foodUnits=8,sips=4
 ${schedule}
 function resumeGesture(m){${refill}}
 const guestSeats=[0,1],capacity=125,levels=[62.5,125,125]
