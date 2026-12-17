@@ -50,7 +50,7 @@ const local=(x,y,z)=>new T.Vector3(x,y,z).applyMatrix4(cabinFrame.clone().invert
 const cabinFrame=new T.Matrix4().makeRotationY(-.39).setPosition(6.32,0,-19.6)
 const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),sm=(a,b,x)=>clamp((x-a)/(b-a))**2*(3-2*clamp((x-a)/(b-a)))
 const navigation=(()=>{${nav};return navigation})()
-const guestBreath=()=>noop,cabinSkin=noop,walkSound=noop,voicePose=()=>0,advanceEvening=noop,playDisposal=noop,dine=noop,servingDialogue=()=>noop
+const guestBreath=()=>noop,cabinSkin=noop,walkSound=noop,voicePose=()=>0,advanceEvening=noop,playDisposal=noop,dine=noop,servingDialogue=()=>noop,guestGlassEmpty=()=>false,wineExhausted=()=>false
 let speakerOn=scenario.on,speakerStops=0,starts=0
 const toggleSpeaker=()=>{speakerOn=true;starts++}
 const exchange=(people,id)=>events.push([clock,id,people.map(g=>g.i)])
@@ -58,6 +58,7 @@ ${read('guest-prints')}
 ${read('seating')}
 const {guestGeometry,shadowInView,setGuestCasters}=(()=>{${read('guest-shadows')};return {guestGeometry,shadowInView,setGuestCasters}})()
 const {christmasVisit,poseSanta}=(()=>{${read('party')};return {christmasVisit,poseSanta}})()
+${read('serving-dialogue').slice(read('serving-dialogue').indexOf('function wineDialogue'))}
 ${read('family')}
 await prepare()
 requested=true;dialogueStage=11;clock=200

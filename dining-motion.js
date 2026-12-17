@@ -205,7 +205,7 @@ export function dine(g, dt, plant) {
   if (m.blink < 0) m.blink = 2.4 + Math.random() * 4
   // An already plated refill stays visible until the request finishes.
   if (g.commentPending && m.done) return
-  if (g.talking === 12 || g.talking === 13) return
+  if (g.talking === 12 || g.talking === 13 || g.talking >= 25) return
   // Only change servings between gestures, after the one-time dinner dialogue.
   if (m.seconds && (m.done || m.t < 0) && (m.newFood || m.newWine)) {
     if (m.newFood) {

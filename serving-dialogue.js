@@ -34,3 +34,44 @@ export function servingDialogue(exchange) {
     due = clock + 15
   }
 }
+
+// One deadline for the table. Validate again when the shared voice queue
+// reaches this turn, since a pour or a new gesture can happen while waiting.
+export function wineDialogue(exchange, empty, exhausted) {
+  let due, now, next = 0, pending = false, reacted = false
+  const seated = g => g.active && g.returning && !g.watch && !g.rising &&
+    !g.lounge && g.settle === 1 && g.meal?.wineOnly && !g.meal.departed
+  const quiet = g => g.talking == null && !g.meal.paused && !g.meal.conversing
+  const idle = (g,last) => !g.meal.held && (last ? (g.meal.done || g.meal.t < 0) : g.meal.done && !g.meal.newWine)
+  return (guests, clock) => {
+    if (reacted) return
+    now = clock
+    const man = guests[0], woman = guests[1]
+    if (!seated(man) || !seated(woman)) {
+      due = undefined
+      return
+    }
+    const last = exhausted()
+    if (!last && !empty(0) && !empty(1)) {
+      due = undefined
+      next = 0
+      return
+    }
+    due ??= clock + 10
+    if (pending || (!last && clock < due) || !quiet(man) || !quiet(woman)) return
+    const i = last ? 0 : empty(next) ? next : 1-next
+    if (!idle(guests[i],last)) return
+    pending = true
+    Promise.resolve(exchange([guests[i]], last ? 27 : 25+i, () => {
+      if (!seated(man) || !seated(woman) || !quiet(man) || !quiet(woman) ||
+          !idle(guests[i],last) || last !== exhausted()) return false
+      if (last) reacted = true
+      else {
+        if (!empty(i) || due == null || now < due) return false
+        next = 1-i
+        due = now + 10
+      }
+      return true
+    })).finally(() => { pending = false })
+  }
+}

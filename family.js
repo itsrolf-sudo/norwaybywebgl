@@ -5,8 +5,8 @@ import { placements } from './vaughn.js'
 import { deckPlanner } from './patio-route.js'
 import { guestBreath } from './guest-breath.js'
 import { queueDisposal, playDisposal } from './guidance.js'
-import { servingDialogue } from './serving-dialogue.js'
-import { servingGuest, resumeWine } from './wine-service.js'
+import { servingDialogue, wineDialogue } from './serving-dialogue.js'
+import { servingGuest, resumeWine, guestGlassEmpty, wineExhausted } from './wine-service.js'
 import { places, guestSeats } from './seating.js'
 import { television } from './lodge.js'
 import { advanceEvening } from './evening.js'
@@ -23,6 +23,7 @@ import { navigation, cabinSkin } from './companion.js'
 
 const { sin, cos, hypot, atan2, min, max, abs, PI } = Math
 let requestSeconds = servingDialogue(exchange)
+let requestWine
 const playerView = new T.Vector3()
 let initialGuests,company
 let party=christmasVisit()
@@ -909,7 +910,7 @@ function update(g, dt, player, h, slide, cat, robot) {
   g.elapsed += dt
   const d = center.distanceTo(camera.position)
   g.voice.press.value=0
-  if (g.voice && (g.watch || !g.meal || g.meal.done || g.meal.paused)) {
+  if (g.voice && (g.talking === 27 || g.watch || !g.meal || g.meal.done || g.meal.paused)) {
     g.voice.z = g.voice.w = 0
     const level = voicePose(g)
     g.voice.x = level
@@ -920,7 +921,7 @@ function update(g, dt, player, h, slide, cat, robot) {
   const strike=p.z>6 ? plantCrossing(travelBefore,g.travel) : -1
   g.castVisible=body.visible || shadowInView(g,frustum)
   g.shadowTime=clock
-  if (strike<0 && !g.castVisible && g.talking !== 11 && g.talking !== 14 && g.talking !== 15 && g.talking !== 16 && g.talking !== 17 && !refill && (g.watch || !g.meal || g.meal.done || g.meal.paused)) return
+  if (strike<0 && !g.castVisible && g.talking !== 11 && g.talking !== 14 && g.talking !== 15 && g.talking !== 16 && g.talking !== 17 && !refill && (g.talking === 27 || g.watch || !g.meal || g.meal.done || g.meal.paused)) return
   const handling = d < 4 && g.meal && !g.meal.done && g.meal.t >= 0
   const interval = !body.visible ? .095 : d > 14 ? .05 : d > 9 || (g.settle === 1 && !handling) ? .032 : 0
   if (strike<0 && g.elapsed < interval) return
@@ -1015,7 +1016,7 @@ function update(g, dt, player, h, slide, cat, robot) {
   // Look back briefly, then yield to the existing chair and walking turns.
   if (g.talking === 14) g.farewellTime = (g.farewellTime || 0) + step
   const addressing = (g.talking === 14 && g.farewellTime < 1.55) ||
-    g.talking === 11 || g.talking === 12 || g.talking === 13
+    g.talking === 11 || g.talking === 12 || g.talking === 13 || g.talking >= 25
   if (i < 2 && (addressing || g.playerFocus > 0)) {
     const focus = T.MathUtils.damp(g.playerFocus || 0, addressing ? 1 : 0, 6, step)
     g.playerFocus = focus < .001 ? 0 : focus
@@ -1028,13 +1029,17 @@ function update(g, dt, player, h, slide, cat, robot) {
     g.playerYaw = T.MathUtils.damp(g.playerYaw || 0,clamp(yaw,-1.08,1.08),5,step)
     g.playerPitch = T.MathUtils.damp(g.playerPitch || 0,pitch,6,step)
     g.chest.rotateY(.2*g.playerYaw*focus)
+    if (g.talking === 27) {
+      g.chest.rotateX(.045*focus)
+      g.head.rotateY(.075*focus*sin(u*7.2))
+    }
     g.head.rotateY((.8*g.playerYaw-.13*sin(u*.71)*t)*focus)
     g.head.rotateX((-.78*g.playerPitch+.022*sin(u*3.1))*focus)
     g.head.rotateZ(.026*sin(u*1.8)*focus)
     g.mesh.userData.gaze.value.set(.0013*clamp(yaw-g.playerYaw*.8,-1,1),
       .0022*g.playerPitch).multiplyScalar(g.playerFocus)
   }
-  if ((g.watch || !g.meal || g.meal.done || g.meal.paused) && g.voice?.y) {
+  if ((g.talking === 27 || g.watch || !g.meal || g.meal.done || g.meal.paused) && g.voice?.y) {
     const emphasis = g.voice.y
     g.head.rotateX(0.052 * emphasis * sin(u * 5.2))
     g.head.rotateY((i === 0 ? -1 : 1) * 0.075 * emphasis * (1 - t))
@@ -1197,6 +1202,10 @@ export function advanceFamily(dt, player, h, slide, cat, robot) {
     if(man.meal?.wineOnly && woman.meal?.wineOnly)dialogueStage=11
   }
   // Undefined on first sitting, then react only to a falling power edge.
+  if (dialogueStage === 11 && party.exited) {
+    requestWine ??= wineDialogue(exchange, guestGlassEmpty, wineExhausted)
+    requestWine(guests, clock)
+  }
   if (boy.settle === 1) {
     if (!television.on && boy.tvOn !== false && !boy.pendingTV && clock >= (boy.nextTV || 0)) {
       boy.pendingTV = true
@@ -1216,6 +1225,7 @@ export function resetFamily(){
   company=null
   setGuestCasters(null)
   requested=boyContact=firstDinnerFinished=false
+  requestWine=undefined
   requestSeconds=servingDialogue(exchange)
   sofaTime=undefined
   clock=dialogueStage=retries=0

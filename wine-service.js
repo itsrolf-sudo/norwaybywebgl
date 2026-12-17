@@ -54,6 +54,9 @@ let held = -1,
   ripple = 0
 export const servingGuest = () =>
   (motion?.kind === 'pour' || motion?.kind === 'shake' || motion?.kind === 'recover') && guestSeats.includes(motion.id)
+export const guestGlassEmpty = i => levels[guestSeats[i]] === 0 && !(servingGuest() && motion.id === guestSeats[i])
+const depleted = v => v === 0
+export const wineExhausted = () => remaining.every(depleted)
 export const shakingWine = () => motion?.kind === 'shake'
 export const discardingWine = () => motion?.kind === 'discard'
 export const holdingEmptyBottle = () => held >= 0 && remaining[held] === 0 && !discardingWine()

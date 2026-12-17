@@ -151,6 +151,7 @@ export function poseSanta(g, dt, clock, frustum) {
 }
 
 export function christmasVisit() {
+  let exited = false
   let state = 'WAITING_FOR_TROLL',
     pending,
     rig,
@@ -235,6 +236,7 @@ export function christmasVisit() {
       g.waitingPath = !route(g)
     }
     if (state === 'LEAVING') {
+      if (g.entered && g.p.z > 1.4) exited = true
       if (
         g.p.z > 21 &&
         !frustum.intersectsSphere(g.bounds) &&
@@ -246,6 +248,7 @@ export function christmasVisit() {
     if (state === 'WALKING_TO_CABIN' && g.p.z < 1.8) state = 'ENTERING_CABIN'
     if (state === 'ENTERING_CABIN' && g.p.z <= 0) {
       state = 'WALKING_TO_SPEAKER'
+      g.entered = true
       exchange([g], 18, () => !disposed && g.active && !g.leaving)
     }
     if (state === 'WALKING_TO_SPEAKER' && !g.route.length && !g.waitingPath) {
@@ -293,6 +296,7 @@ export function christmasVisit() {
     spawn,
     tick,
     dancing,
+    get exited() { return exited },
     get state() {
       return state
     },
