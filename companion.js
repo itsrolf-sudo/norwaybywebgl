@@ -493,6 +493,7 @@ export async function companion(bytes) {
 }
 
 export function cabinSkin(material, lighting = 'outgoingLight+=diffuseColor.rgb*sunTint*vec3(2.5,2.73,2.67)*sun*max(0.,dot(normal,mat3(viewMatrix)*solar));'){
+  if (lighting === null) return visitorSkin(material)
   material.onBeforeCompile = (s) => {
     for (const name of ['torchLights','weather', 'solar', 'skyRatio', 'sunTint', 'smat', 'priorMatrix', 'shadowPair', 'shadowTex']) s.uniforms[name] = U[name]
     s.vertexShader =
@@ -516,5 +517,42 @@ export function cabinSkin(material, lighting = 'outgoingLight+=diffuseColor.rgb*
      }
      #include <opaque_fragment>`,
     )
+  }
+}
+
+// Keep the original normal, roughness, skinning, AO and speech chunks.
+// Replace scene lights driven by the cat with two incident directions:
+// the shadowed sky key and the local irradiance gathered for this actor.
+function visitorSkin(material) {
+  const sample = material.userData.incident = {
+    fill: new T.Vector3(), local: new T.Vector3(), axis: new T.Vector3(0,1,0)
+  }
+  material.onBeforeCompile = shader => {
+    for (const name of ['weather','solar','sunTint','smat','priorMatrix','shadowPair','shadowTex'])
+      shader.uniforms[name]=U[name]
+    shader.uniforms.actorAmbient={value:sample.fill}
+    shader.uniforms.actorRadiance={value:sample.local}
+    shader.uniforms.actorDirection={value:sample.axis}
+    shader.vertexShader='varying vec3 actorWorld;\n'+shader.vertexShader.replace(
+      '#include <project_vertex>',
+      '#include <project_vertex>\nactorWorld=(modelMatrix*vec4(transformed,1.)).xyz;')
+    const begin=T.ShaderChunk.lights_fragment_begin.split('IncidentLight directLight;')[0]
+    shader.fragmentShader=`varying vec3 actorWorld;
+      uniform vec3 actorAmbient,actorRadiance,actorDirection,solar,sunTint;
+      uniform sampler2D weather;
+      ${keyVisibility}
+    `+shader.fragmentShader.replace('#include <lights_fragment_begin>',begin+`
+      vec3 radiance=vec3(0.), clearcoatRadiance=vec3(0.), iblIrradiance=vec3(0.);
+      vec3 irradiance=actorAmbient*(.83+.22*dot(normal,viewMatrix[1].xyz));
+      IncidentLight directLight;
+      directLight.visible=true;
+      directLight.direction=mat3(viewMatrix)*actorDirection;
+      directLight.color=actorRadiance;
+      RE_Direct(directLight,geometryPosition,geometryNormal,geometryViewDir,geometryClearcoatNormal,material,reflectedLight);
+      directLight.direction=mat3(viewMatrix)*solar;
+      float skyVis=lightAt(actorWorld)*texture2D(weather,(actorWorld.xz-actorWorld.y*vec2(-.52,-1.)/.322)/5600.+.5).r;
+      directLight.color=sunTint*vec3(7.85,8.58,8.39)*skyVis;
+      RE_Direct(directLight,geometryPosition,geometryNormal,geometryViewDir,geometryClearcoatNormal,material,reflectedLight);
+    `)
   }
 }

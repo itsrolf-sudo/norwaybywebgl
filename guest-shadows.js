@@ -42,41 +42,75 @@ function lighting(g,U,tile,dt) {
   const outside = smooth(z,-.48,.65)
   const daylight = U.sunPower.value, lunar = smooth(U.dusk.value,.56,.99)
   const switches = U.roomLights.value
-  local.set(0,.14,0)
-  let power = 0
-  function source(a,b,c,intensity) {
-    const dx=a-x, dy=Math.max(.28,b-y-.64), dz=c-z
-    const d2=.22+dx*dx+dy*dy+dz*dz
+  const loft=smooth(y,1.75,3.12)
+  const room=T.MathUtils.lerp(switches.y,switches.x,smooth(x,-6.1,-3.1))
+  const bounce=T.MathUtils.lerp(room,1,loft)
+  const downstairs=(1-outside)*(1-loft)
+  const h=y+(1.14-.37*g.settle)*(g.scale||1)
+  const t=U.tm.value
+  local.set(0,.04,0)
+  let power=0, green=0, blue=0
+  function source(a,b,c,intensity,gainG=.73,gainB=.49) {
+    if(!intensity)return
+    const dx=a-x, dy=b-h, dz=c-z
+    const d2=.26+dx*dx+dy*dy+dz*dz
     const weight=intensity/d2
     const scale=weight/Math.sqrt(d2)
     local.x+=dx*scale
     local.y+=dy*scale
     local.z+=dz*scale
     power+=weight
+    green+=weight*gainG
+    blue+=weight*gainB
   }
   const lamps=U.lamps.value
   for(let i=0;i<lamps.length;i++){
     const l=lamps[i]
-    if(l.y<y+.28 || Math.abs(l.z-z)>5 || Math.abs(l.x-x)>5)continue
-    const circuit=i<9?outside:(1-outside)*(i<12?switches.y:switches.x)
-    source(l.x,l.y,l.z,l.w*circuit)
+    const range=Math.max(Math.abs(l.z-z),Math.abs(l.x-x))
+    if(range>=6)continue
+    const circuit=i<9?outside:downstairs*(i<12?switches.y:switches.x)
+    source(l.x,l.y,l.z,l.w*circuit*(1-smooth(range,4,6)))
   }
-  source(-.7,4.8,-3.1,6*switches.x*(1-outside))
-  source(1.6,4.2,-7.7,3.4*(1-outside))
-  if(outside && U.torchLocal)for(let i=0;i<2;i++){
+  source(-.7,4.8,-3.1,6*switches.x*downstairs)
+  source(2.97,4.29,-8.52,4*loft)
+  source(1.6,4.2,-7.7,3.4*loft)
+  if(outside && U.torchLocal)for(let i=0;i<U.torchLocal.value.length;i++){
     const l=U.torchLocal.value[i]
     const d=(l.x-x)**2+(l.z-z)**2
-    if(d<16)source(l.x,l.y,l.z,U.torchLights.value[i].w*(1-smooth(d,4,16)))
+    if(d<16)source(l.x,l.y,l.z,U.torchLights.value[i].w*(1-smooth(d,4,16)),.328,.068)
   }
-  source(-5,.72,2.68,3.8*U.fire1.value*outside)
-  source(.05,.8,-5.95,7*U.fire2.value*(1-outside))
-  source(-6.94,1,-4.64,.25*(1-outside))
+  const flame=1+.084*Math.sin(t*11)+.049*Math.sin(t*23.4)
+  source(-5,.93,2.68,3.8*U.fire1.value*outside*flame,.31,.09)
+  source(.05,1.048,-5.467,5.4*U.fire2.value*downstairs*flame,.28,.07)
+  const wax=downstairs*(.21+.016*Math.sin(t*9+x))
+  source(-6.938,.98,-4.639,wax,.445,.115)
+  source(-6.938,.98,-5.501,wax,.445,.115)
+  source(.723,.59,-3.258,wax,.445,.115)
+  source(0,2.1,-6,.46*downstairs*flame,.445,.115)
+  const tree=1-smooth(Math.hypot(x+2.13,z+5.11),.34,1.82)
+  source(-2.13,1.28,-5.11,.85*tree*downstairs,.414,.084)
+  local.applyAxisAngle(up,-.39)
+  const sample=g.mesh.material.userData.incident
+  if(sample){
+    const window=Math.exp(Math.min(0,z)*.235)+.81*(1-smooth(x,-9.12,-4.5))
+    const skyScale=outside+(1-outside)*(.13+.39*window)
+    const lit=bounce*(1-outside)
+    const ambient=.24/(1+.35*power)
+    sample.fill.copy(U.skyRatio.value).multiplyScalar(skyScale)
+    sample.fill.x+=.041+.75*lit+power*ambient
+    sample.fill.y+=.045+.54*lit+green*ambient
+    sample.fill.z+=.052+.37*lit+blue*ambient
+    sample.local.set(power,green,blue).multiplyScalar(1.58/(1+.35*power))
+    sample.axis.copy(local).normalize()
+  }
+  // Floor projections need an above-horizon direction even for low flames.
+  local.y=Math.max(.14,local.y)
   const sky=daylight+.48*lunar
-  key.copy(local).applyAxisAngle(up,-.39)
+  key.copy(local)
   key.multiplyScalar(1/(1+power)).addScaledVector(U.solar.value,sky*(.29+1.9*outside))
   key.normalize()
   const strength=.105+.19*power/(.65+power)+sky*(.075+.37*outside)
-  const blend=tile.valid?1-Math.exp(-dt*8):1
+  const blend=tile.valid && !tile.switched?1-Math.exp(-dt*8):1
   tile.axis.lerp(key,blend).normalize()
   tile.power+=blend*(Math.min(.57,strength)-tile.power)
 }
@@ -185,15 +219,23 @@ export function renderGuestShadows(gl,U,camera,limited) {
     if(!g.active || !g.castVisible || !g.poseVersion){tile.valid=false;continue}
     const center=g.bounds.center
     const d=camera.position.distanceTo(center)
+    const levels=U.roomLights.value
+    tile.switched=(g.p.z<.65 && g.p.y<3.12 &&
+      (tile.living!==levels.x || tile.kitchen!==levels.y || tile.hearth!==U.fire2.value)) ||
+      (g.p.z>-.48 && tile.patio!==U.fire1.value)
+    tile.living=levels.x
+    tile.kitchen=levels.y
+    tile.patio=U.fire1.value
+    tile.hearth=U.fire2.value
+    lighting(g,U,tile,g.shadowTime-tile.time)
     if(d>=30){tile.valid=false;continue}
     atlas??=allocate(limited?320:512,count)
     const scale=d<(tile.size===atlas.width?9:8)?1:d<17?.5:.25
     const size=scale*atlas.width
     // Reuse the last tile when both the pose and root are unchanged.
-    if(!tile.valid || tile.version!==g.poseVersion || tile.size!==size ||
+    if(!tile.valid || tile.switched || tile.version!==g.poseVersion || tile.size!==size ||
        info.x!==center.x || info.y!==center.y || info.z!==center.z ||
        g.shadowTime-tile.time>.09){
-      lighting(g,U,tile,g.shadowTime-tile.time)
       cast(gl,g,center,tile,size,U.guestMatrix.value[i],U)
     }
     info.set(center.x,center.y,center.z,tile.power*(1-smooth(d,21,30)))

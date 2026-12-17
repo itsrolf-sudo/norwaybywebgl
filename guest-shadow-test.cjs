@@ -11,7 +11,7 @@ const {initBootprints,plantCrossing,printPlayer,printBoot,resetBootprints,update
 const v=(...args)=>new T.Vector3(...args)
 const origin=new T.Matrix4().makeRotationY(-.39).setPosition(6.32,0,-19.6)
 const inverse=origin.clone().invert()
-const U=Object.fromEntries(Object.entries({...guestUniforms(null),tm:0,solar:v(-.4,.33,-1).normalize(),
+const U=Object.fromEntries(Object.entries({...guestUniforms(null),skyRatio:v(.048,.086,.156),tm:0,solar:v(-.4,.33,-1).normalize(),
   lamps:[new T.Vector4(3,1.7,1,1)],roomLights:new T.Vector2(1,1),fire1:1,fire2:1,dusk:0,sunPower:1
 }).map(([key,value])=>[key,{value}]))
 const scene=new T.Scene(),camera=new T.PerspectiveCamera()
@@ -171,11 +171,44 @@ async function run(){
     assert.equal(propCount,0)
     assert.equal(U.guestRest.value[1].w,1)
     const lit=U.guestCenter.value[1].w
+    const sample=g.mesh.material.userData.incident={fill:v(),local:v(),axis:v()}
+    draw(limited)
+    const bright=sample.fill.length()
+    U.roomLights.value.set(.5,.5)
+    draw(limited)
+    const dim=sample.fill.length()
+    assert(dim<bright)
+    U.roomLights.value.set(0,0)
+    draw(limited)
+    assert(sample.fill.length()<dim)
+    const fire=sample.local.length()
     U.roomLights.value.set(0,0)
     U.fire2.value=0
     g.shadowTime++
     draw(limited)
     assert.ok(U.guestCenter.value[1].w<lit)
+    assert(sample.local.length()<fire)
+    // Probe the same actor along the stair slope and through the slider.
+    const probe=(x,y,z)=>{
+      g.p.set(x,y,z)
+      draw(limited)
+      return sample.fill.clone()
+    }
+    for(const path of [t=>[0,0,t-.5],t=>[-4,3.125*t,-1.98-4.5*t]]){
+      let prev=probe(...path(0))
+      for(let i=1;i<=100;i++){
+        const next=probe(...path(i/100))
+        assert(next.distanceTo(prev)<.06)
+        prev=next
+      }
+    }
+    const dark=probe(0,0,10)
+    U.torchLocal={value:[v(.7,1.6,10)]}
+    U.torchLights={value:[new T.Vector4(0,0,0,1)]}
+    assert(probe(0,0,10).x>dark.x)
+    assert(sample.local.x>sample.local.z)
+    U.torchLocal=null
+    g.p.set(-1,0,-3)
     g.castVisible=false
     draw(limited)
     assert.equal(U.guestCenter.value[1].w,0)

@@ -51,7 +51,7 @@ async function load() {
     for (const [k, v] of Object.entries(high.attributes)) low.setAttribute(k, v)
     low.setIndex(new T.BufferAttribute(new Uint32Array(data), 1))
     mesh.frustumCulled = false
-    cabinSkin(mesh.material)
+    cabinSkin(mesh.material, null)
     const maps = new Set([
       mesh.material.map,
       mesh.material.normalMap,
@@ -146,7 +146,6 @@ export function poseSanta(g, dt, clock, frustum) {
       sole = Math.min(sole, mesh.getVertexPosition(id, contact).y)
     model.position.y = -sole
   }
-  mesh.material.color.setScalar(0.63 + 0.54 * (p.z > 0 ? 1 : U.roomLights.value.x))
   g.poseVersion++
   voicePose(g)
 }

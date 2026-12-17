@@ -268,7 +268,7 @@ async function prepare() {
         mesh.material.normalScale.multiplyScalar(0.56)
         mesh.material.metalness = 0
       }
-      cabinSkin(mesh.material)
+      cabinSkin(mesh.material, null)
       const high = mesh.geometry
       const {low,depthMesh}=guestGeometry(high,data,MeshoptDecoder)
       for (const t of [mesh.material.map, mesh.material.normalMap, mesh.material.roughnessMap])
@@ -1072,9 +1072,6 @@ function update(g, dt, player, h, slide, cat, robot) {
     g.chest.rotateZ(.028*sin(u*.83)*g.rest)
   }
   if (!g.watch && g.meal && !g.meal.departed) dine(g,step,plant)
-  const lamps = U.roomLights.value
-  const light = p.y > 2 || p.z > 0 ? 1 : p.x < -4.6 ? lamps.y : lamps.x
-  g.mesh.material.color.setScalar(0.63 + 0.54 * light)
 }
 export function bottleDiscarded() {
   if (requested) queueDisposal(guests?.[0], performance.now()/1000)
