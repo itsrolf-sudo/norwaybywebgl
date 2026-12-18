@@ -64,8 +64,8 @@ async function test(hz,follow=false){
   assert.equal(calls.length,0)
   c.approach(0,0,0,-.1,.1)
   assert.ok(model.position.x>12 && model.position.z<-11)
-  for(let i=1;i<=(follow?12:6)*hz;i++){
-    if(follow && i<=11*hz)camera.lookAt(model.position)
+  for(let i=1;i<=Math.ceil((follow?12:6)*hz/.7);i++){
+    if(follow && i<=Math.ceil(11*hz/.7))camera.lookAt(model.position)
     else camera.rotation.set(0,0,0)
     steps=i
     c.update(1/hz,i/hz)
@@ -87,17 +87,18 @@ async function test(hz,follow=false){
         assert.ok(error<.01,leg+" stance error "+error+" at "+hz+" Hz")
       }
     }
-    if(i===hz)assert.ok(model.visible && model.position.x>0 && model.position.z<-12)
-    if(follow && i===11*hz)assert.equal(model.parent,scene)
+    if(i===Math.ceil(hz/.7))assert.ok(model.visible && model.position.x>0 && model.position.z<-12)
+    if(follow && i===Math.ceil(11*hz/.7))assert.equal(model.parent,scene)
     const {x,z}=model.position
     const across=(x-6.32)*Math.cos(.39)+(z+19.6)*Math.sin(.39)
     const out=(z+19.6)*Math.cos(.39)-(x-6.32)*Math.sin(.39)
     if(across>2.175 && across<5.429)assert.ok(out>6.5 && out<7.6)
     if(across>-9 && across<2.175)assert.ok(out>4.9 && out<7.3)
-    if(i===2*hz)assert.ok(model.position.x<0)
+    if(i===Math.ceil(2*hz/.7))assert.ok(model.position.x<0)
   }
   assert.equal(scene.children.length,0)
   assert.ok(hits.length>=16 && sounds.length>10)
+  assert.ok(Math.abs(hits[0][2]-2.25/(30*.7))<.001,"first strike at 70% speed")
   assert(flock.position.x < -45)
   for(let i=0;i<145;i++)c.update(1,20+i)
   assert.equal(flock.parent,null)

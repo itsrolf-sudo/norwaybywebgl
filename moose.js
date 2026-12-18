@@ -350,14 +350,16 @@ export async function prepareMoose(bytes,indices,makeFlock){
     birdBuffer=null
     return emitter
   })
+  // Travel and hoof contacts share the clip clock. Birds and powder use real time.
+  const runFramesPerSecond=30*.70
   run=(dt,t)=>{
-    const end=frame+dt*30
+    const end=frame+dt*runFramesPerSecond
     // Evaluate at the actual impact even if a mobile frame spans the key.
     for(;;){
       const cycle=Math.floor(beat/4), footIndex=beat%4
       const strike=Math.floor(cycle/3)*77+(cycle%3)*26+contacts[footIndex]
       if(strike>end)break
-      pose(strike,t-(end-strike)/30,footIndex)
+      pose(strike,t-(end-strike)/runFramesPerSecond,footIndex)
       beat++
     }
     pose(end,t,-1)
