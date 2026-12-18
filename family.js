@@ -1246,7 +1246,7 @@ export function advanceFamily(dt, player, h, slide, cat, robot) {
   }
   if(dialogueStage===7 && man.lounge && woman.lounge && man.settle===1 && woman.settle===1){
     sofaTime ??= clock
-    if(clock-sofaTime>=10){
+    if(clock-sofaTime>=6){
       dialogueStage=8
       woman.riseAt=clock
       man.riseAt=clock+2.15
