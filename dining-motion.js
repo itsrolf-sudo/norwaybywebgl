@@ -24,6 +24,8 @@ const menu = [
 // The shader, refill prompts and meal events use eight portion units.
 // Four bites (1, 1, 2, 4) keep the second-bite and halfway cues separate.
 const portionSize = meal => meal.secondPlate || meal.food >= 4 ? 4 : meal.food < 2 ? 1 : 2
+// Wine service tracks four units per glass. Take half a glass per gesture.
+const sipSize = meal => Math.min(sips / 2, sips - meal.wine)
 const foodUnits = menu.length,
   sips = 4, gestureDuration = 6.1
 
@@ -112,7 +114,7 @@ export function startDining(g) {
     morsel,
     get progress() {
       const gesture = Math.min(1, Math.max(0, this.t / gestureDuration))
-      return this.done ? 1 : (this.food + this.wine + gesture * (this.sip ? 1 : portionSize(this))) / (foodUnits + sips)
+      return this.done ? 1 : (this.food + this.wine + gesture * (this.sip ? sipSize(this) : portionSize(this))) / (foodUnits + sips)
     },
     food: 0,
     wine: 0,
@@ -289,7 +291,7 @@ export function dine(g, dt, plant) {
     const matrix = relative(frame, inv, base, pos, q)
     if (lift || (prev < 4.95 && t >= 4.95)) {
       moveGuestGlass(place, matrix)
-      drink(place, Math.max(0, 1 - (m.wine + ramp(2.91, 3.47)) / sips), matrix)
+      drink(place, Math.max(0, 1 - (m.wine + sipSize(m) * ramp(2.91, 3.47)) / sips), matrix)
     }
     solve(g, 1, pos, hold, curl, raise, plant, q)
     event(3, 'sip')
@@ -350,7 +352,7 @@ export function dine(g, dt, plant) {
   }
   if (t >= gestureDuration) {
     if (sip) {
-      m.wine = Math.min(sips, m.wine + 1)
+      m.wine = Math.min(sips, m.wine + sipSize(m))
       m.nextSip += 2 + Math.floor(Math.random() * 2)
     } else m.food += portionSize(m)
     if (m.food === foodUnits && m.wine === sips) m.done = true

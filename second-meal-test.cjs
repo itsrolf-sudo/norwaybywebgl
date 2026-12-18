@@ -25,13 +25,16 @@ for(const seat of [0,1]){
  const meal=(secondPlate,wine)=>run({seat,food:0,wine,nextSip:1+seat,secondPlate},math)
  const a=meal(false,0),b=meal(true,0)
  assert.equal(a.bites,4);assert.equal(b.bites,2)
- assert.equal(b.swallows,4);assert.equal(b.drinking,a.drinking)
+ assert.equal(b.swallows,2);assert.equal(b.drinking,a.drinking)
  assert.equal(meal(true,4).eating,b.eating)
  const halfway=['middle',3,4]
  assert.deepEqual(a.cues,seat?[halfway]:[['second',2,2],halfway])
  assert.deepEqual(b.cues,[])
  assert(a.eating<.7*(seat?30.19:27.08))
  assert(b.eating>8 && b.eating<9 && b.eating<a.eating)
- assert.equal(a.swallows,4)
+ assert.equal(a.swallows,2)
+ assert.equal(meal(true,2).swallows,1)
+ assert.equal(meal(true,3.5).swallows,1)
+ assert(Math.abs(2*b.drinking-(seat?23.53448276:21.66666667))<1e-6)
  console.log({seat,first:a.eating,second:b.eating,wine:b.drinking})
 }
