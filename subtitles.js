@@ -29,6 +29,10 @@ export const english = [
   [[.1,'Could I have a little more wine?',2.33],[2.56,'It always makes the evening a little better.']],
   [[0,'Could I have a bit more wine, please?'],[2.42,'I think I need it.']],
   [[0,'WHAT?!'],[.84,'We’re out of booze already?!',3.03],[3.17,'You’ve got to be kidding me!']],
+  [[0,'No! I’m not putting up with this!',2.05],[2.13,'Merry Christmas to you too!']],
+  [[0,'Mathias, can you calm down a bit?']],
+  [[0,'No! He drank all the wine!']],
+  [[0,'No, Mathias!'],[1.05,'You had way more than anyone else!']],
 ]
 
 let current, frame, output, toggle

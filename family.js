@@ -381,7 +381,7 @@ export function familyBlocks(p, h, playerStep = false) {
   const boy = guests?.[2]
   if (
     playerStep &&
-    !boyContact &&
+    dialogueStage<12 && !boyContact &&
     boy?.settle === 1 &&
     abs(h - boy.p.y) < 0.35 &&
     distance(p, boy.p) < 0.46
@@ -488,6 +488,10 @@ function leavePatio(g,player,h){
 // Reuse the seated approach in reverse. The audience leaves the doorway
 // clear and is spaced along the west side of the living room.
 const watching=[[-1.56,-1.76],[-.67,-2.48],[-.51,-.88]]
+// World-space snow corridor beyond the property. Keep the three walkers
+// on the same side of the boulders before turning behind the spruce stand.
+const forestExit=[[0,0],[.98,4.3],[2.55,7.85],[4.32,11.6],[5.22,16.2],
+  [4.85,19.8],[5.18,22.6],[7.95,24],[9.1,27],[8.65,30]]
 function visitRoute(g,avoid){
   const restrict=n=>avoid?.(n) || (g.i!==2 && (n.y>0 || (n.x>-4.49 && n.x<-3.48 && n.z<-1.93)))
   if(g.leaving){
@@ -495,7 +499,8 @@ function visitRoute(g,avoid){
     const approach=indoors ? nav.path(g.p,threshold,restrict) : []
     if(indoors && !approach?.length)return false
     const exit=g.path.slice().reverse().filter(q=>q.z>g.p.z+.08 && q.z>0)
-    exit.push(local(0,0,0),point(1.4,24),point(1.2,29))
+    if(g.farewell)for(const [x,z] of forestExit)exit.push(local(x,0,z))
+    else exit.push(local(0,0,0),point(1.4,24),point(1.2,29))
     g.target=exit.at(-1)
     g.route=approach.concat(exit)
     g.inside=g.p.z<0
@@ -507,6 +512,46 @@ function visitRoute(g,avoid){
   g.route=path||[]
   g.inside=true
   return true
+}
+function walkHome(g){
+  if(!g.rising || g.settle>0)return
+  g.anchor=g.shins=g.riseAt=null
+  g.rising=false
+  g.leaving=true
+  g.path=initialGuests[g.i].route
+  g.wait=g.speed=g.retryAt=0
+  g.waitingPath=!visitRoute(g)
+}
+
+function departure(){
+  const [man,woman,boy]=guests
+  if(dialogueStage===12 && guests.every(g=>!g.watch && g.settle===1 && g.talking==null &&
+      (!g.meal || (!g.meal.held && (g.meal.done || g.meal.t<0))))){
+    dialogueStage=13
+    for(const g of guests){
+      g.farewell=true
+      g.watch='farewell'
+      if(g.meal)g.meal.departed=true
+    }
+    Promise.resolve(exchange([man],28)).then(()=>{
+      if(guests[0]!==man)return
+      dialogueStage=14
+      for(const g of guests)g.riseAt=clock+[.32,0,.12][g.i]
+      exchange([woman],29)
+    })
+  }
+  if(dialogueStage===14 && man.leaving && man.p.z>-.95){
+    dialogueStage=15
+    Promise.resolve(exchange([man],30)).then(()=>{
+      if(guests[0]===man)dialogueStage=16
+    })
+  }
+  if(dialogueStage===16 && woman.p.z>.1){
+    dialogueStage=17
+    Promise.resolve(exchange([woman],31)).then(()=>{
+      if(guests[0]===man)dialogueStage=18
+    })
+  }
 }
 function audience(g){
   if(party.dancing()){
@@ -760,7 +805,7 @@ function update(g, dt, player, h, slide, cat, robot) {
   const porch = p.z > 3.95 && p.z < 5.94
   const gap = next ? distance(next, p) : 0
   const watchingNow=g.watch==='watch'||(g.watch==='approach'&&!next)
-  const heading = watchingNow ? atan2(1.28-p.x,-1.12-p.z) : g.santa && !next ? (g.leaving?0:-PI/2) : next ? bearing(g, stair || porch ? 0.32 : 0.6) : (g.patio ? g.chairYaw : g.lounge ? -PI / 2 : i === 2 ? .43 : -g.side * PI / 2)
+  const heading = g.farewell && g.leaving && !next ? g.yaw : watchingNow ? atan2(1.28-p.x,-1.12-p.z) : g.santa && !next ? (g.leaving?0:-PI/2) : next ? bearing(g, stair || porch ? 0.32 : 0.6) : (g.patio ? g.chairYaw : g.lounge ? -PI / 2 : i === 2 ? .43 : -g.side * PI / 2)
   const delta = wrap(heading - g.yaw)
   // Damped yaw. The head leads the shoulders into the bend.
   const rate = clamp(7 * delta, -2.65, 2.65)
@@ -768,7 +813,7 @@ function update(g, dt, player, h, slide, cat, robot) {
   g.yaw += g.turnRate * dt
   g.lead = T.MathUtils.damp(g.lead, clamp(delta, -0.6, 0.6), 9, dt)
   if (next) {
-    const pace = stair ? 0.72 : porch ? 0.9 : [1.32, 1.26, 1.14,1.245][i]
+    const pace = stair ? 0.72 : porch ? 0.9 : g.farewell ? (p.z>0 ? 1.26 : i===2 ? 1.38 : .99) : [1.32, 1.26, 1.14,1.245][i]
     const steering = bearing(g, min(gap * 1.5, stair || porch ? 0.085 : g.inside ? 0.132 : 0.32))
     const bend = abs(wrap(heading - steering))
     const turn = 1 - 0.39 * sm(0.18, 1.2, bend) - 0.35 * sm(0.45, 1.55, abs(delta))
@@ -796,13 +841,19 @@ function update(g, dt, player, h, slide, cat, robot) {
     if ((g.patio || g.leaving) && slide < .85 && p.z<0 && dz>0)free=min(free,max(0,-p.z-.42))
     if (!g.patio && !g.leaving && slide < .85 && p.z >= 0) free = min(free, max(0, p.z - .54))
     const pivot = (g.lounge || g.returning || g.santa || g.watch) ? 1 - sm(.65, 1.6, abs(delta)) : 1
-    const desired = min(pace * turn * braking * pivot, Math.sqrt(4.6 * free))
+    // Let the boy catch up after descending the loft stairs.
+    let groupPace=1
+    if(g.farewell && p.z>0){
+      for(const other of guests)if(other!==g && other.active)
+        groupPace=min(groupPace,1-.78*sm(2.1,4.2,p.z-max(0,other.p.z)))
+    }
+    const desired = min(pace * groupPace * turn * braking * pivot, Math.sqrt(4.6 * free))
     g.speed += clamp(desired - g.speed, -3.6 * dt, 2.15 * dt)
     const step = min(gap, dt * g.speed, free)
     if (free < .015) {
       g.wait += dt
       if (g.wait > .65 && (!g.inside || (g.leaving && abs(p.z)<1.5)) && clock >= g.retryAt) {
-        if(g.santa && abs(player.z)<.45 && abs(player.x)<.58 && abs(p.z)<1.5 && !g.bypass){
+        if((g.santa || g.farewell) && abs(player.z)<.45 && abs(player.x)<.58 && abs(p.z)<1.5 && !g.bypass){
           // Pass a stationary observer in the open half of the slider.
           const side=player.x>0?-.55:.55
           const direction=g.leaving?1:-1
@@ -825,7 +876,7 @@ function update(g, dt, player, h, slide, cat, robot) {
       g.wait = 0
       p.x += dx * step
       p.z += dz * step
-      if (g.lounge || g.returning) {
+      if (!g.leaving && (g.lounge || g.returning)) {
         // Skip stair height on the living room side and ease up onto the rug.
         p.y = p.x < -5.4 ? .021 * sm(-3.1,-3.35,p.z)
           : .03 * sm(-2.2,-2.1,p.x) * sm(-1.8,-1.9,p.z) * sm(-5.6,-5.5,p.z)
@@ -839,7 +890,7 @@ function update(g, dt, player, h, slide, cat, robot) {
       )
         walkSound(p.z <= 6, world(p.x, p.y, p.z))
     }
-  } else if (g.santa || watchingNow) {
+  } else if (g.santa || g.leaving || watchingNow) {
     g.speed=0
     if(!g.action)g.travel+=abs(g.turnRate)*dt*.16/g.cycle
   } else if (g.riseAt != null) {
@@ -887,14 +938,14 @@ function update(g, dt, player, h, slide, cat, robot) {
     p.lerpVectors(g.anchor, seat, g.lounge ? sm(.09,.86,g.settle) : i === 2 ? t : sm(0.035, 0.455, g.settle))
     p.y = g.anchor.y
   }
+  if(g.leaving && p.z>=0)g.inside=false
   if(g.santa){
-    if(g.leaving && p.z>=0)g.inside=false
     poseSanta(g,dt,clock,frustum)
     const print=p.z>6?plantCrossing(travelBefore,g.travel):-1
     if(print>=0)printBoot(g,print,toCabin,U.tm.value)
     return
   }
-  g.rest = T.MathUtils.damp(g.rest, watchingNow || next && g.wait > .08 && !stair && !porch ? 1 : 0, 9, dt)
+  g.rest = T.MathUtils.damp(g.rest, watchingNow || (g.leaving && !next) || next && g.wait > .08 && !stair && !porch ? 1 : 0, 9, dt)
   const phase = g.settle
   const dining = i < 2 && !g.lounge && phase > 0
   const t = g.lounge ? sm(.23,.84,phase) : dining ? sm(0.49, 0.87, phase) : phase * phase * (3 - 2 * phase)
@@ -1020,7 +1071,9 @@ function update(g, dt, player, h, slide, cat, robot) {
   if (i < 2 && (addressing || g.playerFocus > 0)) {
     const focus = T.MathUtils.damp(g.playerFocus || 0, addressing ? 1 : 0, 6, step)
     g.playerFocus = focus < .001 ? 0 : focus
-    const view = body.worldToLocal(playerView.copy(camera.position))
+    const other=g.farewell && g.talking>=29 ? guests[1-i] : null
+    const view = body.worldToLocal(other ? playerView.copy(other.p).applyMatrix4(cabinFrame) : playerView.copy(camera.position))
+    if(other)view.y=1.6
     const range = hypot(view.x,view.z)
     // Retain the previous side when the player crosses directly behind.
     let yaw = atan2(view.x,view.z)
@@ -1029,7 +1082,7 @@ function update(g, dt, player, h, slide, cat, robot) {
     g.playerYaw = T.MathUtils.damp(g.playerYaw || 0,clamp(yaw,-1.08,1.08),5,step)
     g.playerPitch = T.MathUtils.damp(g.playerPitch || 0,pitch,6,step)
     g.chest.rotateY(.2*g.playerYaw*focus)
-    if (g.talking === 27) {
+    if (g.talking === 27 || g.talking>=28) {
       g.chest.rotateX(.045*focus)
       g.head.rotateY(.075*focus*sin(u*7.2))
     }
@@ -1128,7 +1181,9 @@ export function advanceFamily(dt, player, h, slide, cat, robot) {
   }
   setGuestCasters(company||guests)
   for (const g of guests){
-    if(company||g.watch)audience(g)
+    if(g.gone)continue
+    if(g.farewell)walkHome(g)
+    else if(company||g.watch)audience(g)
     update(g, min(0.04, dt), player, h, slide, cat, robot)
   }
   if (dialogueStage === 0 && guests[0].active && guests[0].p.z <= 0) {
@@ -1143,6 +1198,17 @@ export function advanceFamily(dt, player, h, slide, cat, robot) {
   advanceEvening(man,woman,dt)
   if (man.meal?.done && woman.meal?.done) firstDinnerFinished=true
   const meal = man.meal
+  if(dialogueStage>=12){
+    departure()
+    if(dialogueStage===18)for(const g of guests){
+      if(!g.gone && g.p.z>32 && !g.body.visible && g.bounds.center.distanceToSquared(camera.position)>225){
+        g.gone=true
+        g.active=g.castVisible=false
+        g.breathe(g,0,1,false)
+      }
+    }
+    return guests.some(g=>g.active && abs(g.p.z)<1.9 && abs(g.p.x)<1.5)
+  }
   playDisposal(man, exchange)
   if (meal?.paused === 'second' && !meal.secondBitePlayed) {
     meal.secondBitePlayed = meal.conversing = true
@@ -1203,7 +1269,9 @@ export function advanceFamily(dt, player, h, slide, cat, robot) {
   }
   // Undefined on first sitting, then react only to a falling power edge.
   if (dialogueStage === 11 && party.exited) {
-    requestWine ??= wineDialogue(exchange, guestGlassEmpty, wineExhausted)
+    requestWine ??= wineDialogue(exchange, guestGlassEmpty, wineExhausted, actor=>{
+      if(guests[0]===actor)dialogueStage=12
+    })
     requestWine(guests, clock)
   }
   if (boy.settle === 1) {

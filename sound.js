@@ -596,6 +596,10 @@ export function voicePose(g) {
   ;(g.mouth || g.head).getWorldPosition(mouthPosition)
   const { x, y, z } = mouthPosition
   pan.setPosition(x, g.mouth ? y : y + 0.04, z)
+  if(g.talking>=28){
+    const room=Math.max(0,Math.min(1,.5-g.p.z*.65))
+    speaking.wet.gain.setTargetAtTime(.016+.089*room,ctx.currentTime,.09)
+  }
   const f = (ctx.currentTime - start) * 50
   if (f < 0 || f >= envelope.length / 4 - 1) return 0
   const k = Math.floor(f), offset = 4 * k, t = f - k
@@ -628,11 +632,11 @@ async function line(guest, index, delay) {
   for (let j = Math.floor(0.018 * ctx.sampleRate); j < data.length; j++)
     data[j] = (2 * Math.random() - 1) * Math.exp((-6 * j) / data.length)
   room.buffer = impulse
-  wet.gain.value = index === 16 || index === 17 ? .025 : .105
+  wet.gain.value = index>=28 && guest.p.z>0 ? .016 : index === 16 || index === 17 ? .025 : .105
   pan.connect(room).connect(wet).connect(master)
   const start = ctx.currentTime + delay
   guest.talking = index
-  speaking = { guest, source, pan, start, envelope: clip.envelope }
+  speaking = { guest, source, pan, start, wet, envelope: clip.envelope }
   voicePose(guest)
   if (DEBUG) console.log('guest-line', index, start, clip.audio.duration, guest.p.z, guest.settle)
   try {

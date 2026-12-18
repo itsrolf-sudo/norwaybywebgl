@@ -37,7 +37,7 @@ export function servingDialogue(exchange) {
 
 // One deadline for the table. Validate again when the shared voice queue
 // reaches this turn, since a pour or a new gesture can happen while waiting.
-export function wineDialogue(exchange, empty, exhausted) {
+export function wineDialogue(exchange, empty, exhausted, onReaction) {
   let due, now, next = 0, pending = false, reacted = false
   const seated = g => g.active && g.returning && !g.watch && !g.rising &&
     !g.lounge && g.settle === 1 && g.meal?.wineOnly && !g.meal.departed
@@ -72,6 +72,6 @@ export function wineDialogue(exchange, empty, exhausted) {
         due = now + 10
       }
       return true
-    })).finally(() => { pending = false })
+    })).finally(() => { pending = false; if(last && reacted)onReaction?.(man) })
   }
 }

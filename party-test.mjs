@@ -50,10 +50,22 @@ const local=(x,y,z)=>new T.Vector3(x,y,z).applyMatrix4(cabinFrame.clone().invert
 const cabinFrame=new T.Matrix4().makeRotationY(-.39).setPosition(6.32,0,-19.6)
 const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),sm=(a,b,x)=>clamp((x-a)/(b-a))**2*(3-2*clamp((x-a)/(b-a)))
 const navigation=(()=>{${nav};return navigation})()
-const guestBreath=()=>noop,cabinSkin=noop,walkSound=noop,voicePose=()=>0,advanceEvening=noop,playDisposal=noop,dine=noop,servingDialogue=()=>noop,guestGlassEmpty=()=>false,wineExhausted=()=>false
+const guestBreath=()=>noop,cabinSkin=noop,walkSound=noop,voicePose=()=>0,advanceEvening=noop,playDisposal=noop,dine=noop,servingDialogue=()=>noop,guestGlassEmpty=()=>false,wineExhausted=()=>outOfWine
 let speakerOn=scenario.on,speakerStops=0,starts=0
 const toggleSpeaker=()=>{speakerOn=true;starts++}
-const exchange=(people,id)=>events.push([clock,id,people.map(g=>g.i)])
+let outOfWine=false,finishLine
+const exchange=(people,id,valid)=>{
+ if(outOfWine && valid && !valid())return
+ events.push([clock,id,people.map(g=>g.i)])
+ if(outOfWine){
+   assert(!finishLine)
+   people[0].talking=id
+   const end=clock+[4.83,3.79,2.77,2.77,3.97][id-27]
+   return new Promise(resolve=>{finishLine=()=>{
+     if(clock>=end){people[0].talking=null;finishLine=null;resolve()}
+   }})
+ }
+}
 ${read('guest-prints')}
 ${read('seating')}
 const {guestGeometry,shadowInView,setGuestCasters}=(()=>{${read('guest-shadows')};return {guestGeometry,shadowInView,setGuestCasters}})()
@@ -123,6 +135,30 @@ if(scenario.duration>24){
  assert.deepEqual(events.map(e=>e[1]),[18,20,19,23,22])
  assert.deepEqual(events[1][2],[0,1])
  assert(abs(events[2][0]-start-8)<dt*1.1)
+}
+if(scenario.duration===38){
+ outOfWine=true
+ camera.lookAt(world(0,1,-10))
+ for(let k=0;k<3000;k++){
+   finishLine?.()
+   if(k===180)player.set(0,0,0)
+   if(k===1050)player.set(-2.7,0,-.65)
+   if(k===900){
+     camera.position.set(0,2,0)
+     camera.lookAt(4,1,20)
+   }
+   if(k===1900){
+     assert(guests.every(g=>g.active && g.p.z>32))
+     camera.lookAt(0,1,-20)
+   }
+   const door=advanceFamily(dt,player,0,slide,null,null)
+   slide=clamp(slide+dt*(door?2.9:-1.85))
+   await Promise.resolve()
+   if(guests.every(g=>g.gone))break
+ }
+ if(!guests.every(g=>g.gone))console.log(events.slice(-5),guests.map(g=>[g.p.toArray(),g.route.length,g.watch,g.wait,g.inside]))
+ assert.deepEqual(events.slice(-5).map(e=>e[1]),[27,28,29,30,31])
+ assert(guests.every(g=>g.gone))
 }
 resetFamily()
 assert.equal(party.state,'WAITING_FOR_TROLL')
