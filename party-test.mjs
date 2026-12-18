@@ -56,13 +56,18 @@ const toggleSpeaker=()=>{speakerOn=true;starts++}
 let outOfWine=false,finishLine
 const exchange=(people,id,valid)=>{
  if(outOfWine && valid && !valid())return
+ if(id===30)assert.deepEqual(people.map(g=>g.i),[0,1])
+ if(id===31){
+   assert(guests.slice(0,2).every(g=>g.leaving && g.p.z<0))
+   assert(clock-events.at(-1)[0]-2.77<=dt+.0001)
+ }
  events.push([clock,id,people.map(g=>g.i)])
  if(outOfWine){
    assert(!finishLine)
    people[0].talking=id
    const end=clock+[4.83,3.79,2.77,2.77,3.97][id-27]
    return new Promise(resolve=>{finishLine=()=>{
-     if(clock>=end){people[0].talking=null;finishLine=null;resolve()}
+     if(clock>=end){people[0].talking=null;finishLine=null;resolve(people.length>1?exchange(people.slice(1),id+1):undefined)}
    }})
  }
 }

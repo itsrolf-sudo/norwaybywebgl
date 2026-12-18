@@ -537,18 +537,16 @@ function departure(){
       if(guests[0]!==man)return
       dialogueStage=14
       for(const g of guests)g.riseAt=clock+[.32,0,.12][g.i]
-      exchange([woman],29)
+      Promise.resolve(exchange([woman],29)).then(()=>{
+        if(guests[0]===man)dialogueStage=15
+      })
     })
   }
-  if(dialogueStage===14 && man.leaving && man.p.z>-.95){
-    dialogueStage=15
-    Promise.resolve(exchange([man],30)).then(()=>{
-      if(guests[0]===man)dialogueStage=16
-    })
-  }
-  if(dialogueStage===16 && woman.p.z>.1){
+  // Start on the indoor walk. Keep the response in the same audio queue
+  // entry so it follows the actual end of his clip regardless of door position.
+  if(dialogueStage===15 && man.leaving && woman.leaving){
     dialogueStage=17
-    Promise.resolve(exchange([woman],31)).then(()=>{
+    Promise.resolve(exchange([man,woman],30)).then(()=>{
       if(guests[0]===man)dialogueStage=18
     })
   }
