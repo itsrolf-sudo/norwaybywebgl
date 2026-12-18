@@ -38,6 +38,7 @@ export function servingDialogue(exchange) {
 // reaches this turn, since a pour or a new gesture can happen while waiting.
 export function wineDialogue(exchange, empty, exhausted, onReaction) {
   let due, now, next = 0, pending = false, reacted = false
+  let first = 3, pauseUntil = 0
   const seated = g => g.active && g.returning && !g.watch && !g.rising &&
     !g.lounge && g.settle === 1 && g.meal?.wineOnly && !g.meal.departed
   const quiet = g => g.talking == null && !g.meal.paused && !g.meal.conversing
@@ -46,11 +47,43 @@ export function wineDialogue(exchange, empty, exhausted, onReaction) {
     if (reacted) return
     now = clock
     const man = guests[0], woman = guests[1]
+    // Each chair gets one immediate turn. A pour cancels that turn even
+    // while another conversation owns the shared voice queue.
+    if (first) {
+      for (let i=0; i<2; i++) {
+        const bit=1<<i, guest=guests[i]
+        if (!(first & bit) || !seated(guest)) continue
+        if (!empty(i) || exhausted()) {
+          first &= ~bit
+          continue
+        }
+        if (pending || clock<pauseUntil || !quiet(guest) || !idle(guest,false)) continue
+        pending=true
+        let played=false
+        const line=exchange([guest],25+i,()=>{
+          if (!(first & bit) || !seated(guest) || !quiet(guest) ||
+              !idle(guest,false) || !empty(i) || exhausted()) return false
+          played=true
+          return true
+        })
+        Promise.resolve(line).finally(()=>{
+          pending=false
+          if (played || !line || !empty(i) || exhausted()) {
+            first &= ~bit
+            next=1-i
+            due=now+10
+            pauseUntil=now+.35
+          }
+        })
+        return
+      }
+    }
     if (!seated(man) || !seated(woman)) {
       due = undefined
       return
     }
     const last = exhausted()
+    if (first && !last) return
     if (last && (!empty(0) || !empty(1))) return
     if (!last && !empty(0) && !empty(1)) {
       due = undefined
