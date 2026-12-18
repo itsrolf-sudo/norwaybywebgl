@@ -36,6 +36,7 @@ export const english = [
   [[0,'Well, at least we’ve got a little wine left!']],
   [[0,'You and your drinking, Tobias!'],[2.53,'No, I mean Mathias!'],[4.18,'Honestly!']],
   [[0,'Got any more gingerbread cookies?']],
+  [[0,'Enough is enough!'],[1.32,'If you haven’t got any presents, Santa,'],[3.62,'I think you should just get out!']],
 ]
 
 let current, frame, output, toggle

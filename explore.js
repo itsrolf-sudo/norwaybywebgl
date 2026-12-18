@@ -21,7 +21,7 @@ import { groceryGuide, pantryFocus } from './pantry.js'
 import {tableSound} from './sound.js'
 export { guestInWay, movingFamily, partyProgress } from './family.js'
 import { resting, lieDown, sleepStep, wakeFromBed, aimingAtBed } from './sleep.js'
-import { firstDinnerFinished, advanceFamily, familyBlocks, bottleDiscarded } from './family.js'
+import { speakerLocked, firstDinnerFinished, advanceFamily, familyBlocks, bottleDiscarded } from './family.js'
 import { nextTask, installChecklist } from './checklist.js'
 import { checklistSound } from './sound.js'
 import { canSip, sipGlass, carryingGlass } from './glass-carry.js'
@@ -327,7 +327,7 @@ function interactNearby() {
   if (interact >= switchId) return flipSwitch(interact - switchId)
   if(interact===bowlId+1)return startPantry(kitchenLabel,pantrySound)
   if (interact === bowlId) return fill()
-  if (interact === speakerId) return toggleSpeaker(speaker)
+  if (interact === speakerId) return !speakerLocked() && toggleSpeaker(speaker)
   if (interact >= 4) {
     const tap = taps[interact-4]
     tap.on = !tap.on
@@ -634,7 +634,7 @@ export function advance(dt, t, cat) {
   const atBin = !discardingWine() && p.z < -6.58 && v.distanceToSquared(bin.position) < 4.4 &&
       tmp.copy(bin.position).sub(v).normalize().dot(camera.getWorldDirection(V())) > .65
   if (atBin) interact = 3
-  if (p.z < -0.13 && p.x > 2 && p.x < 4.91 && feet < 1) {
+  if (!speakerLocked() && p.z < -0.13 && p.x > 2 && p.x < 4.91 && feet < 1) {
     speaker.copy(world(4.06, .578 * a9Scale - .0015, -1.12))
     if (v.distanceToSquared(speaker) < 5.3 &&
         tmp.copy(speaker).sub(v).normalize().dot(camera.getWorldDirection(dirA9)) > .37)

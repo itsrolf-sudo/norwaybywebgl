@@ -52,7 +52,10 @@ const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),sm=(a,b,x)=>clamp((x-a)/(b-a)
 const navigation=(()=>{${nav};return navigation})()
 const guestBreath=()=>noop,cabinSkin=noop,walkSound=noop,voicePose=()=>0,advanceEvening=noop,playDisposal=noop,dine=()=>{assert(!party.replying)},servingDialogue=()=>noop,guestGlassEmpty=()=>outOfWine,wineExhausted=()=>outOfWine
 let speakerOn=scenario.on,speakerStops=0,starts=0
-const toggleSpeaker=()=>{speakerOn=true;starts++}
+const toggleSpeaker=()=>{
+ if(speakerOn){speakerOn=false;speakerStops++;return}
+ speakerOn=true;starts++
+}
 let outOfWine=false,finishLine,finishReply,replyEnd
 const exchange=(people,id,valid)=>{
  if(outOfWine && valid && !valid())return
@@ -85,7 +88,7 @@ for(const g of guests){
  g.p.copy(g.seat);g.p.y=g.anchor.y
  if(g.i!==2){
   g.returning=true
-  g.meal={done:true,wineOnly:true,spine:g.model.getObjectByName('Spine'),morsel:new T.Mesh()}
+  g.meal={arms:[null,{joints:["RightArm","RightForeArm","RightHand"].map(n=>g.model.getObjectByName(n))}],done:true,wineOnly:true,spine:g.model.getObjectByName('Spine'),morsel:new T.Mesh()}
  }
 }
 const dt=scenario.dt,player=point(-2.7,-.65)
@@ -102,9 +105,16 @@ for(let frame=0;frame<140/dt;frame++){
  const door=advanceFamily(dt,player,0,slide,clock>204&&clock<207?point(2.95,15):null,null)
  slide=clamp(slide+dt*(door?2.9:-1.85))
  const now=party.state
+ if(now==='LEAVING')assert(speakerLocked())
+ if(guests[0].tap>=.68 && guests[0].tap<.76){
+   const wrist=guests[0].meal.arms[1].joints[2].getWorldPosition(new T.Vector3())
+   assert(wrist.distanceTo(world(3.90,1.20,-.86))<.14)
+   const finger=guests[0].model.getObjectByName('RightHandIndex3').getWorldPosition(new T.Vector3())
+   assert(finger.distanceTo(world(4,1.20,-.92))<.07)
+ }
  if(scenario.exitBlock && now==='LEAVING')player.set(3.7,0,5)
  if(party.dancing())start??=clock
- if(guests.every(g=>g.watch==='watch'))watched=true
+ if(guests.every(g=>g.watch==='watch'||g.watch==='speaker'))watched=true
  const actors=movingFamily()
  if((scenario.duration===38 && party.dancing()) || (now==='LEAVING' && actors[3]?.blend<1)){
   const g=actors[3], age=clock-start
@@ -120,14 +130,17 @@ for(let frame=0;frame<140/dt;frame++){
   }
  }
  for(const a of actors)for(const b of actors)if(a!==b&&abs(a.p.y-b.p.y)<1.2)closest=min(closest,distance(a.p,b.p))
- if(!off && (scenario.early?now===scenario.early:clock-start>=scenario.duration)){
+ if(!off && speakerOn && (scenario.early?now===scenario.early:clock-start>=scenario.duration)){
    off=true;speakerOn=false;speakerStops++
-   if(scenario.restart)speakerOn=true
+   if(scenario.restart)assert(party.locked)
  }
  if(now==='COMPLETED'&&guests.every(g=>g.settle===1&&!g.watch))break
 }
 console.log(scenario.duration??scenario.early,party.state,closest); if(party.state!=='COMPLETED'||guests.some(g=>g.settle!==1))console.log(events, movingFamily().map(g=>[g.watch,g.settle,g.p.toArray(),g.route.length]))
 assert.equal(party.state,'COMPLETED')
+assert(!speakerLocked())
+if(scenario.early||start+scenario.duration<events[0][0]+17)assert(!events.some(e=>e[1]===35))
+if(scenario.restart)assert.equal(events.filter(e=>e[1]===35).length,1)
 assert(guests.every(g=>g.settle===1&&!g.watch&&distance(g.p,g.seat)<.01))
 assert(closest>.50)
 assert.equal(starts,scenario.on?0:1)
@@ -138,9 +151,13 @@ assert.equal(party.state,'COMPLETED')
 if(scenario.duration<9 || scenario.early)assert(!events.some(e=>e[1]===23))
 if(party.exited)assert.deepEqual(events.filter(e=>e[1]===32).map(e=>e[2]),[[0,1]])
 if(scenario.duration>24){
- assert(watched)
- assert.deepEqual(events[3][2],[2,1])
- assert.deepEqual(events.map(e=>e[1]),[18,20,19,23,22,32])
+ assert(watched && !off)
+ assert.equal(speakerStops,1)
+ assert(!speakerOn && !party.locked)
+ const cue=events.find(e=>e[1]===35)
+ assert(abs(cue[0]-events[0][0]-17)<dt*1.1)
+ assert.deepEqual(events.find(e=>e[1]===23)[2],[2,1])
+ assert.deepEqual(events.map(e=>e[1]),[18,20,19,35,23,22,32])
  assert.deepEqual(events[1][2],[0,1])
  assert(abs(events[2][0]-start-8)<dt*1.1)
 }
@@ -179,6 +196,7 @@ for (const scenario of [
   { dt: 1 / 30, on: true, duration: 8.25, block: [1.37, -1.12], until: 230 },
   { dt: 0.04, on: true, duration: 20, block: [-1.6, -1.76], until: 257 },
   { dt: 1 / 30, on: false, duration: 38 },
+  { dt: .04, on: true, duration: 40 },
   { dt: 0.04, on: true, duration: 12, restart: true },
   { dt: 1 / 60, on: true, early: 'WALKING_TO_SPEAKER' },
   { dt: 1 / 30, on: true, early: 'ENTERING_CABIN' },

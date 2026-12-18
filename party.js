@@ -151,7 +151,7 @@ export function poseSanta(g, dt, clock, frustum) {
 }
 
 export function christmasVisit() {
-  let exited = false, replying = false
+  let exited = false, replying = false, insideTime = 0, sent = false
   let state = 'WAITING_FOR_TROLL',
     pending,
     rig,
@@ -225,7 +225,24 @@ export function christmasVisit() {
   function tick(dt, guests, route, frustum, player, h, cat, robot) {
     const g = santa
     if (!g) return
+    if (g.entered) insideTime += dt
+    const man=guests[0]
+    if (dancing() && insideTime+1e-8>=17 && !sent &&
+        (man.watch==='watch' || man.watch==='approach')) {
+      sent=true
+      man.watch='speaker'
+      man.route.length=0
+      man.waitingPath=!route(man)
+      exchange([man],35,()=>dancing() && man.watch==='speaker')
+    }
+    if (dancing() && man.watch==='speaker' && !man.waitingPath && !man.route.length &&
+        Math.sin(man.yaw)>.98 && Math.hypot(man.p.x-3.32,man.p.z+1.12)<.21) {
+      man.tap=(man.tap||0)+dt
+      if(man.tap>=.68)toggleSpeaker(world(4.06,.578*a9Scale-.0015,-1.12))
+    }
     if (state !== 'LEAVING' && (speakerStops !== stops || (state === 'DANCING' && !speakerOn))) {
+      // Reverse a partial reach if the player got there first.
+      if(man.tap>0 && man.tap<.68)man.tap=1.34-man.tap*.58/.67
       state = 'LEAVING'
       motion(g, 0)
       g.leaving = true
@@ -300,6 +317,9 @@ export function christmasVisit() {
     spawn,
     tick,
     dancing,
+    get locked() {
+      return state==='LEAVING' || (!!santa?.active && speakerStops!==stops)
+    },
     get replying() { return replying },
     get exited() { return exited },
     get state() {
