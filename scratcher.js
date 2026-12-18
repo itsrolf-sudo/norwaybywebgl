@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { Batch } from './geo.js'
+import { Batch, world } from './geo.js'
 import { plushLighting } from './cat-bed.js'
 
 const plush=0xaaa7af, trim=0x918d99, felt=46
@@ -48,13 +48,11 @@ function scratcher(fine){
   b.ball(-.14,.419,.091,.011,.011,.011,0xeab54e,133,null,10)
   return plushLighting(b.geo())
 }
-export function installScratcher(bedroom){
-  const bed=bedroom.getObjectByName('Plush cat bed')
+export function installScratcher(bedroom,{x,y,z,yaw}){
   const post=new T.LOD()
   post.name='Sisal scratcher'
-  post.position.copy(bed.position)
-  post.quaternion.copy(bed.quaternion)
-  post.translateX(.641)
+  post.position.copy(world(x,y,z))
+  post.rotation.y=yaw-.39
   for(const d of [0,3.6]){
     const mesh=new T.Mesh(scratcher(!d),bedroom.material)
     mesh.renderOrder=-1

@@ -1271,11 +1271,13 @@ export function lodge(samples, sculpture, circuits, cookies) {
     scene.add(dessert)
     register("dessert",V(1.097,.502,-14.922),.111,.111,.104,pos=>dessert.position.copy(pos),{food:"riskrem",mesh:dessert,pieces:dessert.userData.pieces})
     matrixDock(new Batch(cabinFrame), bedding)
-    installCatBed(bedding)
-    installScratcher(bedding)
+    const bedHome={x:-3.87,y:3.128,z:-9.46,yaw:.55}
+    const postHome={x:-.716,y:-.0015,z:-10.55,yaw:Math.PI}
+    installCatBed(bedding,bedHome)
+    installScratcher(bedding,postHome)
     floorItems.push(
-      {node:bedding.getObjectByName('Plush cat bed'),label:'cat bed',x:-.075,z:-10.55,w:.616,d:.58,h:.27,y:-.0015,yaw:Math.PI},
-      {node:bedding.getObjectByName('Sisal scratcher'),label:'cat scratcher',x:-.716,z:-10.55,w:.47,d:.47,h:.69,y:-.0015,yaw:Math.PI}
+      {node:bedding.getObjectByName('Plush cat bed'),label:'cat bed',...bedHome,w:.616,d:.58,h:.27},
+      {node:bedding.getObjectByName('Sisal scratcher'),label:'cat scratcher',...postHome,w:.47,d:.47,h:.69}
     )
     for(const item of floorItems)if(item.node)item.node.userData.liveShadow=true
     scene.add(chassis)

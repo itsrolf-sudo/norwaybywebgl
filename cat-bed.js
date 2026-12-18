@@ -2,7 +2,6 @@ import * as T from 'three'
 import { Batch, sm, world } from './geo.js'
 
 const {sin,cos,PI,abs,sqrt,exp}=Math
-const x=-.075,z=-10.55
 const grey=0x99969d, ivory=0xffebcc, pink=0xe59496, yarn=0x322832
 const tau=2*PI
 // Radius, height, compression at the scooped entrance, occlusion, fabric.
@@ -102,11 +101,11 @@ export function plushLighting(g){
   g.computeBoundingSphere()
   return g
 }
-export function installCatBed(bedroom){
+export function installCatBed(bedroom,{x,y,z,yaw}){
   const bed=new T.LOD()
   bed.name='Plush cat bed'
-  bed.position.copy(world(x,-.0015,z))
-  bed.rotation.y=PI-.39
+  bed.position.copy(world(x,y,z))
+  bed.rotation.y=yaw-.39
   for(const distance of [0,3.8]){
     const mesh=new T.Mesh(geometry(!distance),bedroom.material)
     mesh.renderOrder=-1
