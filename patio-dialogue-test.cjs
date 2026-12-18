@@ -128,7 +128,7 @@ function mix(height){
  camera.position.y=height
  const gains=[]
  speaking.callGain.gain.setTargetAtTime=speaking.wet.gain.setTargetAtTime=v=>gains.push(v)
- ${sound.slice(sound.indexOf('  if (speaking.callGain)'),sound.indexOf(' else if(g.talking>=28)'))}
+ ${sound.slice(sound.indexOf('  if (speaking.callGain)'),sound.indexOf(' else if(air || g.talking>=28)'))}
  return gains
 }
 assert.deepEqual(mix(4.7),[1,.105])

@@ -1,3 +1,4 @@
+import { trackHeight } from './guest-prints.js'
 import { mountainBreath } from "./sound.js"
 import { trollShadow } from "./troll-shadow.js"
 // Distant, non-colliding encounter. The only time source is the dinner cycle.
@@ -13,6 +14,7 @@ const origin = new T.Vector3(-41.61559, -11.25, 21.14802)
 const size = 11.39
 const center = origin.clone().add(new T.Vector3(0, .925 * size, 0))
 const bounds = new T.Sphere(center, 15.6)
+const retreatBounds = new T.Sphere(center.clone(),bounds.radius)
 const clip = new T.Matrix4(), frustum = new T.Frustum()
 const vertex = `
 #include <skinning_pars_vertex>
@@ -224,40 +226,107 @@ async function prepare(){
       mesh.geometry=far?low:high
     }
   }
-  return (elapsed,visible,frozen=false)=>{
+  // Work in the character's lateral axis, independent of local bind rotations.
+  const pitch=new T.Vector3(1,0,0).applyQuaternion(model.quaternion)
+  const up=new T.Vector3(0,1,0),axis=new T.Vector3(),q=new T.Quaternion()
+  const joints=['LeftUpLeg','RightUpLeg','LeftLeg','RightLeg','LeftFoot','RightFoot',
+    'Spine','Spine1','Spine2','LeftShoulder','RightShoulder','Neck','Head'].map(name=>{
+      const bone=model.getObjectByName(name)
+      return {bone,base:bone.quaternion.clone()}
+    })
+  function bend(index,angle,direction=pitch){
+    const {bone}=joints[index]
+    bone.parent.getWorldQuaternion(q).invert()
+    axis.copy(direction).applyQuaternion(q)
+    bone.quaternion.premultiply(q.setFromAxisAngle(axis,angle))
+  }
+  // Clear the lowest snow under the full animated silhouette, including
+  // the downhill side. Sample once, never read back the depth buffer.
+  let floor=origin.y
+  for(let x=-10;x<=10;x+=2)for(let z=-10;z<=10;z+=2)
+    floor=Math.min(floor,trackHeight(origin.x+x,origin.z+z))
+  const depthNeeded=center.y+bounds.radius-floor+2
+  const lensHome=lens.position.clone(),offset=new T.Vector3()
+  let bent=false
+  function lower(age){
+    const ease=T.MathUtils.smoothstep
+    const squat=ease(age,.35,4.8), lean=ease(age,0,3.65)
+    const settle=ease(age,1.3,retreatDuration)
+    for(const j of joints)j.base.copy(j.bone.quaternion)
+    bent=true
+    for(let side=0;side<2;side++){
+      bend(side,-.89*squat)
+      bend(2+side,1.46*squat)
+      bend(4+side,-.57*squat)
+    }
+    bend(6,.29*lean)
+    bend(7,.18*lean)
+    bend(8,.11*squat)
+    bend(9,.13*lean)
+    bend(10,.11*lean)
+    bend(11,-.21*lean+.12*settle)
+    bend(12,.16*ease(age,0,1.6)-.22*lean+.15*settle)
+    bend(12,-.16*lean,up)
+    model.position.add(offset)
+  }
+  return (elapsed,visible,age=-1)=>{
+    const retreat=age>=0
+    if(retreat){
+      const squat=T.MathUtils.smoothstep(age,.35,4.8)
+      const settle=T.MathUtils.smoothstep(age,1.3,retreatDuration)
+      offset.set(0,-3.35*squat-(depthNeeded-3.35)*settle,-1.7*squat-2*settle)
+      .applyQuaternion(model.quaternion)
+      retreatBounds.center.copy(center).add(offset)
+      visible=inView(retreatBounds)
+      U.trollFade.value=visible?1:0
+    }
     model.visible=visible
-    if(!visible||frozen){breath.update(0,false);last=-Infinity;return}
-    const distance=camera.position.distanceTo(center)
-    const next=distance>(far?72:80)
-    if(elapsed-last<1/(next?15:30)&&far===next)return breath.update(elapsed,true)
+    if(retreat||!visible)breath.update(0,false)
+    if(!visible){last=-Infinity;return}
+    const next=camera.position.distanceTo(center)>(far?72:80)
+    if(elapsed-last<1/(next?15:30)&&far===next){
+      if(!retreat)breath.update(elapsed,true)
+      return
+    }
     far=next
+    if(bent){
+      for(const j of joints)j.bone.quaternion.copy(j.base)
+      bent=false
+    }
     mixer.setTime(elapsed%animations[0].duration)
+    model.position.copy(origin)
+    if(retreat)lower(age)
+    lens.position.copy(lensHome).add(model.position).sub(origin)
+    lens.updateMatrixWorld()
+    U.trollMatrix.value.multiplyMatrices(lens.projectionMatrix,lens.matrixWorldInverse)
     model.updateMatrixWorld(true)
     breath.vapor.visible=false
     cast()
-    breath.update(elapsed,true)
+    if(!retreat)breath.update(elapsed,true)
     last=elapsed
   }
 }
-let pending,actor,spawnTime,departedAt,exitStrength=0
+const retreatDuration=6.6
+let pending,actor,spawnTime,departedAt,retreatAt
 // Latch both completed sofa poses even if the model is still loading.
 let sofaReady=false
 const seated=g=>g?.active && g.lounge && !g.patio && g.settle===1
 export function hasSpawned(){return spawnTime!==undefined || hasDeparted()}
 export function hasDeparted(){return departedAt!==undefined}
 export function readyForSanta(time){return hasDeparted() && time>=departedAt+2}
-function inView(){
+function inView(volume=bounds){
   frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
-  return frustum.intersectsSphere(bounds)
+  return frustum.intersectsSphere(volume)
 }
-// Only soften an already visible silhouette. Never advance the rig, vapor
-// or shadow pass after the crossing, or reveal it again on a camera turn.
-function retire(time){
-  if(!exitStrength)return
-  const alpha=exitStrength*(1-T.MathUtils.smoothstep(time-departedAt,0,.24))
-  if(!alpha || !inView())exitStrength=0
-  U.trollFade.value=exitStrength?alpha:0
-  actor(0,!!exitStrength,true)
+function retreat(time){
+  const age=time-retreatAt
+  if(age>=retreatDuration || spawnTime===undefined){
+    departedAt=time
+    U.trollFade.value=0
+    actor?.(0,false)
+    return
+  }
+  actor(time-spawnTime,false,age)
 }
 // returning is latched by leavePatio. Wait until both bodies have
 // cleared the slider, even if the player blocks one guest on the deck.
@@ -266,19 +335,17 @@ function indoors(g){
 }
 export function encounter(time,guests){
   const phase=U.dusk.value
-  if(hasDeparted())return retire(time)
+  if(hasDeparted())return
+  if(retreatAt!==undefined)return retreat(time)
   sofaReady ||= seated(guests?.[0]) && seated(guests[1])
   if((phase>=.8 || sofaReady)&&!pending){
     pending=prepare().then(fn=>{actor=fn}).catch(e=>console.warn('Mountain encounter unavailable',e))
   }
   if(!sofaReady)return
   if(indoors(guests?.[0]) && indoors(guests[1])){
-    departedAt=time
+    retreatAt=time
     mountainBreath(null,0)
-    exitStrength=U.trollFade.value
-    if(exitStrength)return retire(time)
-    actor?.(0,false)
-    return
+    return retreat(time)
   }
   if(!actor)return
   spawnTime??=time
@@ -292,7 +359,7 @@ export function encounter(time,guests){
 export function resetEncounter(){
   mountainBreath(null,0)
   spawnTime=departedAt=undefined
-  exitStrength=0
+  retreatAt=undefined
   sofaReady=false
   actor?.(0,false)
   U.trollFade.value=0

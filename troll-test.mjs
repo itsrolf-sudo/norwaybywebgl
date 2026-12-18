@@ -40,7 +40,7 @@ const gl={compileAsync:async()=>{},getRenderTarget(){},setRenderTarget(){},rende
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(46,2,.055,16500)
 const code=fs.readFileSync('troll.js','utf8').replace(/^import .*$/gm,'').replaceAll('export ','')
 const test=new Function('T','U','camera','scene','gl','MeshoptDecoder','GLTFLoader','KTX2Loader','fetch',
-  'const mountainBreath=()=>{},trollShadow="",resources={};'+code+';return {hasSpawned,readyForSanta,hasDeparted,encounter,resetEncounter,center,ready:()=>pending}')(
+  'const trackHeight=(x,z)=>-12+.2*(x+41),mountainBreath=()=>{},trollShadow="",resources={};'+code+';return {hasSpawned,readyForSanta,hasDeparted,encounter,resetEncounter,center,ready:()=>pending}')(
   T,U,camera,scene,gl,MeshoptDecoder,Loader,Basis,async()=>new Response(lod))
 function tick(t,phase,face=true,guests){
   U.dusk.value=phase
@@ -96,18 +96,28 @@ for(let cycle=0;cycle<3;cycle++){
   last.p.z=-.49
   const before=draws
   tick(120,1,cycle!==1,pair)
-  assert(test.hasDeparted())
+  assert(!test.hasDeparted())
   assert(!vapor.visible)
   assert.equal(model.visible,cycle!==1)
   last.p.z=1
-  tick(120.12,1,true,pair)
-  assert(Math.abs(U.trollFade.value-(cycle===1?0:.5))<1e-9)
-  tick(120.3,1,true,pair)
-  assert(!model.visible&&!vapor.visible)
-  assert(!test.readyForSanta(121.999))
-  assert(test.readyForSanta(122))
+  const knee=model.getObjectByName('LeftLeg').quaternion.clone()
+  const start=model.position.y
+  for(let k=1;k<=65;k++){
+    const y=model.position.y
+    tick(120+k/10,1,true,pair)
+    assert(model.visible && !vapor.visible && U.trollFade.value===1)
+    assert(model.position.y<=y+.001)
+    assert(!test.readyForSanta(120+k/10))
+  }
+  assert(knee.angleTo(model.getObjectByName('LeftLeg').quaternion)>.9)
+  assert(model.position.y<start-26 && draws>before)
+  tick(126.61,1,true,pair)
+  assert(test.hasDeparted()&&!model.visible)
+  assert(!test.readyForSanta(128.60))
+  assert(test.readyForSanta(128.62))
+  const end=draws
   tick(360,1,true,pair)
-  assert.equal(draws,before)
+  assert.equal(draws,end)
   assert(!vapor.visible && !model.visible && U.trollFade.value===0)
   assert(test.hasSpawned())
   test.resetEncounter()
@@ -117,4 +127,4 @@ for(let cycle=0;cycle<3;cycle++){
   assert(!model.visible&&U.trollFade.value===0)
 }
 assert.equal(loads,1)
-console.log('Three sofa-triggered cycles, culling, LOD, shadow poses, paired re-entry, immediate retirement, lockout and rewind passed')
+console.log('Three sofa-triggered cycles, culling, LOD, shadow poses, paired re-entry, opaque crouch, lockout and rewind passed')
