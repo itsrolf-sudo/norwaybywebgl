@@ -857,7 +857,16 @@ let mountainClip, loadingMountain, mountainLoop, mountainEpoch
 export function mountainBreath(position, strength) {
   if (!ctx) return
   const now = ctx.currentTime
-  if (!position) mountainEpoch = undefined
+  if (!position) {
+    mountainEpoch = undefined
+    // Permanent departure supersedes even a pending indoor fade.
+    if (mountainLoop) {
+      mountainLoop.gain.setTargetAtTime(0, now, .002)
+      mountainLoop.source.stop(now + .01)
+      mountainLoop = null
+    }
+    return
+  }
   if (!enabled || !strength) {
     if (mountainLoop) {
       const {source, gain} = mountainLoop
@@ -867,7 +876,7 @@ export function mountainBreath(position, strength) {
         mountainLoop.last = -1
       }
       // A quick step outside reverses the fade on the same source.
-      if (position && now < mountainLoop.stopAt) return
+      if (now < mountainLoop.stopAt) return
       source.stop(Math.max(now, mountainLoop.stopAt))
       mountainLoop = null
     }

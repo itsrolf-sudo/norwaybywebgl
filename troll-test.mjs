@@ -44,7 +44,7 @@ const test=new Function('T','U','camera','scene','gl','MeshoptDecoder','GLTFLoad
   T,U,camera,scene,gl,MeshoptDecoder,Loader,Basis,async()=>new Response(lod))
 function tick(t,phase,face=true,guests){
   U.dusk.value=phase
-  camera.lookAt(face?test.center:new T.Vector3(3,1,-40))
+  camera.lookAt(face?test.center:camera.position.clone().multiplyScalar(2).sub(test.center))
   camera.updateMatrixWorld()
   test.encounter(t,guests)
 }
@@ -88,21 +88,24 @@ for(let cycle=0;cycle<3;cycle++){
   const pair=[{active:true,p:{z:-2}},{active:true,p:{z:-2}}]
   tick(37,1,true,pair)
   pair[0].returning=pair[1].returning=true
-  pair[1].p.z=-.1
+  const last=pair[cycle%2]
+  last.p.z=-.1
   tick(113,1,true,pair)
   assert.equal(U.trollFade.value,1)
-  pair[1].p.z=-.49
-  tick(120,1,false,pair)
-  tick(167,1,true,pair)
-  assert.equal(U.trollFade.value,1)
-  tick(173,1,true,pair)
-  assert.equal(U.trollFade.value,.5)
   assert(!test.hasDeparted())
+  last.p.z=-.49
   const before=draws
-  tick(179,1,cycle!==1,pair)
+  tick(120,1,cycle!==1,pair)
   assert(test.hasDeparted())
-  assert(!test.readyForSanta(180.999))
-  assert(test.readyForSanta(181))
+  assert(!vapor.visible)
+  assert.equal(model.visible,cycle!==1)
+  last.p.z=1
+  tick(120.12,1,true,pair)
+  assert(Math.abs(U.trollFade.value-(cycle===1?0:.5))<1e-9)
+  tick(120.3,1,true,pair)
+  assert(!model.visible&&!vapor.visible)
+  assert(!test.readyForSanta(121.999))
+  assert(test.readyForSanta(122))
   tick(360,1,true,pair)
   assert.equal(draws,before)
   assert(!vapor.visible && !model.visible && U.trollFade.value===0)
@@ -114,4 +117,4 @@ for(let cycle=0;cycle<3;cycle++){
   assert(!model.visible&&U.trollFade.value===0)
 }
 assert.equal(loads,1)
-console.log('Three sofa-triggered cycles, culling, LOD, shadow poses, paired re-entry, delayed fade, lockout and rewind passed')
+console.log('Three sofa-triggered cycles, culling, LOD, shadow poses, paired re-entry, immediate retirement, lockout and rewind passed')

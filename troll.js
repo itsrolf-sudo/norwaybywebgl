@@ -224,9 +224,9 @@ async function prepare(){
       mesh.geometry=far?low:high
     }
   }
-  return (elapsed,visible)=>{
+  return (elapsed,visible,frozen=false)=>{
     model.visible=visible
-    if(!visible){breath.update(0,false);last=-Infinity;return}
+    if(!visible||frozen){breath.update(0,false);last=-Infinity;return}
     const distance=camera.position.distanceTo(center)
     const next=distance>(far?72:80)
     if(elapsed-last<1/(next?15:30)&&far===next)return breath.update(elapsed,true)
@@ -239,15 +239,26 @@ async function prepare(){
     last=elapsed
   }
 }
-let pending,actor,spawnTime,fadeAt,departed=false
+let pending,actor,spawnTime,departedAt,exitStrength=0
 // Latch both completed sofa poses even if the model is still loading.
 let sofaReady=false
 const seated=g=>g?.active && g.lounge && !g.patio && g.settle===1
-export function hasSpawned(){return spawnTime!==undefined}
-export function hasDeparted(){return departed}
-// Formerly both events ran at +66s. End the fade at +59s and cue Santa at +61s.
-const fadeDuration=12
-export function readyForSanta(time){return departed && time>=fadeAt+fadeDuration+2}
+export function hasSpawned(){return spawnTime!==undefined || hasDeparted()}
+export function hasDeparted(){return departedAt!==undefined}
+export function readyForSanta(time){return hasDeparted() && time>=departedAt+2}
+function inView(){
+  frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+  return frustum.intersectsSphere(bounds)
+}
+// Only soften an already visible silhouette. Never advance the rig, vapor
+// or shadow pass after the crossing, or reveal it again on a camera turn.
+function retire(time){
+  if(!exitStrength)return
+  const alpha=exitStrength*(1-T.MathUtils.smoothstep(time-departedAt,0,.24))
+  if(!alpha || !inView())exitStrength=0
+  U.trollFade.value=exitStrength?alpha:0
+  actor(0,!!exitStrength,true)
+}
 // returning is latched by leavePatio. Wait until both bodies have
 // cleared the slider, even if the player blocks one guest on the deck.
 function indoors(g){
@@ -255,36 +266,34 @@ function indoors(g){
 }
 export function encounter(time,guests){
   const phase=U.dusk.value
-  if(departed)return
+  if(hasDeparted())return retire(time)
   sofaReady ||= seated(guests?.[0]) && seated(guests[1])
   if((phase>=.8 || sofaReady)&&!pending){
     pending=prepare().then(fn=>{actor=fn}).catch(e=>console.warn('Mountain encounter unavailable',e))
   }
   if(!sofaReady)return
-  if(fadeAt===undefined && indoors(guests?.[0]) && indoors(guests[1]))fadeAt=time+47
-  // Advance on the simulation clock even off camera or during a late load.
-  const presence=fadeAt===undefined?1:1-T.MathUtils.smoothstep(time,fadeAt,fadeAt+fadeDuration)
-  if(presence===0){
-    departed=true
+  if(indoors(guests?.[0]) && indoors(guests[1])){
+    departedAt=time
     mountainBreath(null,0)
-    U.trollFade.value=0
+    exitStrength=U.trollFade.value
+    if(exitStrength)return retire(time)
     actor?.(0,false)
     return
   }
   if(!actor)return
   spawnTime??=time
   const elapsed=time-spawnTime
-  frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
-  const visible=elapsed>0&&frustum.intersectsSphere(bounds)
-  const strength=presence*T.MathUtils.smoothstep(elapsed,0,9)
+  const visible=elapsed>0&&inView()
+  const strength=T.MathUtils.smoothstep(elapsed,0,9)
   mountainBreath(center,U.exterior.value?strength:0)
   U.trollFade.value=visible?strength:0
   actor(elapsed,visible)
 }
 export function resetEncounter(){
   mountainBreath(null,0)
-  spawnTime=fadeAt=undefined
-  sofaReady=departed=false
+  spawnTime=departedAt=undefined
+  exitStrength=0
+  sofaReady=false
   actor?.(0,false)
   U.trollFade.value=0
 }
