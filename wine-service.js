@@ -20,7 +20,7 @@ const glasses = [],
   homes = [],
   spots = [],
   levels = Array(places.length).fill(0),
-  initialWine = bottleNames.map((_, i) => i === 0 ? 375 : 750),
+  initialWine = bottleNames.map((_, i) => i === 0 ? 125 : 750),
   remaining = initialWine.slice()
 let served = false
 function checkService(){

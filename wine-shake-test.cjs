@@ -12,7 +12,7 @@ let discarded=0
 const tick=(bin=false)=>updateWine(1/fps,p,true,bin,()=>discarded++)
 held=0
 assert.match(tick(),/Pour glass/)
-assert.deepEqual(remaining,[375,750]);remaining[0]=1
+assert.deepEqual(remaining,[125,750]);remaining[0]=1
 useWine()
 assert.equal(motion.kind,'pour')
 for(let f=0;f<3*fps&&motion?.kind==="pour";f++)tick()
@@ -40,6 +40,6 @@ assert.deepEqual(beatsHeard,[true,true,true,false,false,false])
 camera.lookAt(camera.position.clone().add(V(1,0,0)));assert(!tick())
 assert.equal(tick(true),'Discard empty bottle');useWine()
 for(let f=0;f<2*fps&&motion;f++)tick(true)
-assert.equal(discarded,1);assert.equal(held,-1);resetWine();assert(!residue.some(Boolean));assert.equal(remaining[0],375)
+assert.equal(discarded,1);assert.equal(held,-1);resetWine();assert(!residue.some(Boolean));assert.equal(remaining[0],125)
 `)
 for(const fps of [24,30,60,120])run(T,assert,fps)
