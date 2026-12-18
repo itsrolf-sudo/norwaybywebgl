@@ -139,7 +139,7 @@ for(let frame=0;frame<140/dt;frame++){
 console.log(scenario.duration??scenario.early,party.state,closest); if(party.state!=='COMPLETED'||guests.some(g=>g.settle!==1))console.log(events, movingFamily().map(g=>[g.watch,g.settle,g.p.toArray(),g.route.length]))
 assert.equal(party.state,'COMPLETED')
 assert(!speakerLocked())
-if(scenario.early||start+scenario.duration<events[0][0]+17)assert(!events.some(e=>e[1]===35))
+if(scenario.early||start+scenario.duration<events[0][0]+25)assert(!events.some(e=>e[1]===35))
 if(scenario.restart)assert.equal(events.filter(e=>e[1]===35).length,1)
 assert(guests.every(g=>g.settle===1&&!g.watch&&distance(g.p,g.seat)<.01))
 assert(closest>.50)
@@ -155,9 +155,9 @@ if(scenario.duration>24){
  assert.equal(speakerStops,1)
  assert(!speakerOn && !party.locked)
  const cue=events.find(e=>e[1]===35)
- assert(abs(cue[0]-events[0][0]-17)<dt*1.1)
+ assert(abs(cue[0]-events[0][0]-25)<dt*1.1)
  assert.deepEqual(events.find(e=>e[1]===23)[2],[2,1])
- assert.deepEqual(events.map(e=>e[1]),[18,20,19,35,23,22,32])
+ assert.deepEqual(events.map(e=>e[1]),[18,20,19,23,35,22,32])
  assert.deepEqual(events[1][2],[0,1])
  assert(abs(events[2][0]-start-8)<dt*1.1)
 }
@@ -197,7 +197,7 @@ for (const scenario of [
   { dt: 0.04, on: true, duration: 20, block: [-1.6, -1.76], until: 257 },
   { dt: 1 / 30, on: false, duration: 38 },
   { dt: .04, on: true, duration: 40 },
-  { dt: 0.04, on: true, duration: 12, restart: true },
+  { dt: 0.04, on: true, duration: 20, restart: true },
   { dt: 1 / 60, on: true, early: 'WALKING_TO_SPEAKER' },
   { dt: 1 / 30, on: true, early: 'ENTERING_CABIN' },
   { dt: 1 / 30, on: true, duration: 10, exitBlock: true },

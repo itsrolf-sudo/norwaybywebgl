@@ -227,7 +227,7 @@ export function christmasVisit() {
     if (!g) return
     if (g.entered) insideTime += dt
     const man=guests[0]
-    if (dancing() && insideTime+1e-8>=17 && !sent &&
+    if (dancing() && insideTime+1e-8>=25 && !sent &&
         (man.watch==='watch' || man.watch==='approach')) {
       sent=true
       man.watch='speaker'
