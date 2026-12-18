@@ -20,7 +20,8 @@ const glasses = [],
   homes = [],
   spots = [],
   levels = Array(places.length).fill(0),
-  remaining = Array(bottleNames.length).fill(750)
+  initialWine = bottleNames.map((_, i) => i === 0 ? 375 : 750),
+  remaining = initialWine.slice()
 let served = false
 function checkService(){
   if(served || !wineReady(levels,capacity))return
@@ -690,7 +691,7 @@ export function resetWine(){
   action=motion=null
   age=sound=ripple=0
   levels.fill(0)
-  remaining.fill(750)
+  initialWine.forEach((ml,i)=>remaining[i]=ml)
   residue.fill(0)
   drops.count=7
   placed.fill(false)

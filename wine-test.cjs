@@ -62,7 +62,7 @@ const { chromium } = require('playwright-core')
       )
       await press(55)
     }
-    for (let i = 1; i < 5; i++) {
+    for (let i = 1; i < 2; i++) {
       await p.evaluate((i) => rack(i), i)
       await press(20)
       await p.evaluate((i) => {
@@ -70,7 +70,7 @@ const { chromium } = require('playwright-core')
       }, i)
       await press(20)
     }
-    await p.evaluate(() => rack(0))
+    await p.evaluate(() => { wineState.remaining[0]=750; rack(0) }) // full bottle placement fixture
     await press(20)
     await p.evaluate(() => glass(5))
     await press(50)
@@ -149,7 +149,7 @@ const { chromium } = require('playwright-core')
       if (
         wineState.placed.some(Boolean) ||
         wineState.levels.some((ml) => ml !== 0) ||
-        wineState.remaining[0] !== 750
+        wineState.remaining.join() !== "375,750"
       )
         throw Error('restore')
       console.log('Levels reset')

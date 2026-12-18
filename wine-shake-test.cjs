@@ -1,7 +1,7 @@
 const fs=require('fs'),T=require('three'),assert=require('node:assert/strict')
 const src=fs.readFileSync('wine-service.js','utf8').replace(/^import .*$/gm,'').replaceAll('export ','')
 const run=new Function('T','assert','fps',`
-const V=(...p)=>new T.Vector3(...p), world=V, camera=new T.PerspectiveCamera(62,1.6,.01,100),scene=new T.Scene(),U={}, cabinFrame=new T.Matrix4(),places=[{side:1,row:0},{side:-1,row:0},{side:1,row:1}],guestSeats=[0,1],bottles=Array.from({length:5},()=>{let m=new T.Object3D();m.material={uniforms:{fill:{value:0}}};return m}),bottleBases=[],bin={position:V(),open:false,angle:1},diners=[],consuming=false,common='',crystal='',C=1,S=0
+const V=(...p)=>new T.Vector3(...p), world=V, camera=new T.PerspectiveCamera(62,1.6,.01,100),scene=new T.Scene(),U={}, cabinFrame=new T.Matrix4(),places=[{side:1,row:0},{side:-1,row:0},{side:1,row:1}],guestSeats=[0,1],bottleNames=['Lukas','Utne'],bottles=Array.from({length:2},()=>{let m=new T.Object3D();m.material={uniforms:{fill:{value:0}}};return m}),bottleBases=[],bin={position:V(),open:false,angle:1},diners=[],consuming=false,common='',crystal='',C=1,S=0
 const noop=()=>{}, setupGlassware=noop,restoreGuestGlasses=noop,wineSplash=noop,binSound=noop,vessel=noop,hide=noop,resetGlasses=noop,carryingGlass=()=>false,propSite=()=>true,reserved=()=>false,DEBUG=false
 const beatsHeard=[],bottleShake=(pos,f,wet)=>beatsHeard.push(wet)
 `+src+`
@@ -12,7 +12,7 @@ let discarded=0
 const tick=(bin=false)=>updateWine(1/fps,p,true,bin,()=>discarded++)
 held=0
 assert.match(tick(),/Pour glass/)
-remaining[0]=1
+assert.deepEqual(remaining,[375,750]);remaining[0]=1
 useWine()
 assert.equal(motion.kind,'pour')
 for(let f=0;f<3*fps&&motion?.kind==="pour";f++)tick()
@@ -40,6 +40,6 @@ assert.deepEqual(beatsHeard,[true,true,true,false,false,false])
 camera.lookAt(camera.position.clone().add(V(1,0,0)));assert(!tick())
 assert.equal(tick(true),'Discard empty bottle');useWine()
 for(let f=0;f<2*fps&&motion;f++)tick(true)
-assert.equal(discarded,1);assert.equal(held,-1);resetWine();assert(!residue.some(Boolean));assert.equal(remaining[0],750)
+assert.equal(discarded,1);assert.equal(held,-1);resetWine();assert(!residue.some(Boolean));assert.equal(remaining[0],375)
 `)
 for(const fps of [24,30,60,120])run(T,assert,fps)
