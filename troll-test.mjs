@@ -90,13 +90,13 @@ for(let cycle=0;cycle<3;cycle++){
   assert.equal(U.trollFade.value,1)
   pair[1].p.z=-.49
   tick(120,1,false,pair)
-  tick(180,1,true,pair)
+  tick(174,1,true,pair)
   assert.equal(U.trollFade.value,1)
-  tick(186,1,true,pair)
+  tick(180,1,true,pair)
   assert.equal(U.trollFade.value,.5)
   assert(!test.hasDeparted())
   const before=draws
-  tick(192,1,cycle!==1,pair)
+  tick(186,1,cycle!==1,pair)
   assert(test.hasDeparted())
   tick(360,1,true,pair)
   assert.equal(draws,before)

@@ -258,7 +258,7 @@ export function encounter(time,guests){
     pending=prepare().then(fn=>{actor=fn}).catch(e=>console.warn('Mountain encounter unavailable',e))
   }
   if(!sofaReady)return
-  if(fadeAt===undefined && indoors(guests?.[0]) && indoors(guests[1]))fadeAt=time+60
+  if(fadeAt===undefined && indoors(guests?.[0]) && indoors(guests[1]))fadeAt=time+54
   // Advance on the simulation clock even off camera or during a late load.
   const presence=fadeAt===undefined?1:1-T.MathUtils.smoothstep(time,fadeAt,fadeAt+12)
   if(presence===0){
