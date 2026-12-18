@@ -9,8 +9,10 @@ import {propActions,initContacts,refreshSettings,updateProps,carryingProp,usePro
 import {propSite,reachable,clearPlacement,releaseClear} from './glass-carry.js'
 import {serveDinnerNow,mountMeals,consuming} from './dinner.js'
 let rotating=false,movePlate=false
-import {hungryEntry} from './sound.js'
+import {stopGuestVoices,hungryEntry} from './sound.js'
 import {resetYarn,updateYarn,useYarn,yarnFocus} from './yarn.js'
+import { morning } from './evening.js'
+import { morningLight } from './main.js'
 import { restartDay } from './replay.js'
 import { switches } from './switches.js'
 import { doorOffset, stove } from './sauna.js'
@@ -21,7 +23,7 @@ import { groceryGuide, pantryFocus } from './pantry.js'
 import {tableSound} from './sound.js'
 export { guestInWay, movingFamily, partyProgress } from './family.js'
 import { resting, lieDown, sleepStep, wakeFromBed, aimingAtBed } from './sleep.js'
-import { speakerLocked, firstDinnerFinished, advanceFamily, familyBlocks, bottleDiscarded } from './family.js'
+import { endVisit, speakerLocked, firstDinnerFinished, advanceFamily, familyBlocks, bottleDiscarded } from './family.js'
 import { nextTask, installChecklist } from './checklist.js'
 import { checklistSound } from './sound.js'
 import { canSip, sipGlass, carryingGlass } from './glass-carry.js'
@@ -30,7 +32,7 @@ import { shakingWine, holdingEmptyBottle, updateWine, useWine, carryingWine, dis
 import { diners, updateMeal, useMeal, holdingMeal } from './dinner.js'
 import { storeGroceriesNow, handsBusy } from './pantry.js'
 import { vacuumPrompt, toggleVacuum, runVacuum, vacuum } from './vacuum.js'
-import {flyby,preloadBirds} from "./flyby.js"
+import {finishFlybys,flyby,preloadBirds} from "./flyby.js"
 import { installSwitches, flipSwitch, updateSwitches, switchPrompt } from './switches.js'
 let birdsPending=true
 import {pantryBlocks,pantryPrompt,startPantry,updatePantry} from "./pantry.js"
@@ -563,17 +565,19 @@ export function advance(dt, t, cat) {
   slider.position.set(-C * slide * 1.702, 0, -S * slide * 1.702)
   if(resting) {
     if(sleepStep(dt)){
-      go(0)
-      ignition.fill(1)
-      slide=blend=dx=dz=0
-      foot=1
-      birdsPending=true
-      keys={}
-      kitchenLabel=''
-      interact=-1
-      restartDay()
-      listen(false,0)
+      endVisit()
+      stopGuestVoices()
+      finishFlybys()
+      birdsPending=false
+      morningLight()
+      listen(true,t,morning)
       return
+    }
+    if(!resting){
+      yaw=camera.rotation.y
+      pitch=camera.rotation.x
+      feet=height=0
+      keys={}
     }
   }
   else {
@@ -597,7 +601,7 @@ export function advance(dt, t, cat) {
         oz = v.z
       move(velocity.x * dt, velocity.z * dt)
       const walked = hypot(ox - v.x, oz - v.z)
-      if(walked>0)crossSnowfield.approach(ox,oz,v.x-ox,v.z-oz,walked)
+      if(!morning && walked>0)crossSnowfield.approach(ox,oz,v.x-ox,v.z-oz,walked)
       stride += walked
       bob += walked * 4.65
       if (stride > (keys.shift ? 0.849 : 0.681)) {
@@ -716,7 +720,7 @@ export function advance(dt, t, cat) {
   } else if(resting){
     interact=-1
     msg=''
-  } else if(firstDinnerFinished && interact<0 && feet<.3 && !handsBusy() && !carryingWine() &&
+  } else if(!morning && firstDinnerFinished && interact<0 && feet<.3 && !handsBusy() && !carryingWine() &&
             !holdingMeal() && aimingAtBed(p)){
     interact=1003
     msg='Go to sleep'
@@ -750,6 +754,6 @@ export function advance(dt, t, cat) {
     style.backgroundColor=nearby ? 'rgba('+Math.round(19+32*warmth)+',22,25,.82)' : ''
     style.borderColor=nearby ? 'rgba(255,210,163,'+(.19+.29*warmth)+')' : ''
   }
-  listen(indoor, t)
+  listen(indoor, t, morning)
   updateTrees()
 }

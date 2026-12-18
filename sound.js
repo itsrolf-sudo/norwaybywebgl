@@ -186,7 +186,7 @@ export async function audio(toggle = false) {
   document.getElementById('sound').ariaLabel = enabled ? 'Mute sound' : 'Enable sound'
 }
 const dir = V()
-export function listen(indoor, t) {
+export function listen(indoor, t, morning=false) {
   if (ctx) {
     const now = performance.now() * .001
     updateHearing(intensity(now), now)
@@ -197,7 +197,7 @@ export function listen(indoor, t) {
   l.setPosition(...camera.position.toArray())
   l.setOrientation(...dir.toArray(), 0, 1, 0)
   wind.gain.setTargetAtTime(
-    (indoor ? 0.134 : 0.87) * (0.81 + 0.16 * Math.sin(t * 0.38) + 0.084 * Math.sin(t * 0.59)),
+    (morning ? .76 : 1) * (indoor ? 0.134 : 0.87) * (0.81 + 0.16 * Math.sin(t * 0.38) + 0.084 * Math.sin(t * 0.59)),
     ctx.currentTime,
     0.284,
   )
@@ -772,14 +772,18 @@ export function sleepVolume(quiet) {
   if (ctx && enabled) master.gain.setTargetAtTime(quiet ? .39 : .75,ctx.currentTime,quiet ? 1.3 : .48)
 }
 
-export function resetSound(){
-  resetMeows()
+export function stopGuestVoices(){
   audioDay++
   queue=Promise.resolve()
   responsePending=false
   clearLine(speaking?.source)
   speaking?.source.stop()
   speaking=null
+  if(ctx)musicBus.gain.setTargetAtTime(1,ctx.currentTime,.15)
+}
+export function resetSound(){
+  resetMeows()
+  stopGuestVoices()
   nextCall=0
   if(!ctx)return
   if(motor){
@@ -792,7 +796,6 @@ export function resetSound(){
   if(player)player.currentTime=0
   soundtrack.currentTime=0
   music.gain.setTargetAtTime(.18,ctx.currentTime,.15)
-  musicBus.gain.setTargetAtTime(1,ctx.currentTime,.15)
   updateHearing(0,performance.now()*.001)
 }
 

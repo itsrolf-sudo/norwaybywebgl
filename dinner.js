@@ -292,7 +292,7 @@ export function updateMeal(camera, dt, available, tableSound) {
       } else {
         refillSeat = guestSeats.indexOf(i)
         const diner = diners[refillSeat]
-        action = diner?.food === 8 && !diner.newFood && !diner.secondPlate ? refill : ''
+        action = diner?.food === 8 && !diner.departed && !diner.newFood && !diner.secondPlate ? refill : ''
       }
     }
     return action

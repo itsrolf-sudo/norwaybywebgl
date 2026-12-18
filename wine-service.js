@@ -199,6 +199,9 @@ function height(ml) {
 // Only the absorbing liquid should block light. Clear stemware retains
 // its weaker moving vessel shadow at the receiver.
 export function wineCaster(i){return glasses[i].caster}
+export function settleGuestWine(i){
+  if(liquid && served)shape(i,0)
+}
 export function drink(i, fraction, transform) {
   if (!liquid || !served) return
   levels[i] = capacity * fraction

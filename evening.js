@@ -5,14 +5,18 @@ const fade = (a,b,x) => {
   const f = clamp((x-a)/(b-a))
   return f*f*(3-2*f)
 }
-export let evening = 0
+export let evening = 0, morning = false
+export function sunrise(){
+  morning=true
+  evening=0
+}
 function approach(g) {
   if (!g.active) return 0
   return .012 + .112*clamp((20.5-g.p.z)/20.5)
     + .064*clamp(-g.p.x/6) + .024*g.settle
 }
 export function advanceEvening(a,b,dt) {
-  if (evening === 1 || !a.active) return
+  if (morning || evening === 1 || !a.active) return
   const dining = a.meal && b.meal
   const target = dining
     ? .238 + .381*(a.meal.progress + b.meal.progress)
@@ -34,6 +38,7 @@ const keys = [
   [1,   .0016,.004,.016, .012,.023,.057,   .048,.086,.156, 0,0,0],
 ]
 export function sunDirection(sun,x) {
+  if(morning)return sun.set(.56,.246,-1).normalize()
   const az=Math.atan2(-.52,1)+.29*x
   const elevation=Math.atan2(.322,Math.hypot(1,.52))-.564*x
   return sun.set(Math.sin(az)*Math.cos(elevation),Math.sin(elevation),-Math.cos(az)*Math.cos(elevation))
@@ -64,9 +69,15 @@ export function illuminate(U,x) {
   U.sunTint.value.x+=.021*lunar
   U.sunTint.value.y+=.034*lunar
   U.sunTint.value.z+=.066*lunar
+  if(morning){
+    U.zenith.value.set(.146,.247,.466)
+    U.horizonLight.value.set(.95,.59,.455)
+    U.skyRatio.value.set(.92,.99,1.08)
+    U.sunTint.value.set(.92,.53,.31)
+  }
   U.sunPower.value=direct
   U.dusk.value=x
   U.penumbra.value=fade(.015,.34,x)
 }
 
-export function resetEvening(){ evening=0 }
+export function resetEvening(){ morning=false; evening=0 }

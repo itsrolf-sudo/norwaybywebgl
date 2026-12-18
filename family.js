@@ -10,7 +10,7 @@ import { servingGuest, resumeWine, guestGlassEmpty, wineExhausted } from './wine
 import { places, guestSeats } from './seating.js'
 import { television } from './lodge.js'
 import { advanceEvening } from './evening.js'
-import { startDining, dine } from './dining-motion.js'
+import { startDining, dine, leaveSetting } from './dining-motion.js'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js'
@@ -368,6 +368,7 @@ async function prepare() {
 }
 
 export function familyProgress(final) {
+  if(dialogueStage===22)return
   preloadVoices()
   requested ||= final
   if (!loading)
@@ -1357,6 +1358,23 @@ export function advanceFamily(dt, player, h, slide, cat, robot) {
   return (company||guests).some((g) => g.active && abs(g.p.z) < 1.9 && abs(g.p.x) < 1.5)
 }
 
+export function endVisit(){
+  titleAnimation?.cancel()
+  titleAnimation=undefined
+  party.dispose()
+  company=null
+  requested=boyContact=false
+  dialogueStage=22
+  setGuestCasters(null)
+  for(const g of guests || []){
+    g.active=g.body.visible=g.castVisible=false
+    g.gone=true
+    g.breathe(g,0,1,false)
+    if(g.meal)leaveSetting(g.meal)
+  }
+  // Invalidate continuation checks on outstanding guest conversations.
+  guests=guests?.map(g=>({...g}))
+}
 export function resetFamily(){
   titleAnimation?.cancel()
   titleAnimation=undefined

@@ -17,7 +17,7 @@ while(!m.done){
   if(bites+swallows>=10)throw Error("stalled")
   const sip=m.sip, t=gestureDuration, seconds=(t-m.t)/m.speed
   if(sip){drinking+=seconds;swallows++}else{eating+=seconds;bites++}
-  ${src.slice(src.indexOf('  if (t >= gestureDuration)'),src.indexOf('export function resetCutlery')).trim().slice(0,-1)}
+  ${src.slice(src.indexOf('  if (t >= gestureDuration)'),src.indexOf('\n}',src.indexOf('  if (t >= gestureDuration)'))+2).trim().slice(0,-1)}
 }
 return {eating,drinking,bites,swallows,cues}`)
 for(const seat of [0,1]){

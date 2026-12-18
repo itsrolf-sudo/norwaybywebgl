@@ -5,7 +5,7 @@ import { placeParts, sm, world } from './geo.js'
 import { portions, diners } from './dinner.js'
 import { moveGuestGlass } from './glass-carry.js'
 import { guestSeats, places } from './seating.js'
-import { drink, wineCaster } from './wine-service.js'
+import { drink, wineCaster, settleGuestWine } from './wine-service.js'
 import { tableSound } from './sound.js'
 
 const up = new T.Vector3(0, 1, 0)
@@ -365,6 +365,21 @@ export function dine(g, dt, plant) {
   }
 }
 
+// Only release a prop actually held by a diner. Keep the live liquid level.
+export function leaveSetting(m){
+  m.departed=true
+  m.morsel.visible=false
+  if(!m.held)return
+  const id=guestSeats[m.seat],identity=new T.Matrix4()
+  if(m.sip){
+    moveGuestGlass(id,identity)
+    settleGuestWine(id)
+  }else{
+    move(placeParts[id].knife,identity)
+    move(placeParts[id].fork,identity)
+  }
+  m.held=null
+}
 export function resetCutlery(){
   const identity=new T.Matrix4()
   for(const id of guestSeats){

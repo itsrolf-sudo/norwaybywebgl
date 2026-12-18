@@ -20,12 +20,12 @@ const { chromium } = require('playwright-core')
     await p.goto((process.env.BASE_URL ?? 'http://127.0.0.1:3741') + '/index.html?testphysics')
     await p.waitForFunction(() => window.ready, null, { timeout: 180000 })
     await p.keyboard.press('w')
-    for(let day=0; day<3; day++){
+    const day=w<900?1:0
     await p.evaluate(() => {
       if (eveningPhase() !== 0) throw Error('Early sunset')
       go(5)
       advance(.033,0,pet.p);wineState.fillTest()
-      ;['cat', 'food', 'wine', 'vacuum', 'music', 'groceries', 'lights'].forEach((x) => checkTask(x))
+      ;['cat', 'food', 'wine', 'groceries'].forEach((x) => checkTask(x))
     })
     await p.waitForFunction(() => window.family, null, { timeout: 65000 })
     await p.evaluate(() => {
@@ -73,23 +73,15 @@ await p.evaluate(()=>{ticks(70);draw(1)})
 await p.evaluate(()=>{
  const assert=(test,name)=>{if(!test)throw Error(name)}
  assert(document.body.classList.contains('sleeping'),'closed')
- assert(camera.position.distanceTo(V(0,2.45,0))<.01,'spawn')
+ assert(Math.abs(camera.position.y-.993)<.01,'pillow')
  assert(eveningPhase()===0 && U.dusk.value===0,'daylight')
- assert(!family.some(g=>g.active||g.meal||g.settle||g.body.visible),'family')
- assert(!window.santa && !rounds.some(o=>Math.hypot(o.x-world(2.27,0,7.46).x,o.z-world(2.27,0,7.46).z)<.01),'Santa returned')
- assert(!document.querySelector('[data-task].done') && !document.querySelector('#checklist').hidden,'checklist')
- assert(!wineState.levels.some(Boolean)&&wineState.remaining.every(x=>x===750),'wine')
- assert(U.mealState.value===0&&scene.getObjectByName('Original table settings').visible,'food')
- assert(wineState.bottles[0].visible && wineState.glasses[2].base.x!==999,'props')
- assert(U.roomLights.value.x===1&&U.roomLights.value.y===1&&!U.wineVision.value.x,'lighting and vision')
- assert(television.on && !vacuum.running && !vacuum.cycle,'devices')
- console.log("reset",scene.children.length,rounds.length,gl.info.memory.geometries)
- const counts=[scene.children.length,rounds.length]
- if(window.counts)assert(counts.join()===window.counts.join(),'duplicate objects')
- window.counts=counts
+ assert(!family.some(g=>g.active||g.body.visible),'family')
+ ticks(190)
+ assert(!document.body.classList.contains('sleeping')&&camera.position.y>1.6,'awake')
+ assert(document.querySelectorAll('[data-task].done').length===4 && document.querySelector('#checklist').hidden,'checklist')
+ assert(wineState.remaining[0]===0&&!wineState.bottles[0].visible && wineState.glasses[2].base.x===999,'props')
+ assert(U.roomLights.value.x===0&&U.roomLights.value.y===0&&!television.on,'lights and TV')
+ assert(label.textContent!=='Go to sleep','repeat sleep')
+ console.log('Morning free roam')
 })
-if(day)await p.touchscreen.tap(100,100)
-else await p.keyboard.press('e')
-await p.evaluate(()=>{ticks(85);if(document.body.classList.contains('sleeping'))throw Error('wake');console.log('awake')})
-}
 }finally{await browser.close()}})()

@@ -357,10 +357,13 @@ export function encounter(time,guests){
   actor(elapsed,visible)
 }
 export function resetEncounter(){
-  mountainBreath(null,0)
+  endNight()
   spawnTime=departedAt=undefined
   retreatAt=undefined
   crossed=false
+}
+export function endNight(){
+  mountainBreath(null,0)
   actor?.(0,false)
   U.trollFade.value=0
 }

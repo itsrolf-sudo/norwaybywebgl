@@ -32,20 +32,28 @@ export function lieDown(side) {
   document.body.classList.add('sleeping')
 }
 export function wakeFromBed(){
-  if (pose?.reset) pose.waking=true
+  if (pose?.dawn) pose.waking=true
 }
 export function sleepStep(dt){
   const a=pose
-  if(a.reset){
-    // Hold the opaque lids until the first daylight frame has rendered.
-    if(!a.waking)return
+  if(a.dawn){
+    // A short closed interval lets daylight and reflections settle. A tap
+    // may shorten the pause, but never skips the eye or body movement.
     a.open+=Math.min(dt,.065)
-    const t=a.open
+    if(!a.waking && a.open<.85)return
+    if(!a.wakeAt)a.wakeAt=a.open
+    const t=a.open-a.wakeAt
     const open=.48*sm(0,.85,t)-.24*sm(.85,1.21,t)+.76*sm(1.21,2.65,t)
-    camera.rotation.set(.041-.155*(1-sm(0,2.7,t)),0,.032*(1-sm(0,2.7,t)),'YXZ')
+    const sit=sm(2.7,4.55,t),stand=sm(4.3,6.15,t),turn=sm(3.1,5.94,t)
+    camera.position.copy(a.pillow).lerp(a.seat,sit).lerp(a.start,stand)
+    camera.position.y+=.054*Math.sin(Math.PI*sit)+.004*Math.sin(t*1.7)*(1-sit)
+    const r=a.rotation
+    camera.rotation.set(.65-.95*sit+(.30+r.x)*stand,
+      r.y+a.turn*(1-turn)+a.side*.15*(1-sit),
+      a.side*.12*(1-sit)+r.z*stand,'YXZ')
     setLids(a,1-open)
     if(a.quiet){ sleepVolume(false); a.quiet=false }
-    if(t>=2.7){
+    if(t>=6.15){
       resting=false
       pose=null
       document.body.classList.remove('sleeping')
@@ -72,7 +80,7 @@ export function sleepStep(dt){
   const shut=.62*sm(3.68,4.82,t)-.42*sm(4.82,5.46,t)+.8*sm(5.5,7,t)
   setLids(a,shut)
   if(t===duration){
-    a.reset=true
+    a.dawn=true
     a.open=0
     return true
   }

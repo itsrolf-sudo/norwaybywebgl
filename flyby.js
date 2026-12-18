@@ -229,6 +229,13 @@ function advancePass(pass,inside,now){
   return true
 }
 
+export function finishFlybys(){
+  for(const pass of [bedroomPass,kitchenPass]){
+    pass.entered=null
+    pass.flock?.removeFromParent()
+  }
+}
+
 export function resetFlyby(){
   for(const pass of [bedroomPass,kitchenPass]){
     pass.entered=undefined

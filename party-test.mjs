@@ -95,6 +95,7 @@ ${read('seating')}
 const {guestGeometry,shadowInView,setGuestCasters}=(()=>{${read('guest-shadows')};return {guestGeometry,shadowInView,setGuestCasters}})()
 const {christmasVisit,poseSanta}=(()=>{${read('party')};return {christmasVisit,poseSanta}})()
 ${read('serving-dialogue').slice(read('serving-dialogue').indexOf('function wineDialogue'))}
+${read('dining-motion').slice(read('dining-motion').indexOf('function leaveSetting'),read('dining-motion').indexOf('function resetCutlery'))}
 ${read('family')}
 await prepare()
 requested=true;dialogueStage=11;clock=200
@@ -120,6 +121,17 @@ for(let frame=0;frame<140/dt;frame++){
  const door=advanceFamily(dt,player,0,slide,clock>204&&clock<207?point(2.95,15):null,null)
  slide=clamp(slide+dt*(door?2.9:-1.85))
  const now=party.state
+ if(scenario.sleep && now==='DANCING'){
+   const actors=movingFamily(),count=events.length
+   endVisit()
+   familyProgress(true)
+   partyProgress(true,true)
+   assert(!movingFamily()&&!speakerLocked()&&!advanceFamily(dt,player,0,slide))
+   assert(actors.every(g=>!g.active && (!g.body.visible || g.santa)))
+   assert(actors.slice(0,2).every(g=>g.meal.departed))
+   assert.equal(events.length,count)
+   return
+ }
  if(now==='LEAVING')assert(speakerLocked())
  if(guests[0].tap>=.68 && guests[0].tap<.76){
    const wrist=guests[0].meal.arms[1].joints[2].getWorldPosition(new T.Vector3())
@@ -211,6 +223,7 @@ assert.equal(party.state,'WAITING_FOR_TROLL')
 `,
 )
 for (const scenario of [
+  {dt:1/30,on:true,sleep:true},
   { dt: 1 / 30, on: true, duration: 1 },
   { dt: 1 / 30, on: true, duration: 6 },
   { dt: 1 / 30, on: true, duration: 4, block: [0, 0], until: 224 },

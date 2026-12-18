@@ -2,7 +2,7 @@ import {guestUniforms, renderGuestShadows, loseGuestAtlas} from './guest-shadows
 import {floorLight} from './floor-light.js'
 import {restoreBathLight} from './bath-light.js'
 import {clearTops} from "./clear-tops.js"
-import { evening, illuminate, sunDirection } from './evening.js'
+import { evening, morning, sunrise, illuminate, sunDirection } from './evening.js'
 import { updateVision } from './wine-vision.js'
 import { restoreCounterLight } from './counter-light.js'
 import { restoreLoftLight } from './loft-light.js'
@@ -310,9 +310,9 @@ function draw(t, previewPhase = false) {
     screen(cm, weather)
     weatherDirty = false
   }
-  nightVisitor?.encounter(t, explorer.movingFamily())
-  if(nightVisitor) explorer.partyProgress(nightVisitor.hasSpawned(),nightVisitor.readyForSanta(t))
-  updateDeer?.(t,nightVisitor?.hasSpawned())
+  if(!morning)nightVisitor?.encounter(t, explorer.movingFamily())
+  if(!morning && nightVisitor) explorer.partyProgress(nightVisitor.hasSpawned(),nightVisitor.readyForSanta(t))
+  updateDeer?.(t,morning || nightVisitor?.hasSpawned())
   renderGuestShadows(gl,U,camera,software || scale<.85 || navigator.maxTouchPoints>0)
   gl.setRenderTarget(img)
   lodge.bedroomVisibility(camera.position)
@@ -928,6 +928,14 @@ init().catch((e) => {
   console.error(e)
 })
 
+export function morningLight(){
+  sunrise()
+  nightVisitor?.endNight()
+  weatherDirty=true
+  cacheTime=-1
+  illuminate(U,0)
+  refreshLighting()
+}
 export function resetDaylight(){
   nightVisitor?.resetEncounter()
   U.doorPose.value.set(0,1,0,-10.9)
