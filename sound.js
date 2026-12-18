@@ -595,7 +595,24 @@ export function voicePose(g) {
   const { pan, start, envelope } = speaking
   ;(g.mouth || g.head).getWorldPosition(mouthPosition)
   const { x, y, z } = mouthPosition
-  pan.setPosition(x, g.mouth ? y : y + 0.04, z)
+  const height = g.mouth ? y : y + 0.04
+  const air = speaking.departureAir
+  if (air) {
+    // Keep the source attached to the moving head, even outside the frustum.
+    const now = ctx.currentTime
+    if (speaking.positioned && pan.positionX) {
+      pan.positionX.setTargetAtTime(x, now, .025)
+      pan.positionY.setTargetAtTime(height, now, .025)
+      pan.positionZ.setTargetAtTime(z, now, .025)
+    } else {
+      pan.setPosition(x, height, z)
+      speaking.positioned = true
+    }
+    const outside = Math.max(0, Math.min(1, .5 + g.p.z / 2))
+    const range = Math.max(0, mouthPosition.distanceTo(camera.position) - 2)
+    const separation = Math.abs(outside - U.exterior.value)
+    air.frequency.setTargetAtTime(18000 / (1 + range * (.055 + .14 * separation)), now, .09)
+  } else pan.setPosition(x, height, z)
   if (speaking.callGain) {
     // Crossfade on the stairs. Keep the panner's distance law on both floors.
     const level = Math.max(0, Math.min(1, (y-camera.position.y-.35)/1.95))
@@ -603,7 +620,7 @@ export function voicePose(g) {
     const now = ctx.currentTime
     speaking.callGain.gain.setTargetAtTime(1+.62*downstairs,now,.055)
     speaking.wet.gain.setTargetAtTime(.105+.095*downstairs,now,.075)
-  } else if(g.talking>=28){
+  } else if(air || g.talking>=28){
     const room=Math.max(0,Math.min(1,.5-g.p.z*.65))
     speaking.wet.gain.setTargetAtTime(.016+.089*room,ctx.currentTime,.09)
   }
@@ -627,11 +644,17 @@ async function line(guest, index, delay) {
   const source = ctx.createBufferSource(),
     pan = ctx.createPanner()
   source.buffer = clip.audio
-  pan.refDistance = 2.5
-  pan.rolloffFactor = 0.52
+  const departureAir = index === 22 ? ctx.createBiquadFilter() : null
+  pan.refDistance = departureAir ? 1.85 : 2.5
+  pan.rolloffFactor = departureAir ? .9 : .52
   pan.panningModel = 'HRTF'
   const callGain = index === 34 ? ctx.createGain() : null
-  if (callGain) source.connect(callGain).connect(pan)
+  if (departureAir) {
+    departureAir.type = 'lowpass'
+    departureAir.frequency.value = 18000
+    departureAir.Q.value = -3
+    source.connect(departureAir).connect(pan)
+  } else if (callGain) source.connect(callGain).connect(pan)
   else source.connect(pan)
   pan.connect(master)
   // Short diffuse room reflections, shared by the dry and reflected spatial signal.
@@ -642,11 +665,11 @@ async function line(guest, index, delay) {
   for (let j = Math.floor(0.018 * ctx.sampleRate); j < data.length; j++)
     data[j] = (2 * Math.random() - 1) * Math.exp((-6 * j) / data.length)
   room.buffer = impulse
-  wet.gain.value = index>=28 && guest.p.z>0 ? .016 : index === 16 || index === 17 ? .025 : .105
+  wet.gain.value = (departureAir || index>=28) && guest.p.z>0 ? .016 : index === 16 || index === 17 ? .025 : .105
   pan.connect(room).connect(wet).connect(master)
   const start = ctx.currentTime + delay
   guest.talking = index
-  speaking = { guest, source, pan, start, wet, callGain, envelope: clip.envelope }
+  speaking = { guest, source, pan, start, wet, callGain, departureAir, envelope: clip.envelope }
   voicePose(guest)
   if (DEBUG) console.log('guest-line', index, start, clip.audio.duration, guest.p.z, guest.settle)
   try {
@@ -658,6 +681,7 @@ async function line(guest, index, delay) {
   } finally {
     clearLine(source)
     callGain?.disconnect()
+    departureAir?.disconnect()
     guest.talking = null
     if(speaking?.source===source)speaking = null
     source.disconnect()
