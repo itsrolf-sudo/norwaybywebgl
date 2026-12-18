@@ -552,6 +552,7 @@ function departure(){
   }
 }
 function audience(g){
+  if(g.i<2 && g.watch==='watch' && party.state==='LEAVING' && !party.exited)return
   if(party.dancing()){
     if(!g.watch && g.settle===1 && (g.i===2 || (g.returning && (g.meal?.wineOnly || g.meal?.departed) &&
        (g.meal.done || g.meal.t<0) && !g.meal.held))){
@@ -1069,7 +1070,7 @@ function update(g, dt, player, h, slide, cat, robot) {
   if (i < 2 && (addressing || g.playerFocus > 0)) {
     const focus = T.MathUtils.damp(g.playerFocus || 0, addressing ? 1 : 0, 6, step)
     g.playerFocus = focus < .001 ? 0 : focus
-    const other=g.farewell && g.talking>=29 ? guests[1-i] : null
+    const other=(g.farewell && g.talking>=29) || g.talking>=32 ? guests[1-i] : null
     const view = body.worldToLocal(other ? playerView.copy(other.p).applyMatrix4(cabinFrame) : playerView.copy(camera.position))
     if(other)view.y=1.6
     const range = hypot(view.x,view.z)
@@ -1145,7 +1146,8 @@ function update(g, dt, player, h, slide, cat, robot) {
     g.chest.rotateX(.022*sin(u*1.75)*g.rest)
     g.chest.rotateZ(.028*sin(u*.83)*g.rest)
   }
-  if (!g.watch && g.meal && !g.meal.departed) dine(g,step,plant)
+  const returningFromParty = party.replying || (party.state==='LEAVING' && !party.exited)
+  if (!g.watch && g.meal && !g.meal.departed && !returningFromParty) dine(g,step,plant)
 }
 export function bottleDiscarded() {
   if (requested) queueDisposal(guests?.[0], performance.now()/1000)
@@ -1278,7 +1280,7 @@ export function advanceFamily(dt, player, h, slide, cat, robot) {
     if(man.meal?.wineOnly && woman.meal?.wineOnly)dialogueStage=11
   }
   // Undefined on first sitting, then react only to a falling power edge.
-  if (dialogueStage === 11 && party.exited) {
+  if (dialogueStage === 11 && party.exited && !party.replying) {
     requestWine ??= wineDialogue(exchange, guestGlassEmpty, wineExhausted, actor=>{
       if(guests[0]===actor)dialogueStage=12
     })

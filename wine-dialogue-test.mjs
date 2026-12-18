@@ -35,6 +35,11 @@ levels[0]=40
 queued();await Promise.resolve()
 assert.equal(played.length,3)
 remaining[3]=0
+await tick(76.1)
+levels[0]=0
+await tick(76.2)
+assert.equal(played.length,3)
+levels[1]=0
 guests[0].meal.held={}
 await tick(77)
 assert.equal(played.length,3)

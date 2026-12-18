@@ -33,6 +33,8 @@ export const english = [
   [[0,'Mathias, can you calm down a bit?']],
   [[0,'No! He drank all the wine!']],
   [[0,'No, Mathias!'],[1.05,'You had way more than anyone else!']],
+  [[0,'Well, at least we’ve got a little wine left!']],
+  [[0,'You and your drinking, Tobias!'],[2.53,'No, I mean Mathias!'],[4.18,'Honestly!']],
 ]
 
 let current, frame, output, toggle

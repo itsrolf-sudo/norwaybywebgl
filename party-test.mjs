@@ -50,10 +50,10 @@ const local=(x,y,z)=>new T.Vector3(x,y,z).applyMatrix4(cabinFrame.clone().invert
 const cabinFrame=new T.Matrix4().makeRotationY(-.39).setPosition(6.32,0,-19.6)
 const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),sm=(a,b,x)=>clamp((x-a)/(b-a))**2*(3-2*clamp((x-a)/(b-a)))
 const navigation=(()=>{${nav};return navigation})()
-const guestBreath=()=>noop,cabinSkin=noop,walkSound=noop,voicePose=()=>0,advanceEvening=noop,playDisposal=noop,dine=noop,servingDialogue=()=>noop,guestGlassEmpty=()=>false,wineExhausted=()=>outOfWine
+const guestBreath=()=>noop,cabinSkin=noop,walkSound=noop,voicePose=()=>0,advanceEvening=noop,playDisposal=noop,dine=()=>{assert(!party.replying)},servingDialogue=()=>noop,guestGlassEmpty=()=>outOfWine,wineExhausted=()=>outOfWine
 let speakerOn=scenario.on,speakerStops=0,starts=0
 const toggleSpeaker=()=>{speakerOn=true;starts++}
-let outOfWine=false,finishLine
+let outOfWine=false,finishLine,finishReply,replyEnd
 const exchange=(people,id,valid)=>{
  if(outOfWine && valid && !valid())return
  if(id===30)assert.deepEqual(people.map(g=>g.i),[0,1])
@@ -62,6 +62,7 @@ const exchange=(people,id,valid)=>{
    assert(clock-events.at(-1)[0]-2.77<=dt+.0001)
  }
  events.push([clock,id,people.map(g=>g.i)])
+ if(id===32)return new Promise(resolve=>{finishReply=()=>{if(clock>=replyEnd){finishReply=null;resolve()}};replyEnd=clock+9.2})
  if(outOfWine){
    assert(!finishLine)
    people[0].talking=id
@@ -95,6 +96,7 @@ partyProgress(true,false)
 await scenario.ready
 assert.equal(party.state,'WAITING_FOR_TROLL')
 for(let frame=0;frame<140/dt;frame++){
+ finishReply?.();await Promise.resolve()
  partyProgress(true,true)
  if(scenario.block)player.set(clock>scenario.until?-2.7:scenario.block[0],0,clock>scenario.until?-.65:scenario.block[1])
  const door=advanceFamily(dt,player,0,slide,clock>204&&clock<207?point(2.95,15):null,null)
@@ -134,10 +136,11 @@ if(scenario.early==='ENTERING_CABIN')assert.equal(events.length,1)
 partyProgress(true,true)
 assert.equal(party.state,'COMPLETED')
 if(scenario.duration<9 || scenario.early)assert(!events.some(e=>e[1]===23))
+if(party.exited)assert.deepEqual(events.filter(e=>e[1]===32).map(e=>e[2]),[[0,1]])
 if(scenario.duration>24){
  assert(watched)
  assert.deepEqual(events[3][2],[2,1])
- assert.deepEqual(events.map(e=>e[1]),[18,20,19,23,22])
+ assert.deepEqual(events.map(e=>e[1]),[18,20,19,23,22,32])
  assert.deepEqual(events[1][2],[0,1])
  assert(abs(events[2][0]-start-8)<dt*1.1)
 }

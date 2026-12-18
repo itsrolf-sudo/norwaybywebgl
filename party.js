@@ -151,7 +151,7 @@ export function poseSanta(g, dt, clock, frustum) {
 }
 
 export function christmasVisit() {
-  let exited = false
+  let exited = false, replying = false
   let state = 'WAITING_FOR_TROLL',
     pending,
     rig,
@@ -236,7 +236,11 @@ export function christmasVisit() {
       g.waitingPath = !route(g)
     }
     if (state === 'LEAVING') {
-      if (g.entered && g.p.z > 1.4) exited = true
+      if (!exited && g.entered && g.p.z > 1.4) {
+        exited = replying = true
+        Promise.resolve(exchange(guests.slice(0,2),32,()=>!disposed))
+          .finally(()=>{ replying=false })
+      }
       if (
         g.p.z > 21 &&
         !frustum.intersectsSphere(g.bounds) &&
@@ -296,6 +300,7 @@ export function christmasVisit() {
     spawn,
     tick,
     dancing,
+    get replying() { return replying },
     get exited() { return exited },
     get state() {
       return state

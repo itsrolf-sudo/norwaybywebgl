@@ -52,6 +52,7 @@ export function wineDialogue(exchange, empty, exhausted, onReaction) {
       return
     }
     const last = exhausted()
+    if (last && (!empty(0) || !empty(1))) return
     if (!last && !empty(0) && !empty(1)) {
       due = undefined
       next = 0
@@ -65,7 +66,10 @@ export function wineDialogue(exchange, empty, exhausted, onReaction) {
     Promise.resolve(exchange([guests[i]], last ? 27 : 25+i, () => {
       if (!seated(man) || !seated(woman) || !quiet(man) || !quiet(woman) ||
           !idle(guests[i],last) || last !== exhausted()) return false
-      if (last) reacted = true
+      if (last) {
+        if (!empty(0) || !empty(1)) return false
+        reacted = true
+      }
       else {
         if (!empty(i) || due == null || now < due) return false
         next = 1-i
