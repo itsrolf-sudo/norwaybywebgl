@@ -555,10 +555,16 @@ function departure(){
       if(guests[0]===man)dialogueStage=18
     })
   }
-  // The indoor exchange may outlast the walk to the door.
-  if(dialogueStage===18 && woman.leaving && woman.p.z>=.42){
+  // Reserve the next free dialogue slot on the final step, independently
+  // of the adults' progress. Keep the longer outdoor farewell behind it.
+  if(boy.leaving && boy.p.y>0 && boy.p.z< -1.98)boy.descendingHome=true
+  if(boy.descendingHome && boy.p.y===0 && !boy.goodbyeQueued){
+    boy.goodbyeQueued=true
+    Promise.resolve(exchange([boy],37)).then(()=>{boy.goodbyeDone=true})
+  }
+  if(dialogueStage===18 && boy.goodbyeDone && woman.leaving && woman.p.z>=.42){
     dialogueStage=19
-    Promise.resolve(exchange([woman,boy],36)).then(()=>{
+    Promise.resolve(exchange([woman],36)).then(()=>{
       if(guests[0]===man)dialogueStage=20
     })
   }

@@ -76,9 +76,12 @@ const exchange=(people,id,valid)=>{
  }
  if(id===36){
    assert(guests[1].leaving && guests[1].p.z>=.42)
-   assert.deepEqual(people.map(g=>g.i),[1,2])
+   assert.deepEqual(people.map(g=>g.i),[1])
  }
- if(id===37)assert(Math.abs(clock-events.at(-1)[0]-11.076)<=dt)
+ if(id===37){
+   assert.deepEqual(people.map(g=>g.i),[2])
+   assert(guests[2].leaving && guests[2].p.y===0 && guests[2].p.z< -1.8)
+ }
  events.push([clock,id,people.map(g=>g.i)])
  if(id===32)return new Promise(resolve=>{finishReply=()=>{if(clock>=replyEnd){finishReply=null;resolve()}};replyEnd=clock+9.2})
  if(outOfWine){
@@ -209,7 +212,7 @@ if(scenario.duration===38){
    if(guests.every(g=>g.gone))break
  }
  if(!guests.every(g=>g.gone))console.log(events.slice(-5),guests.map(g=>[g.p.toArray(),g.route.length,g.watch,g.wait,g.inside]))
- assert.deepEqual(events.slice(-7).map(e=>e[1]),[27,28,29,30,31,36,37])
+ assert.deepEqual(events.slice(-7).map(e=>e[1]),[27,28,29,30,31,37,36])
  assert(guests.every(g=>g.gone))
 }
 if(scenario.duration===38){
