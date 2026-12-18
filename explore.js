@@ -1,3 +1,4 @@
+import {crossSnowfield} from './moose.js'
 import { spaBlocks, updateSpa, spaFocus, useSpa, spaMotion, bathing, towelInHand, leaveSpa } from './badestamp.js'
 import { installWashing } from './washing.js'
 import { initCutlery } from './dining-motion.js'
@@ -547,6 +548,7 @@ export function controls(showChecklist) {
 }
 const tmp = V()
 export function advance(dt, t, cat) {
+  crossSnowfield.update(dt,t)
   let v = camera.position,
     p = local(v.x, 0, v.z)
   let indoor =
@@ -595,6 +597,7 @@ export function advance(dt, t, cat) {
         oz = v.z
       move(velocity.x * dt, velocity.z * dt)
       const walked = hypot(ox - v.x, oz - v.z)
+      if(walked>0)crossSnowfield.approach(ox,oz,v.x-ox,v.z-oz,walked)
       stride += walked
       bob += walked * 4.65
       if (stride > (keys.shift ? 0.849 : 0.681)) {

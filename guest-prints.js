@@ -11,7 +11,11 @@ const capacity=96, life=155
 // Sole widths, lengths and ankle offsets measured in the unscaled GLBs.
 const boots=[[.149,.343,.062],[.135,.337,.063],[.189,.393,.074],[.17,.32,.06]]
 const foot=new T.Vector3(), toe=new T.Vector3(), contact=new T.Vector3()
-let pool
+let pool, hooves, snowHeight
+export const trackHeight=(x,z)=>snowHeight(x,z)
+export function stampHoof(point, direction, time, front){
+  hooves.stamp(point,direction,front?.159:.143,front?.204:.188,5,time)
+}
 export function printPlayer(x,z,yaw,side,time){
   if(!pool)return
   const offset=.093*side, angle=yaw-.075*side
@@ -42,7 +46,7 @@ attribute vec2 boot;
 varying vec2 uvBoot,keyDir;
 varying vec3 relief;
 void main(){
- float age=tm-grid.w;
+ float age=grid.z==5.?min(1.,tm-grid.w):tm-grid.w;
  float range2=dot(cameraPosition.xz-shoe.xy,cameraPosition.xz-shoe.xy);
  if(age>=155. || range2>=225.){
    gl_Position=vec4(2.,2.,2.,1.);
@@ -81,9 +85,20 @@ void main(){
  float crystal=fract(52.982*fract(dot(floor(p*vec2(51.,117.)),vec2(.06711,.00584))))-.5;
  float grain=detail*(.58*grit+.84*crystal);
  sd+=.052*grain;
+ // Split, tapered toes, splayed toward the tip, with two shallow dewclaws.
+ if(model==5.){
+   float side=sign(p.x);
+   x=(abs(p.x)-.49-.055*p.y)/(.424-.095*p.y);
+   edge=vec2(x,p.y*1.13-.07);
+   sd=length(edge)-1.+.045*grain;
+   vec2 claw=vec2((abs(p.x)-.65)*5.,(p.y+1.09)*4.9);
+   if(length(claw)-1.<sd){sd=length(claw)-1.;edge=claw;}
+   edge.x*=side;
+ }
  float inner=1.-smoothstep(-.16-aa,.04+aa,sd);
  float lip=1.-smoothstep(.03,.2+aa,abs(sd-.075));
  vec2 normal=normalize(vec2(x,sign(p.y)*edge.y)+.00001);
+ if(model==5.)normal=normalize(edge+vec2(.0001));
  vec2 light=mat2(keyDir.y,keyDir.x,-keyDir.x,keyDir.y)*solar.xz;
  light.x*=sign(relief.x);
  float wall=dot(normal,light)*(.16+.84*max(sunPower,.6*smoothstep(.56,.99,dusk)));
@@ -103,6 +118,7 @@ void main(){
  float ridge=lip*(.73+.34*grain);
  float dent=pressure*(inner*(.24+.155*lug*detail+.041*grain)+bevel*(.13+.21*wall)
            -ridge*(.082+.19*wall));
+ if(model==5.)dent=(inner*(.60+.054*grain)+bevel*(.18+.25*wall)-ridge*(.15+.235*wall))*(.54+.46*smoothstep(-1.,-.69,p.y));
  vec3 shade=vec3(1.)-weight*vec3(1.05,.97,.83)*dent;
  gl_FragColor=vec4(shade,1.);
 }`
@@ -117,33 +133,6 @@ export function initBootprints(scene,U,pos,n){
   }
   const terrain=new T.DataTexture(data,size,size,T.RGBAFormat,T.FloatType)
   terrain.needsUpdate=true
-  const geometry=new T.InstancedBufferGeometry()
-  const patch=new T.PlaneGeometry(1,1,5,5)
-  geometry.setIndex(patch.index)
-  geometry.setAttribute('position',patch.attributes.position)
-  function attribute(name,count){
-    const a=new T.InstancedBufferAttribute(new Float32Array(count*capacity),count)
-    a.setUsage(T.DynamicDrawUsage)
-    geometry.setAttribute(name,a)
-    return a
-  }
-  const shoe=attribute('shoe',4),grid=attribute('grid',4),boot=attribute('boot',2)
-  geometry.instanceCount=0
-  const surface=new T.ShaderMaterial({
-    uniforms:{terrain:{value:terrain},solar:U.solar,
-      dusk:U.dusk,sunPower:U.sunPower,tm:U.tm},
-    vertexShader:printVertex,fragmentShader:printFragment,
-    depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
-    transparent:true,blending:T.CustomBlending,blendSrc:T.DstColorFactor,blendDst:T.ZeroFactor,
-    blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor
-  })
-  const mesh=new T.Mesh(geometry,surface)
-  mesh.name='Snow boot impressions'
-  mesh.visible=false
-  mesh.renderOrder=-3
-  scene.add(mesh)
-  const bounds=new T.Box3()
-  geometry.boundingSphere=new T.Sphere()
   function cell(value,stride,channel){
     let lo=0,hi=size-1
     while(hi-lo>1){
@@ -151,35 +140,74 @@ export function initBootprints(scene,U,pos,n){
       if(data[mid*stride+channel]<=value)lo=mid
       else hi=mid
     }
-    return lo-2
+    return lo
   }
-  let cursor=0,expires=0
-  pool={
-    stamp(p,dir,width,length,id,time){
-      const x=cell(p.x,4,0),z=cell(p.z,size*4,2)
-      if(x<0||z<0||x+5>=size||z+5>=size)return
-      const k=cursor++%capacity
-      shoe.setXYZW(k,p.x,p.z,dir.x,dir.z)
-      grid.setXYZW(k,x,z,id,time)
-      boot.setXY(k,2/width,2/length)
-      shoe.needsUpdate=grid.needsUpdate=boot.needsUpdate=true
-      geometry.instanceCount=Math.min(capacity,cursor)
-      bounds.expandByPoint(p).getBoundingSphere(geometry.boundingSphere)
-      geometry.boundingSphere.radius+=.6
-      expires=time+life
-      mesh.visible=true
-    },
-    tick(time,eye){
-      if(!cursor)return
-      if(time>=expires)this.reset()
-      else mesh.visible=geometry.boundingSphere.distanceToPoint(eye)<15
-    },
-    reset(){
-      mesh.visible=false
-      cursor=geometry.instanceCount=0
-      bounds.makeEmpty()
+  // Interpolate the same two triangles as the rendered terrain, without
+  // repeating the landscape noise functions for each foot on each frame.
+  snowHeight=(x,z)=>{
+    const i=cell(x,4,0),j=cell(z,size*4,2),k=(i+j*size)*4,r=size*4
+    const u=(x-data[k])/(data[k+4]-data[k]),v=(z-data[k+2])/(data[k+r+2]-data[k+2])
+    return data[k+5]*Math.min(u,1-v)+data[k+r+1]*Math.min(v,1-u)+
+      (u+v<1?data[k+1]*(1-u-v):data[k+r+5]*(u+v-1))
+  }
+  pool=createPool(capacity,false)
+  hooves=createPool(48,true)
+  function createPool(capacity,persistent){
+    const geometry=new T.InstancedBufferGeometry()
+    const patch=new T.PlaneGeometry(1,1,5,5)
+    geometry.setIndex(patch.index)
+    geometry.setAttribute('position',patch.attributes.position)
+    function attribute(name,count){
+      const a=new T.InstancedBufferAttribute(new Float32Array(count*capacity),count)
+      a.setUsage(T.DynamicDrawUsage)
+      geometry.setAttribute(name,a)
+      return a
+    }
+    const shoe=attribute('shoe',4),grid=attribute('grid',4),boot=attribute('boot',2)
+    geometry.instanceCount=0
+    const surface=new T.ShaderMaterial({
+      uniforms:{terrain:{value:terrain},solar:U.solar,
+        dusk:U.dusk,sunPower:U.sunPower,tm:U.tm},
+      vertexShader:printVertex,fragmentShader:printFragment,
+      depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
+      transparent:true,blending:T.CustomBlending,blendSrc:T.DstColorFactor,blendDst:T.ZeroFactor,
+      blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor
+    })
+    const mesh=new T.Mesh(geometry,surface)
+    mesh.name=persistent?'Moose tracks':'Snow boot impressions'
+    mesh.visible=false
+    mesh.renderOrder=-3
+    scene.add(mesh)
+    const bounds=new T.Box3()
+    geometry.boundingSphere=new T.Sphere()
+    let cursor=0,expires=0
+    return {
+      stamp(p,dir,width,length,id,time){
+        const x=cell(p.x,4,0)-2,z=cell(p.z,size*4,2)-2
+        if(x<0||z<0||x+5>=size||z+5>=size)return
+        const k=cursor++%capacity
+        shoe.setXYZW(k,p.x,p.z,dir.x,dir.z)
+        grid.setXYZW(k,x,z,id,time)
+        boot.setXY(k,2/width,2/length)
+        shoe.needsUpdate=grid.needsUpdate=boot.needsUpdate=true
+        geometry.instanceCount=Math.min(capacity,cursor)
+        bounds.expandByPoint(p).getBoundingSphere(geometry.boundingSphere)
+        geometry.boundingSphere.radius+=.6
+        expires=persistent?Infinity:time+life
+        mesh.visible=true
+      },
+      tick(time,eye){
+        if(!cursor)return
+        if(time>=expires)this.reset()
+        else mesh.visible=geometry.boundingSphere.distanceToPoint(eye)<15
+      },
+      reset(){
+        mesh.visible=false
+        cursor=geometry.instanceCount=0
+        bounds.makeEmpty()
+      }
     }
   }
 }
-export function updateBootprints(time,eye){pool?.tick(time,eye)}
-export function resetBootprints(){pool?.reset()}
+export function updateBootprints(time,eye){pool?.tick(time,eye);hooves?.tick(time,eye)}
+export function resetBootprints(){pool?.reset();hooves?.reset()}

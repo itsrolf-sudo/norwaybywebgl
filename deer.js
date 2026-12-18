@@ -165,40 +165,8 @@ export async function mountDeer() {
   const sphere = new T.Sphere(center, 1.4 * 1.15),
     frustum = new T.Frustum(),
     clip = new T.Matrix4()
-  // Reuse the lower-detail skinned mesh for a tightly cropped sun depth map.
-  const depth = new T.DepthTexture(256, 256)
-  depth.compareFunction = T.LessEqualCompare
-  depth.minFilter = depth.magFilter = T.LinearFilter
-  const tile = new T.WebGLRenderTarget(256, 256, { depthTexture: depth })
-  const sunCam = new T.OrthographicCamera(-1.6, 1.6, 1.6, -1.6, 0.1, 28)
-  sunCam.position.copy(center).addScaledVector(U.solar.value, 5)
-  sunCam.lookAt(center)
-  sunCam.updateMatrixWorld()
-  const caster = new T.MeshDepthMaterial({ side: T.DoubleSide })
-  caster.onBeforeCompile = deform
-  const castScene = new T.Scene()
-  castScene.overrideMaterial = caster
-  let castTime = -Infinity
-  function cast(t) {
-    const prev = gl.getRenderTarget(),
-      geometry = mesh.geometry
-    sunCam.position.copy(center).addScaledVector(U.solar.value, 5)
-    sunCam.lookAt(center)
-    sunCam.updateMatrixWorld()
-    castScene.add(model)
-    mesh.geometry = low
-    try {
-      gl.setRenderTarget(tile)
-      gl.render(castScene, sunCam)
-      U.stagDepth.value = depth
-      U.stagMatrix.value.multiplyMatrices(sunCam.projectionMatrix, sunCam.matrixWorldInverse)
-      castTime = t
-    } finally {
-      gl.setRenderTarget(prev)
-      mesh.geometry = geometry
-      scene.add(model)
-    }
-  }
+  const tile=wildlifeShadow(model,mesh,low,center,1.6,deform)
+  let castTime=-Infinity
   let last = -10,
     blink = 3,
     twitch = 4,
@@ -267,7 +235,50 @@ export async function mountDeer() {
     jaw.rotateX(0.012 * breath)
     phase.value = (wave + 0.75) % 1
     points.visible = d < 14 && phase.value < 0.61
-    if (t - castTime > (d < 14 ? 0.085 : 0.22)) cast(t)
+    if (t - castTime > (d < 14 ? 0.085 : 0.22)) {tile.cast();castTime=t}
     if (points.visible) head.localToWorld(points.position.copy(nose))
   }
+}
+
+export function wildlifeShadow(model,mesh,low,center,radius,deform){
+  // Reuse the lower-detail skinned mesh for a tightly cropped sun depth map.
+  const depth = new T.DepthTexture(256, 256)
+  depth.compareFunction = T.LessEqualCompare
+  depth.minFilter = depth.magFilter = T.LinearFilter
+  const tile = new T.WebGLRenderTarget(256, 256, { depthTexture: depth })
+  const sunCam = new T.OrthographicCamera(-radius,radius,radius,-radius, 0.1, 28)
+  sunCam.position.copy(center).addScaledVector(U.solar.value, 5)
+  sunCam.lookAt(center)
+  sunCam.updateMatrixWorld()
+  const caster = new T.MeshDepthMaterial({ side: T.DoubleSide })
+  if(deform)caster.onBeforeCompile = deform
+  const castScene = new T.Scene()
+  castScene.overrideMaterial = caster
+  const previous=U.stagDepth.value
+  function cast() {
+    const prev = gl.getRenderTarget(),
+      geometry = mesh.geometry
+    sunCam.position.copy(center).addScaledVector(U.solar.value, 5)
+    sunCam.lookAt(center)
+    sunCam.updateMatrixWorld()
+    castScene.add(model)
+    mesh.geometry = low
+    try {
+      gl.setRenderTarget(tile)
+      gl.render(castScene, sunCam)
+      U.stagDepth.value = depth
+      U.stagMatrix.value.multiplyMatrices(sunCam.projectionMatrix, sunCam.matrixWorldInverse)
+    } finally {
+      gl.setRenderTarget(prev)
+      mesh.geometry = geometry
+      scene.add(model)
+    }
+  }
+  function clear(){
+    if(U.stagDepth.value===depth){
+      U.stagMatrix.value.makeScale(0,0,0).setPosition(10,0,0)
+      U.stagDepth.value=previous
+    }
+  }
+  return {cast,clear,dispose(){clear();tile.dispose();caster.dispose()}}
 }

@@ -7,7 +7,7 @@ function load(file){
   return mod.exports
 }
 const {guestGeometry,guestUniforms,setGuestCasters,renderGuestShadows,loseGuestAtlas}=load('guest-shadows')
-const {initBootprints,plantCrossing,printPlayer,printBoot,resetBootprints,updateBootprints}=load('guest-prints')
+const {stampHoof,trackHeight,initBootprints,plantCrossing,printPlayer,printBoot,resetBootprints,updateBootprints}=load('guest-prints')
 const v=(...args)=>new T.Vector3(...args)
 const origin=new T.Matrix4().makeRotationY(-.39).setPosition(6.32,0,-19.6)
 const inverse=origin.clone().invert()
@@ -29,6 +29,17 @@ assert.ok(soles.shoe.getX(0)>0 && soles.shoe.getX(1)<0)
 assert.ok(soles.shoe.getW(0)<-.99 && soles.shoe.getZ(2)<-.99)
 assert.deepEqual([soles.grid.getZ(0),soles.grid.getZ(1)],[-4,4])
 resetBootprints()
+// Hooves share the snow grid, but player footsteps must not evict them.
+const tracks=scene.getObjectByName('Moose tracks')
+assert.equal(trackHeight(-3,-6),0)
+stampHoof(v(-3,0,-6),v(-1,0,0),1,true)
+for(let i=0;i<120;i++)printPlayer(0,0,0,1,2)
+updateBootprints(180,v())
+assert.equal(tracks.geometry.instanceCount,1)
+assert.equal(tracks.geometry.attributes.grid.getZ(0),5)
+assert.equal(prints.geometry.instanceCount,0)
+resetBootprints()
+assert.equal(tracks.geometry.instanceCount,0)
 async function rig(i) {
   const {MeshoptDecoder}=await import('three/addons/libs/meshopt_decoder.module.js')
   const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js')

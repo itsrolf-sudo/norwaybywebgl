@@ -912,3 +912,23 @@ export function bottleShake(position,force,wet){
     tone.stop(now+.17)
   }
 }
+
+// Short positional transients share the outdoor snow and wind noise buffers.
+export function mooseSound(p, breath=false) {
+  if(!enabled || !ctx)return
+  const pan=ctx.createPanner()
+  pan.refDistance=2.8
+  pan.setPosition(p.x,p.y,p.z)
+  pan.connect(master)
+  if(breath){
+    burst(brown,pan,.41,.26,395,0,'bandpass')
+    burst(white,pan,.35,.072,813,.043,'bandpass')
+    burst(brown,pan,.24,.17,248,.097)
+  }else{
+    burst(brown,pan,.205,.84,148)
+    burst(brown,pan,.129,.45,520,.016)
+    burst(white,pan,.21,.168,1640,.028,'bandpass')
+    for(let i=0;i<7;i++)burst(white,pan,.04,.09,1360+Math.random()*1900,Math.random()*.093,'bandpass')
+  }
+  setTimeout(()=>pan.disconnect(),720)
+}

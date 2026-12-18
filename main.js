@@ -553,6 +553,11 @@ async function preloadMedia(name, type) {
 }
 
 async function init() {
+  const crossing=Promise.all(["moose.glb","moose.lod"].map(async key=>{
+    const r=await fetch(resources[key])
+    if(!r.ok)throw Error(key)
+    return r.arrayBuffer()
+  })).catch(e=>{console.warn("Moose unavailable",e);return null})
   const meter = document.getElementById('meter')
   let completed = 0
   const stage = async value => {
@@ -844,12 +849,15 @@ async function init() {
   explorer = await import('./explore.js')
   explorer.setupFloor()
   explorer.installWashing()
+  const animal=await import('./moose.js')
+  const wildlife=crossing.then(data=>data && animal.prepareMoose(...data)).catch(console.error)
   nightVisitor = await import("./troll.js")
   const loadPet = import('./companion.js').then(async ({ companion }) => {
     pet = await companion(await read('companion.glb.gz'))
     if (DEBUG) window.pet = pet
   }).catch(console.error)
   await stage(92)
+  await wildlife
   if (DEBUG) await loadPet
   if (!(DEBUG && location.search.includes('physics'))) draw(0)
   explorer.startTV()
