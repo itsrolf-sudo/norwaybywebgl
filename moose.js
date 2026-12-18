@@ -7,7 +7,7 @@ import { ground } from './land.js'
 import { wildlifeShadow } from './deer.js'
 import { cabinSkin } from './companion.js'
 import { stampHoof, trackHeight } from './guest-prints.js'
-import { mooseSound } from './sound.js'
+import { mooseSound, loadMooseCall, playMooseCall } from './sound.js'
 
 const size=1.64
 // Measured in frames at 30 Hz. The GLB contains three cycles, with the
@@ -41,7 +41,7 @@ function trail(){
   const path=new T.CatmullRomCurve3(samples)
   path.arcLengthDivisions=600
   const len=path.getLength()
-  const a=V(),b=V(),c=V()
+  const a=V(),b=V(),c=V(),incoming=V(),outgoing=V(),wide=V()
   return (distance,model,forward)=>{
     path.getPointAt(Math.max(0,distance-1.38)/len,a)
     path.getPointAt(Math.min(1,(distance+1.1)/len),b)
@@ -49,9 +49,17 @@ function trail(){
     forward.subVectors(b,a).normalize()
     model.position.copy(c)
     model.position.y+=.32*(a.y+b.y-2*c.y)+.045
-    model.rotation.set(-Math.asin(forward.y),Math.atan2(forward.x,forward.z),0,'YXZ')
+    const pitch=-Math.asin(forward.y)
+    // Smooth heading over a longer chord without moving the route or changing grade.
+    path.getPointAt(Math.max(0,(distance-2.8)/len),incoming)
+    path.getPointAt(Math.min(1,(distance+2.8)/len),outgoing)
+    wide.subVectors(outgoing,incoming).setY(0).normalize()
+    incoming.subVectors(c,incoming).setY(0).normalize()
+    outgoing.sub(c).setY(0).normalize()
     forward.y=0
-    forward.normalize()
+    forward.normalize().lerp(wide,.7).normalize()
+    model.rotation.set(pitch,Math.atan2(forward.x,forward.z),0,'YXZ')
+    return Math.tanh(1.8*(incoming.z*outgoing.x-incoming.x*outgoing.z))
   }
 }
 
@@ -75,27 +83,30 @@ function powder(){
   // Eight overlapping bursts. Each impact writes one spawn record, never
   // a per-frame particle buffer. Large soft puffs carry finer grains.
   const count=8,n=18,g=new T.BufferGeometry(),seeds=[]
+  const kicks=Array.from({length:count},()=>V())
   const hits=Array.from({length:count},()=>new T.Vector4(0,0,0,-99))
   for(let i=0;i<count*n;i++)seeds.push(Math.random(),Math.random(),Math.random())
   g.setAttribute('position',new T.Float32BufferAttribute(seeds,3))
   const mat=new T.ShaderMaterial({
     transparent:true, depthWrite:false,
-    uniforms:{hits:{value:hits},clock:U.tm,sky:U.skyRatio,sunTint:U.sunTint},
+    uniforms:{kicks:{value:kicks},hits:{value:hits},clock:U.tm,sky:U.skyRatio,sunTint:U.sunTint},
     vertexShader:`
-    uniform vec4 hits[8];uniform float clock; varying float opacity;
+    uniform vec3 kicks[8];uniform vec4 hits[8];uniform float clock; varying float opacity;
     void main(){
       vec4 hit=hits[gl_VertexID/18];
       float age=clock-hit.w, life=.34+position.y*.32;
       if(age<0.||age>=life){gl_Position=vec4(2.);gl_PointSize=1.;opacity=0.;return;}
       float t=age/life;
       float a=position.x*6.283;
-      vec3 p=hit.xyz+vec3(1.15+cos(a)*.92,0.,sin(a)*1.32)*age;
-      p.y+=.026+t*(1.-t)*(.51+position.z*1.21);
+      vec3 kick=kicks[gl_VertexID/18];
+      vec3 p=hit.xyz;
+      p.xz+=(-kick.xy*1.25+vec2(cos(a),sin(a))*1.18)*age*kick.z;
+      p.y+=.026+t*(1.-t)*(.51+position.z*1.21)*kick.z;
       vec4 v=modelViewMatrix*vec4(p,1.);
       gl_Position=projectionMatrix*v;
       bool puff=gl_VertexID%3==0;
       gl_PointSize=clamp((puff?85.+165.*t:13.)/max(.1,-v.z),1.,76.);
-      opacity=(puff?.53:.92)*(1.-t)*(1.-t);
+      opacity=kick.z*(puff?.51:.83)*(1.-t)*(1.-t);
     }`,
     fragmentShader:`uniform vec3 sky,sunTint;varying float opacity;
     void main(){
@@ -110,16 +121,18 @@ function powder(){
   scene.add(points)
   let index=0,last=-99
   return {
-    impact(p,t){
+    impact(p,t,forward,force){
+      kicks[index%count].set(forward.x,forward.z,force)
       hits[index++%count].set(p.x,p.y,p.z,t)
       last=t
     },
-    update(t){points.visible=t-last<.61},
+    update(t){points.visible=t-last<.66},
     dispose(){points.removeFromParent();g.dispose();mat.dispose()}
   }
 }
 
 export async function prepareMoose(bytes,indices){
+  const callReady=loadMooseCall()
   const manager=new T.LoadingManager().setURLModifier(url=>resources[url]||url)
   const basis=new KTX2Loader(manager).setWorkerLimit(1).detectSupport(gl)
   const loader=new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(basis)
@@ -161,16 +174,36 @@ export async function prepareMoose(bytes,indices){
   model.updateMatrixWorld(true)
   for(const tex of new Set([mat.map,mat.normalMap,mat.roughnessMap,mat.metalnessMap]))if(tex)gl.initTexture(tex)
   await gl.compileAsync(model,camera,scene)
+  let callBuffer=await callReady,call
   model.visible=false
   scene.add(model)
 
+  // Express the lean and gaze in route axes, independent of bone bind rotations.
+  const upper=['Spine3','Neck','Head','LeftShoulder','RightShoulder'].map(name=>{
+    const bone=model.getObjectByName(name)
+    return {bone,base:bone.quaternion.clone()}
+  })
+  const parentQ=new T.Quaternion(),offset=new T.Quaternion(),axis=V(),up=V(0,1,0)
+  function turn(joint,direction,angle){
+    const {bone,base}=upper[joint]
+    base.copy(bone.quaternion)
+    bone.parent.getWorldQuaternion(parentQ).invert()
+    axis.copy(direction).applyQuaternion(parentQ)
+    bone.quaternion.premultiply(offset.setFromAxisAngle(axis,angle))
+  }
   function pose(next,t,hit){
+    for(const joint of upper)joint.bone.quaternion.copy(joint.base)
     for(const leg of foot)leg.ankle.position.copy(leg.rest)
     mixer.update((next-frame)/30)
     frame=next
     // Backward toe travel averages 18.6 cm per source frame in stance.
     distance=frame*.186*size
-    position(distance,model,forward)
+    const bend=position(distance,model,forward)
+    turn(0,forward,-.058*bend)
+    turn(1,up,.095*bend)
+    turn(2,up,.042*bend)
+    turn(3,forward,.026*bend)
+    turn(4,forward,.026*bend)
     model.updateMatrixWorld(true)
     for(let i=0;i<4;i++){
       const leg=foot[i]
@@ -181,8 +214,10 @@ export async function prepareMoose(bytes,indices){
         leg.planted=next
         if(distance<62)stampHoof(leg.lock,forward,t,i<2)
         if(camera.position.distanceToSquared(point)<30*30){
-          spray.impact(leg.lock,t)
-          mooseSound(leg.lock)
+          const load=(i<2?1.08:.93)+.24*model.rotation.x+(i%2?-.08:.08)*bend
+          const force=T.MathUtils.clamp(load,.78,1.28)
+          spray.impact(leg.lock,t,forward,force)
+          mooseSound(leg.lock,false,force)
           if(i===1)mooseSound(head.getWorldPosition(delta),true)
         }
       }
@@ -190,9 +225,9 @@ export async function prepareMoose(bytes,indices){
       // Convert corrections to parent space to retain the authored toe roll.
       const age=next-leg.planted
       const floor=height(point.x,point.z)+.061
-      const weight=1-smooth(age,1.25,3.1)
+      const weight=1-smooth(age,1.4,3.1)
       delta.subVectors(leg.lock,point).multiplyScalar(weight)
-      delta.y=(floor-point.y)*Math.max(weight,1-smooth(point.y-floor,0,.14))
+      delta.y=(T.MathUtils.lerp(floor,leg.lock.y+.061,weight)-point.y)*Math.max(weight,1-smooth(point.y-floor,0,.14))
       delta.clampLength(0,.19)
       inverse.setFromMatrix4(leg.ankle.parent.matrixWorld).invert()
       leg.ankle.position.add(delta.applyMatrix3(inverse))
@@ -224,6 +259,10 @@ export async function prepareMoose(bytes,indices){
       beat++
     }
     pose(end,t,-1)
+    if(callBuffer){
+      call=playMooseCall(callBuffer,head.getWorldPosition(point))
+      callBuffer=null
+    }else if(call?.active)call.move(head.getWorldPosition(point))
     const range=camera.position.distanceTo(center)
     camera.updateMatrixWorld()
     frustum.setFromProjectionMatrix(clipMatrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))

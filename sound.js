@@ -922,10 +922,10 @@ export function bottleShake(position,force,wet){
 }
 
 // Short positional transients share the outdoor snow and wind noise buffers.
-export function mooseSound(p, breath=false) {
+export function mooseSound(p, breath=false, force=1) {
   if(!enabled || !ctx)return
   const pan=ctx.createPanner()
-  pan.refDistance=2.8
+  pan.refDistance=breath?2.8:5.2
   pan.setPosition(p.x,p.y,p.z)
   pan.connect(master)
   if(breath){
@@ -933,10 +933,54 @@ export function mooseSound(p, breath=false) {
     burst(white,pan,.35,.072,813,.043,'bandpass')
     burst(brown,pan,.24,.17,248,.097)
   }else{
-    burst(brown,pan,.205,.84,148)
-    burst(brown,pan,.129,.45,520,.016)
-    burst(white,pan,.21,.168,1640,.028,'bandpass')
-    for(let i=0;i<7;i++)burst(white,pan,.04,.09,1360+Math.random()*1900,Math.random()*.093,'bandpass')
+    const t=ctx.currentTime, pitch=.91+.18*Math.random()
+    const thump=ctx.createOscillator(), weight=ctx.createGain()
+    thump.frequency.setValueAtTime(138*pitch,t)
+    thump.frequency.exponentialRampToValueAtTime(52*pitch,t+.105)
+    weight.gain.setValueAtTime(0,t)
+    weight.gain.linearRampToValueAtTime(.39*force,t+.009)
+    weight.gain.exponentialRampToValueAtTime(.0001,t+.24)
+    thump.connect(weight).connect(pan)
+    thump.start(t);thump.stop(t+.25)
+    burst(brown,pan,.27,1.06*force,190*pitch)
+    burst(brown,pan,.17,.66*force,570*pitch,.012)
+    burst(white,pan,.24,.23*force,1530*pitch,.024,'bandpass')
+    for(let i=0;i<5;i++)burst(white,pan,.058,.12*force,1100+Math.random()*2600,Math.random()*.105,'bandpass')
   }
   setTimeout(()=>pan.disconnect(),720)
+}
+
+// Decode alongside the rig, before the user gesture creates the live context.
+export async function loadMooseCall(){
+  try{
+    const response=await fetch(resources['moose-call.mp3'])
+    if(!response.ok)throw Error('Missing moose call')
+    const bytes=await response.arrayBuffer()
+    return await new OfflineAudioContext(1,1,32000).decodeAudioData(bytes)
+  }catch(e){console.warn('Moose call unavailable',e)}
+}
+
+export function playMooseCall(buffer,p){
+  if(!buffer || !ctx)return
+  const source=ctx.createBufferSource(), pan=ctx.createPanner(), gain=ctx.createGain()
+  source.buffer=buffer
+  pan.refDistance=5
+  pan.panningModel='HRTF'
+  pan.setPosition(p.x,p.y,p.z)
+  gain.gain.value=.48
+  source.connect(gain).connect(pan).connect(master)
+  const call={
+    active:true,
+    move(pos){
+      pan.positionX.setTargetAtTime(pos.x,ctx.currentTime,.018)
+      pan.positionY.setTargetAtTime(pos.y,ctx.currentTime,.018)
+      pan.positionZ.setTargetAtTime(pos.z,ctx.currentTime,.018)
+    }
+  }
+  source.onended=()=>{
+    call.active=false
+    source.disconnect();gain.disconnect();pan.disconnect()
+  }
+  source.start()
+  return call
 }

@@ -5,6 +5,7 @@ const code=require('esbuild').buildSync({entryPoints:['moose.js'],format:'cjs',w
 async function test(hz,follow=false){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(48,1.6,.055,16500)
   camera.position.set(0,2.45,0)
+  const calls=[],locations=[],loads=[]
   const hits=[],sounds=[],ground=(x,z)=>.19*x+.03*z
   const gl={compileAsync:async()=>{},initTexture:()=>{}}
   const modules={
@@ -16,7 +17,14 @@ async function test(hz,follow=false){
       assert.ok(Math.abs(ground(p.x,p.z)-p.y)<.001)
       hits.push([p.x,p.z,t])
     }},
-    './sound.js':{mooseSound(p,breath){if(!breath)sounds.push(p.clone())}},
+    './sound.js':{
+      loadMooseCall:async()=>({}),
+      playMooseCall(buffer,p){
+        calls.push(p.clone())
+        return {active:true,move(pos){locations.push(pos.clone())}}
+      },
+      mooseSound(p,breath,force){if(!breath){loads.push(force);sounds.push(p.clone())}}
+    },
     'three/addons/loaders/KTX2Loader.js':{KTX2Loader:class{
       setWorkerLimit(){return this} detectSupport(){return this} dispose(){}
     }}
@@ -36,12 +44,14 @@ async function test(hz,follow=false){
   c.approach(0,0,0,.1,.1)
   c.update(.08,.08)
   assert.equal(hits.length,0)
+  assert.equal(calls.length,0)
   c.approach(0,0,0,-.1,.1)
   assert.ok(model.position.x>12 && model.position.z<-11)
   for(let i=1;i<=(follow?12:6)*hz;i++){
     if(follow && i<=11*hz)camera.lookAt(model.position)
     else camera.rotation.set(0,0,0)
     c.update(1/hz,i/hz)
+    if(i===1)assert.equal(calls.length,1)
     if(i===hz)assert.ok(model.visible && model.position.x>0 && model.position.z<-12)
     if(follow && i===11*hz)assert.equal(model.parent,scene)
     const {x,z}=model.position
@@ -57,6 +67,10 @@ async function test(hz,follow=false){
   c.approach(0,0,0,-.1,.1)
   c.update(.08,7)
   assert.equal(hits.length,nHits)
+  assert.equal(calls.length,1)
+  assert.ok(calls[0].distanceTo(locations.at(-1))>25)
+  assert.ok(Math.max(...loads)-Math.min(...loads)>.12)
+  sounds.forEach((p,i)=>assert.ok(Math.hypot(p.x-hits[i][0],p.z-hits[i][1])<.001))
   return hits
 }
 ;(async()=>{
