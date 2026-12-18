@@ -28,7 +28,7 @@ vec2 atlas(vec2 p){
  vec2 x=clamp(p,lo,hi);
  return .15625+.6875*(x-lo)/(hi-lo)+.15625*(p-x)/mix(vec2(5880.,3870.),vec2(5880.,8640.),step(hi,p))+.5/4096.;
 }
-uniform float tm,exterior;
+uniform float tm,weatherTime,exterior;
 uniform vec2 roomLights;
 uniform vec3 solar,eye;
 ${keyVisibility}
@@ -121,8 +121,8 @@ float gap(vec2 g,vec2 center,vec2 extent,float shear){
  return 1.-smoothstep(.376,1.196,length(v/extent));
 }
 float broken(vec2 g){
- g-=vec2(53.*sin(tm*.025),tm*.57);
- vec2 bend=vec2(noise(vec3(g*.00083,tm*.0032)),noise(vec3(g*.0014,tm*.0014)));
+ g-=vec2(53.*sin(weatherTime*.025),weatherTime*.57);
+ vec2 bend=vec2(noise(vec3(g*.00083,weatherTime*.0032)),noise(vec3(g*.0014,weatherTime*.0014)));
  g+=vec2(149.,268.)*(bend-.5);
  float a=gap(g,vec2(-431.,-604.),vec2(89.,362.),.43);
  a=max(a,gap(g,vec2(-176.,-699.),vec2(83.,465.),.07));
@@ -134,7 +134,7 @@ float broken(vec2 g){
  return a;
 }
 float fringe(vec2 g){
- vec2 v=(g-vec2(tm*3.9+11.,tm*.96))*vec2(.00142,.00098);
+ vec2 v=(g-vec2(weatherTime*3.9+11.,weatherTime*.96))*vec2(.00142,.00098);
  float q=noise(vec3(v.x,.439,v.y))+.33*noise(vec3(v.x*3.7,.219,v.y*3.7))+.19*noise(vec3(v.x*7.8,.662,v.y*7.8));
  float fade=smoothstep(11.,101.,length(g));
  return smoothstep(.667,.827,q)*mix(.012,1.,fade)*(1.-broken(g));
@@ -142,7 +142,7 @@ float fringe(vec2 g){
 // Every point on one solar ray has the same projected weather coordinates.
 float erosionAt(vec3 p){
  vec2 delta=p.xz-p.y*cloudAxis.xz/cloudAxis.y;
- float aperture=(1.-smoothstep(18.,243.,length((delta-vec2(sin(tm*.043)*48.,.0))*vec2(1.,.62))))*(.799+.201*cos(tm*.081));
+ float aperture=(1.-smoothstep(18.,243.,length((delta-vec2(sin(weatherTime*.043)*48.,.0))*vec2(1.,.62))))*(.799+.201*cos(weatherTime*.081));
  float cut=.388*aperture;
  vec2 margin=vec2(1250.-abs(delta.x),min(50.-delta.y,2230.+delta.y));
  float inside=min(margin.x,margin.y);
@@ -152,7 +152,7 @@ float erosionAt(vec3 p){
 float cloud(vec3 p,float cut){
  float height=(p.y-1270.)/352.;
  if(abs(height)>1.)return 0.;
- vec3 wind=vec3(5.9,-.27,1.62)*tm;
+ vec3 wind=vec3(5.9,-.27,1.62)*weatherTime;
  vec3 u=(p-wind)/2360.;
  float thick=noise(u*vec3(1.,1.36,1.)+vec3(.7,.23,.65));
  float n=noise(u*5.46+vec3(.25,0.,.17))* .34+noise((p-wind*1.18)/171.)*.148;
@@ -195,7 +195,7 @@ void main(){
  float len=(tMax-tMin)/float(skySteps);
  vec3 horizon=horizonLight;
  vec3 base=mix(horizon,zenith,smoothstep(0.,mix(.56,.35,dusk),rd.y));
- float upper=noise(rd*1.5+vec3(-tm*.00047,.1,.75))+.32*noise(rd*5.2-tm*.00082);
+ float upper=noise(rd*1.5+vec3(-weatherTime*.00047,.1,.75))+.32*noise(rd*5.2-weatherTime*.00082);
  float veil=.64*smoothstep(.61,.93,upper);
  base=mix(base,mix(vec3(.68,.502,.52)*skyRatio,zenith*1.65,dusk),veil);
  vec3 direct=afterglow*vec3(1.,1.068,.774);
@@ -286,11 +286,11 @@ void main(){
  vec2 axis=normalize(cloudAxis.xz), across=vec2(-axis.y,axis.x);
  vec2 p=vec2(dot(w.xz,across),dot(w.xz,axis));
  vec2 flow=p*vec2(.00066,.0031);
- float wind=noise(vec3(p*.0012,tm*.003));
- float bands=noise(vec3(flow*1.55,tm*.009));
+ float wind=noise(vec3(p*.0012,weatherTime*.003));
+ float bands=noise(vec3(flow*1.55,weatherTime*.009));
  float chop=smoothstep(.27,.76,.54*wind+.46*bands);
- vec2 waves=texture(detail,flow+vec2(.00031,-.0011)*tm).rb
-           +texture(detail,flow*vec2(-2.1,1.76)+tm*.0016).br-1.;
+ vec2 waves=texture(detail,flow+vec2(.00031,-.0011)*weatherTime).rb
+           +texture(detail,flow*vec2(-2.1,1.76)+weatherTime*.0016).br-1.;
  float swell=(bands-.5)*.011;
  vec2 slope=waves*(.026+.053*chop)+vec2(swell*.36,swell);
  vec4 proj=shoreVP*vec4(w,1.);
@@ -315,7 +315,7 @@ void main(){
  float power=(.28+1.2*sunlit(w))*smoothstep(.8,.98,facing);
  v*=skyRatio;
  v+=power*sunTint*(vec3(.56,.529,.449)*halo*(.32+chop)+
-   vec3(1.,.946,.465)*gloss*(.72+spark*7.9)*clamp(.92+waves.y*4.8+1.55*(textureLod(detail,flow*4.+tm*.003,1.).b-.5),.06,2.4));
+   vec3(1.,.946,.465)*gloss*(.72+spark*7.9)*clamp(.92+waves.y*4.8+1.55*(textureLod(detail,flow*4.+weatherTime*.003,1.).b-.5),.06,2.4));
  gl_FragColor=vec4(v,1.);
 }`
 export const air =
@@ -350,7 +350,7 @@ void main(){
   bank+=low*.86;
   float f=0.;
   if(bank>.017){
-   vec3 c=(p-vec3(2.85,0.,.9)*tm)*vec3(.00095,.00211,.0014);
+   vec3 c=(p-vec3(2.85,0.,.9)*weatherTime)*vec3(.00095,.00211,.0014);
    float d=noise(c)+noise(c*3.9)*.33;
    f=smoothstep(.78-.063*low,1.002,d)*bank*smoothstep(390.,1350.,float(i)*ds);
   }

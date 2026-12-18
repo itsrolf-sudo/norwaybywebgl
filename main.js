@@ -80,7 +80,7 @@ export function add(params) {
   for (let k in params) U[k] = { value: params[k] }
 }
 add({
-  tm: 0,
+  tm: 0, weatherTime: 0,
   guidance: V(),
   utensilEnds: Array.from({length:8},()=>V(0,-10,0)),
   taskTarget: new T.Vector4(0,0,0,0), taskScale: V(),
@@ -157,6 +157,7 @@ function screen(m, t, id = 0) {
   gl.setRenderTarget(t)
   gl.render(quad, flat)
 }
+let weatherStart = 0
 let weatherDirty = false
 let scale = 1,
   ratio = 1,
@@ -295,6 +296,7 @@ function draw(t, previewPhase = false) {
   updateDrinks?.(camera)
   updateFlock?.(t,camera)
   U.tm.value = t
+  U.weatherTime.value = t - weatherStart
   updateTorches?.(t,camera.position,camera.quaternion)
   updateVision(U.wineVision.value, U.wineOptics.value, performance.now() * .001, camera.quaternion)
   camera.updateMatrixWorld()
@@ -312,7 +314,7 @@ function draw(t, previewPhase = false) {
   }
   if(!morning)nightVisitor?.encounter(t, explorer.movingFamily())
   if(!morning && nightVisitor) explorer.partyProgress(nightVisitor.hasSpawned(),nightVisitor.readyForSanta(t))
-  updateDeer?.(t,morning || nightVisitor?.hasSpawned())
+  updateDeer?.(t,!morning && nightVisitor?.hasSpawned())
   renderGuestShadows(gl,U,camera,software || scale<.85 || navigator.maxTouchPoints>0)
   gl.setRenderTarget(img)
   lodge.bedroomVisibility(camera.position)
@@ -930,6 +932,7 @@ init().catch((e) => {
 
 export function morningLight(){
   sunrise()
+  weatherStart=time
   nightVisitor?.endNight()
   weatherDirty=true
   cacheTime=-1
@@ -940,6 +943,7 @@ export function resetDaylight(){
   nightVisitor?.resetEncounter()
   U.doorPose.value.set(0,1,0,-10.9)
   U.fittings.value.set(0,0)
+  weatherStart=0
   time=U.tm.value=0
   weatherDirty=true
   cacheTime=-1

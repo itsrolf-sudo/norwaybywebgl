@@ -570,7 +570,7 @@ export function advance(dt, t, cat) {
       finishFlybys()
       birdsPending=false
       morningLight()
-      listen(true,t,morning)
+      listen(true,t)
       return
     }
     if(!resting){
@@ -754,6 +754,6 @@ export function advance(dt, t, cat) {
     style.backgroundColor=nearby ? 'rgba('+Math.round(19+32*warmth)+',22,25,.82)' : ''
     style.borderColor=nearby ? 'rgba(255,210,163,'+(.19+.29*warmth)+')' : ''
   }
-  listen(indoor, t, morning)
+  listen(indoor, t)
   updateTrees()
 }

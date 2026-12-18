@@ -186,7 +186,7 @@ export async function audio(toggle = false) {
   document.getElementById('sound').ariaLabel = enabled ? 'Mute sound' : 'Enable sound'
 }
 const dir = V()
-export function listen(indoor, t, morning=false) {
+export function listen(indoor, t) {
   if (ctx) {
     const now = performance.now() * .001
     updateHearing(intensity(now), now)
@@ -197,7 +197,7 @@ export function listen(indoor, t, morning=false) {
   l.setPosition(...camera.position.toArray())
   l.setOrientation(...dir.toArray(), 0, 1, 0)
   wind.gain.setTargetAtTime(
-    (morning ? .76 : 1) * (indoor ? 0.134 : 0.87) * (0.81 + 0.16 * Math.sin(t * 0.38) + 0.084 * Math.sin(t * 0.59)),
+    (indoor ? 0.134 : 0.87) * (0.81 + 0.16 * Math.sin(t * 0.38) + 0.084 * Math.sin(t * 0.59)),
     ctx.currentTime,
     0.284,
   )

@@ -38,7 +38,6 @@ const keys = [
   [1,   .0016,.004,.016, .012,.023,.057,   .048,.086,.156, 0,0,0],
 ]
 export function sunDirection(sun,x) {
-  if(morning)return sun.set(.56,.246,-1).normalize()
   const az=Math.atan2(-.52,1)+.29*x
   const elevation=Math.atan2(.322,Math.hypot(1,.52))-.564*x
   return sun.set(Math.sin(az)*Math.cos(elevation),Math.sin(elevation),-Math.cos(az)*Math.cos(elevation))
@@ -69,12 +68,6 @@ export function illuminate(U,x) {
   U.sunTint.value.x+=.021*lunar
   U.sunTint.value.y+=.034*lunar
   U.sunTint.value.z+=.066*lunar
-  if(morning){
-    U.zenith.value.set(.146,.247,.466)
-    U.horizonLight.value.set(.95,.59,.455)
-    U.skyRatio.value.set(.92,.99,1.08)
-    U.sunTint.value.set(.92,.53,.31)
-  }
   U.sunPower.value=direct
   U.dusk.value=x
   U.penumbra.value=fade(.015,.34,x)
