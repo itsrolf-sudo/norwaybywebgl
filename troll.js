@@ -14,7 +14,7 @@ const origin = new T.Vector3(-41.61559, -11.25, 21.14802)
 const size = 11.39
 const center = origin.clone().add(new T.Vector3(0, .925 * size, 0))
 const bounds = new T.Sphere(center, 15.6)
-const retreatBounds = new T.Sphere(center.clone(),bounds.radius)
+const crouchBounds = new T.Sphere(center.clone(),bounds.radius)
 const clip = new T.Matrix4(), frustum = new T.Frustum()
 const vertex = `
 #include <skinning_pars_vertex>
@@ -39,7 +39,6 @@ void main(){
 const fragment = `
 uniform sampler2D stone,relief,orm,weather;
 uniform vec3 solar,skyRatio,sunTint;
-uniform float trollFade;
 varying vec3 wp,wn;
 varying vec2 tex;
 ${trollShadow}
@@ -75,11 +74,7 @@ void main(){
   float diffuse=nl*smoothstep(-.19,.25,facing);
   vec3 direct=sunTint*key*(2.82*base*(1.-rm.y)*diffuse+nl*spec*F+
                           rim*(.083+.28*base)*(1.3-.5*rough));
-  // Ease the light away before the silhouette dissolves. Thin out depth
-  // coverage at the very end so distant fog and sky regain their depth.
-  float cover=smoothstep(0.,.14,trollFade);
-  if(cover<1. && fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))))>=cover)discard;
-  gl_FragColor=vec4(ambient+direct*(.54+.46*trollFade),trollFade);
+  gl_FragColor=vec4(ambient+direct,1.);
 }`
 
 // One batch of soft puffs. Each takes its own copy of the mouth pose
@@ -248,10 +243,10 @@ async function prepare(){
   const depthNeeded=center.y+bounds.radius-floor+2
   const lensHome=lens.position.clone(),offset=new T.Vector3()
   let bent=false
-  function lower(age){
+  function crouch(age){
     const ease=T.MathUtils.smoothstep
     const squat=ease(age,.35,4.8), lean=ease(age,0,3.65)
-    const settle=ease(age,1.3,retreatDuration)
+    const settle=ease(age,1.3,crouchDuration)
     for(const j of joints)j.base.copy(j.bone.quaternion)
     bent=true
     for(let side=0;side<2;side++){
@@ -270,22 +265,22 @@ async function prepare(){
     model.position.add(offset)
   }
   return (elapsed,visible,age=-1)=>{
-    const retreat=age>=0
-    if(retreat){
+    const bending=age>=0
+    if(bending){
       const squat=T.MathUtils.smoothstep(age,.35,4.8)
-      const settle=T.MathUtils.smoothstep(age,1.3,retreatDuration)
+      const settle=T.MathUtils.smoothstep(age,1.3,crouchDuration)
       offset.set(0,-3.35*squat-(depthNeeded-3.35)*settle,-1.7*squat-2*settle)
       .applyQuaternion(model.quaternion)
-      retreatBounds.center.copy(center).add(offset)
-      visible=inView(retreatBounds)
+      crouchBounds.center.copy(center).add(offset)
+      visible=inView(crouchBounds)
       U.trollFade.value=visible?1:0
     }
     model.visible=visible
-    if(retreat||!visible)breath.update(0,false)
+    if(bending||!visible)breath.update(0,false)
     if(!visible){last=-Infinity;return}
     const next=camera.position.distanceTo(center)>(far?72:80)
     if(elapsed-last<1/(next?15:30)&&far===next){
-      if(!retreat)breath.update(elapsed,true)
+      if(!bending)breath.update(elapsed,true)
       return
     }
     far=next
@@ -295,21 +290,22 @@ async function prepare(){
     }
     mixer.setTime(elapsed%animations[0].duration)
     model.position.copy(origin)
-    if(retreat)lower(age)
+    if(bending)crouch(age)
     lens.position.copy(lensHome).add(model.position).sub(origin)
     lens.updateMatrixWorld()
     U.trollMatrix.value.multiplyMatrices(lens.projectionMatrix,lens.matrixWorldInverse)
     model.updateMatrixWorld(true)
     breath.vapor.visible=false
     cast()
-    if(!retreat)breath.update(elapsed,true)
+    if(!bending)breath.update(elapsed,true)
     last=elapsed
   }
 }
-const retreatDuration=6.6
+const crouchDuration=6.6
 let pending,actor,spawnTime,departedAt,retreatAt
-// Latch both completed sofa poses even if the model is still loading.
-let sofaReady=false
+// The sofa is only a preload cue. Exclude the initial arrival and final exit.
+let crossed=false
+const outside=g=>g?.active && g.patio && !g.returning && g.p.z>=.42
 const seated=g=>g?.active && g.lounge && !g.patio && g.settle===1
 export function hasSpawned(){return spawnTime!==undefined || hasDeparted()}
 export function hasDeparted(){return departedAt!==undefined}
@@ -320,7 +316,7 @@ function inView(volume=bounds){
 }
 function retreat(time){
   const age=time-retreatAt
-  if(age>=retreatDuration || spawnTime===undefined){
+  if(age>=crouchDuration || spawnTime===undefined){
     departedAt=time
     U.trollFade.value=0
     actor?.(0,false)
@@ -337,30 +333,34 @@ export function encounter(time,guests){
   const phase=U.dusk.value
   if(hasDeparted())return
   if(retreatAt!==undefined)return retreat(time)
-  sofaReady ||= seated(guests?.[0]) && seated(guests[1])
-  if((phase>=.8 || sofaReady)&&!pending){
+  crossed ||= outside(guests?.[0]) && outside(guests[1])
+  if(!pending && (phase>=.8 || crossed || (seated(guests?.[0]) && seated(guests[1])))){
     pending=prepare().then(fn=>{actor=fn}).catch(e=>console.warn('Mountain encounter unavailable',e))
   }
-  if(!sofaReady)return
+  if(!crossed)return
   if(indoors(guests?.[0]) && indoors(guests[1])){
-    retreatAt=time
+    // Even a late asset load can reverse mid-rise without snapping upright.
+    retreatAt=spawnTime===undefined?time:time-Math.max(0,crouchDuration-(time-spawnTime))
     mountainBreath(null,0)
     return retreat(time)
   }
   if(!actor)return
   spawnTime??=time
   const elapsed=time-spawnTime
-  const visible=elapsed>0&&inView()
-  const strength=T.MathUtils.smoothstep(elapsed,0,9)
+  // Only reverse the crouch pose. Idle animation and the mixer clock
+  // keep advancing normally through the transition.
+  const strength=T.MathUtils.smoothstep(elapsed,3,crouchDuration)
   mountainBreath(center,U.exterior.value?strength:0)
-  U.trollFade.value=visible?strength:0
+  if(elapsed<crouchDuration)return actor(elapsed,false,crouchDuration-elapsed)
+  const visible=inView()
+  U.trollFade.value=visible?1:0
   actor(elapsed,visible)
 }
 export function resetEncounter(){
   mountainBreath(null,0)
   spawnTime=departedAt=undefined
   retreatAt=undefined
-  sofaReady=false
+  crossed=false
   actor?.(0,false)
   U.trollFade.value=0
 }

@@ -67,17 +67,38 @@ for(let cycle=0;cycle<3;cycle++){
   assert(!test.hasSpawned())
   sofa[1].settle=1
   tick(22,1,true,sofa)
+  assert(!test.hasSpawned() && !model.visible)
+  const outbound=[{active:true,p:{z:2}},{active:true,p:{z:2}}]
+  tick(23,1,true,outbound)
+  assert(!test.hasSpawned())
+  outbound[0].patio=outbound[1].patio=true
+  const second=outbound[cycle%2]
+  second.p.z=.41
+  tick(24,1,true,outbound)
+  assert(!test.hasSpawned())
+  second.p.z=.42
+  tick(25,1,true,outbound)
   assert(test.hasSpawned())
-  assert(!model.visible)
-  tick(24,1)
-  assert(model.visible&&U.trollFade.value>0&&U.trollFade.value<1)
-  assert.equal(mesh.geometry.index.count,41816*3)
   const vapor=model.getObjectByName('Troll condensation')
+  const low=model.position.y
+  const bent=model.getObjectByName('LeftLeg').quaternion.clone()
+  const rise=[]
+  for(let k=1;k<=65;k++){
+    const y=model.position.y
+    tick(25+k/10,1,true,outbound)
+    assert(model.visible && U.trollFade.value===1 && !vapor.visible)
+    assert(model.position.y>=y-.001)
+    rise.push(model.position.y)
+  }
+  tick(32.8,1)
+  assert(model.position.y>low+26)
+  assert(bent.angleTo(model.getObjectByName('LeftLeg').quaternion)>.9)
+  assert.equal(mesh.geometry.index.count,41816*3)
   assert(vapor.visible && vapor.count===9)
   assert(vapor.instanceMatrix.array.every(Number.isFinite))
   assert.equal(vapor.material.uniforms.trollFade,U.trollFade)
   const n=draws
-  tick(26,1,false)
+  tick(33,1,false)
   assert(test.hasSpawned())
   assert(!vapor.visible&&!model.visible&&draws===n&&U.trollFade.value===0)
   camera.position.z=test.center.z-90
@@ -107,6 +128,7 @@ for(let cycle=0;cycle<3;cycle++){
     tick(120+k/10,1,true,pair)
     assert(model.visible && !vapor.visible && U.trollFade.value===1)
     assert(model.position.y<=y+.001)
+    assert(Math.abs(model.position.y-rise[65-k])<1e-6)
     assert(!test.readyForSanta(120+k/10))
   }
   assert(knee.angleTo(model.getObjectByName('LeftLeg').quaternion)>.9)
@@ -127,4 +149,4 @@ for(let cycle=0;cycle<3;cycle++){
   assert(!model.visible&&U.trollFade.value===0)
 }
 assert.equal(loads,1)
-console.log('Three sofa-triggered cycles, culling, LOD, shadow poses, paired re-entry, opaque crouch, lockout and rewind passed')
+console.log('Three patio-triggered cycles with mirrored rise, culling, LOD, shadow poses, paired re-entry, opaque crouch, lockout and rewind passed')
