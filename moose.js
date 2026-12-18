@@ -80,39 +80,73 @@ function behindRidge(eye,center){
 }
 
 function powder(){
-  // Eight overlapping bursts. Each impact writes one spawn record, never
-  // a per-frame particle buffer. Large soft puffs carry finer grains.
-  const count=8,n=18,g=new T.BufferGeometry(),seeds=[]
-  const kicks=Array.from({length:count},()=>V())
+  // One instance per strike. The eight slots outlast the longest plume at
+  // this gait. Seeds are shared, with a new rotation at each impact.
+  const count=8,n=48,g=new T.InstancedBufferGeometry(),seeds=[]
+  const kicks=Array.from({length:count},()=>new T.Vector4())
   const hits=Array.from({length:count},()=>new T.Vector4(0,0,0,-99))
-  for(let i=0;i<count*n;i++)seeds.push(Math.random(),Math.random(),Math.random())
+  const grades=Array.from({length:count},()=>new T.Vector2())
+  for(let i=0;i<n;i++)seeds.push(Math.random(),Math.random(),Math.random())
   g.setAttribute('position',new T.Float32BufferAttribute(seeds,3))
+  g.instanceCount=0
+  const pixels={value:720}
   const mat=new T.ShaderMaterial({
-    transparent:true, depthWrite:false,
-    uniforms:{kicks:{value:kicks},hits:{value:hits},clock:U.tm,sky:U.skyRatio,sunTint:U.sunTint},
+    transparent:true,depthWrite:false,
+    uniforms:{kicks:{value:kicks},hits:{value:hits},grades:{value:grades},
+      pixels,clock:U.tm,sky:U.skyRatio,sunTint:U.sunTint,solar:U.solar},
     vertexShader:`
-    uniform vec3 kicks[8];uniform vec4 hits[8];uniform float clock; varying float opacity;
+    uniform vec4 hits[8],kicks[8];
+    uniform vec2 grades[8];
+    uniform float clock,pixels;
+    uniform vec3 sky,sunTint,solar;
+    varying vec4 shade;
+    varying vec2 lightDir;
+    varying float softness;
     void main(){
-      vec4 hit=hits[gl_VertexID/18];
-      float age=clock-hit.w, life=.34+position.y*.32;
-      if(age<0.||age>=life){gl_Position=vec4(2.);gl_PointSize=1.;opacity=0.;return;}
+      int slot=gl_InstanceID;
+      vec4 hit=hits[slot],kick=kicks[slot];
+      float age=clock-hit.w;
+      int kind=gl_VertexID%6;
+      bool puff=kind<2, clod=kind==2;
+      float load=kick.z;
+      float life=(clod?.22+.19*position.y:puff?.64+.45*position.y:.39+.38*position.y)*sqrt(load);
+      if(age<0.||age>=life||float(gl_VertexID)>=kick.w){
+        gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;return;
+      }
       float t=age/life;
-      float a=position.x*6.283;
-      vec3 kick=kicks[gl_VertexID/18];
+      float a=position.x*6.283185+hit.w*7.41;
+      vec2 fan=vec2(cos(a),sin(a));
+      vec2 velocity=fan*(.58+1.38*position.z)-kick.xy*(1.12+1.84*position.y);
+      vec2 travel=velocity*age*load*(1.-(clod?.14:.49)*t);
+      if(puff)travel+=vec2(.46,.12)*age*age;
       vec3 p=hit.xyz;
-      p.xz+=(-kick.xy*1.25+vec2(cos(a),sin(a))*1.18)*age*kick.z;
-      p.y+=.026+t*(1.-t)*(.51+position.z*1.21)*kick.z;
+      p.xz+=travel;
+      float lift=puff?(.36+.59*position.z)*load*4.*t*(1.-t):4.905*age*(life-age);
+      p.y+=dot(grades[slot],travel)+.025+lift;
       vec4 v=modelViewMatrix*vec4(p,1.);
       gl_Position=projectionMatrix*v;
-      bool puff=gl_VertexID%3==0;
-      gl_PointSize=clamp((puff?85.+165.*t:13.)/max(.1,-v.z),1.,76.);
-      opacity=kick.z*(puff?.51:.83)*(1.-t)*(1.-t);
+      float diameter=puff?(.155+.56*t)*(.72+.48*position.y)*load:
+        clod?.044+.054*position.z:.012+.026*position.z;
+      gl_PointSize=clamp(diameter*pixels*.5*projectionMatrix[1][1]/max(.1,-v.z),1.,88.);
+      softness=puff?1.:clod?0.:.34;
+      vec3 sun=mat3(viewMatrix)*solar;
+      lightDir=sun.xy;
+      float scatter=.68+.55*pow(max(0.,-sun.z),4.);
+      vec3 color=sky*vec3(.78,.91,1.14)+sunTint*scatter;
+      float alpha=puff?.55*(1.-t)*(1.-.62*t):.94*(1.-smoothstep(.59,1.,t));
+      shade=vec4(color,alpha*load*(1.-smoothstep(28.,42.,-v.z)));
     }`,
-    fragmentShader:`uniform vec3 sky,sunTint;varying float opacity;
+    fragmentShader:`
+    varying vec4 shade;
+    varying vec2 lightDir;
+    varying float softness;
     void main(){
-      vec2 q=gl_PointCoord*2.-1.;
-      float w=max(0.,1.-dot(q,q));
-      gl_FragColor=vec4(vec3(.82,.92,1.18)*sky+.88*sunTint,opacity*w*w);
+      vec2 q=gl_PointCoord*vec2(2.,-2.)+vec2(-1.,1.);
+      float r=dot(q,q);
+      float w=max(0.,1.-r);
+      float mask=mix(1.-smoothstep(.44,1.,r),w*w,softness);
+      float light=1.+(.26-.15*softness)*dot(q,lightDir);
+      gl_FragColor=vec4(shade.rgb*light,shade.a*mask);
     }`
   })
   const points=new T.Points(g,mat)
@@ -121,12 +155,22 @@ function powder(){
   scene.add(points)
   let index=0,last=-99
   return {
-    impact(p,t,forward,force){
-      kicks[index%count].set(forward.x,forward.z,force)
-      hits[index++%count].set(p.x,p.y,p.z,t)
+    points,
+    impact(p,t,forward,force,range){
+      const slot=index++%count
+      const density=1-.76*smooth(range,12,37)
+      kicks[slot].set(forward.x,forward.z,force,Math.min(n,n*density*force))
+      hits[slot].set(p.x,p.y,p.z,t)
+      grades[slot].set((height(p.x+.5,p.z)-height(p.x-.5,p.z)),
+        (height(p.x,p.z+.5)-height(p.x,p.z-.5)))
+      g.instanceCount=Math.min(count,index)
       last=t
     },
-    update(t){points.visible=t-last<.66},
+    update(t){
+      points.visible=t-last<1.25
+      pixels.value=gl.domElement?.height||720
+      g.setDrawRange(0,pixels.value<600?32:n)
+    },
     dispose(){points.removeFromParent();g.dispose();mat.dispose()}
   }
 }
@@ -173,13 +217,13 @@ export async function prepareMoose(bytes,indices){
   mixer.update(0)
   model.updateMatrixWorld(true)
   for(const tex of new Set([mat.map,mat.normalMap,mat.roughnessMap,mat.metalnessMap]))if(tex)gl.initTexture(tex)
-  await gl.compileAsync(model,camera,scene)
+  await Promise.all([gl.compileAsync(model,camera,scene),gl.compileAsync(spray.points,camera,scene)])
   let callBuffer=await callReady,call
   model.visible=false
   scene.add(model)
 
   // Express the lean and gaze in route axes, independent of bone bind rotations.
-  const upper=['Spine3','Neck','Head','LeftShoulder','RightShoulder'].map(name=>{
+  const upper=['Spine3','Neck','Head','LeftShoulder','RightShoulder','Hips','LeftUpLeg','RightUpLeg','Neck1','LeftArm','RightArm'].map(name=>{
     const bone=model.getObjectByName(name)
     return {bone,base:bone.quaternion.clone()}
   })
@@ -191,19 +235,42 @@ export async function prepareMoose(bytes,indices){
     axis.copy(direction).applyQuaternion(parentQ)
     bone.quaternion.premultiply(offset.setFromAxisAngle(axis,angle))
   }
+  const lateral=V(),lever=V(),target=V(),pivot=V()
+  const limbs=[upper[9],upper[10],upper[6],upper[7]]
+  // The loaded side sinks after contact and springs back before the next
+  // support phase. Source-frame time makes this independent of rendering rate.
+  function pressure(i,lag=0){
+    const age=frame-foot[i].planted-lag
+    return smooth(age,0,1.9)*(1-smooth(age,1.9,6.4))
+  }
   function pose(next,t,hit){
     for(const joint of upper)joint.bone.quaternion.copy(joint.base)
     for(const leg of foot)leg.ankle.position.copy(leg.rest)
     mixer.update((next-frame)/30)
     frame=next
     // Backward toe travel averages 18.6 cm per source frame in stance.
-    distance=frame*.186*size
+    // Ease through the load and drive phases without changing the distance
+    // or time of a complete three-stride loop.
+    const phase=frame*(6*Math.PI/77)
+    distance=frame*.186*size-.046*Math.sin(phase)
     const bend=position(distance,model,forward)
-    turn(0,forward,-.058*bend)
-    turn(1,up,.095*bend)
-    turn(2,up,.042*bend)
-    turn(3,forward,.026*bend)
-    turn(4,forward,.026*bend)
+    lateral.crossVectors(up,forward)
+    if(hit>=0)foot[hit].planted=frame
+    const lf=pressure(0),rf=pressure(1),lh=pressure(2),rh=pressure(3)
+    const front=lf+rf,rear=lh+rh
+    const recoil=pressure(0,1.3)+pressure(1,1.3)
+    model.position.y-=.037*front+.029*rear
+    model.rotation.x+=.022*front-.018*rear
+    turn(5,forward,-.025*bend+.033*(lh-rh))
+    turn(0,forward,-.039*bend+.034*(lf-rf)-.019*(lh-rh))
+    turn(1,up,.095*bend+.016*(rf-lf))
+    turn(8,lateral,.037*recoil-.022*rear)
+    turn(2,lateral,-.023*front+.014*Math.sin(phase-.6))
+    turn(3,lateral,.048*lf-.024*rf)
+    turn(4,lateral,.048*rf-.024*lf)
+    turn(6,lateral,.04*lh-.023*rh)
+    turn(7,lateral,.04*rh-.023*lh)
+    for(let i=0;i<2;i++)limbs[i].base.copy(limbs[i].bone.quaternion)
     model.updateMatrixWorld(true)
     for(let i=0;i<4;i++){
       const leg=foot[i]
@@ -211,12 +278,12 @@ export async function prepareMoose(bytes,indices){
       if(hit===i){
         leg.lock.copy(point)
         leg.lock.y=height(point.x,point.z)
-        leg.planted=next
         if(distance<62)stampHoof(leg.lock,forward,t,i<2)
-        if(camera.position.distanceToSquared(point)<30*30){
+        const range=camera.position.distanceTo(leg.lock)
+        if(range<42){
           const load=(i<2?1.08:.93)+.24*model.rotation.x+(i%2?-.08:.08)*bend
           const force=T.MathUtils.clamp(load,.78,1.28)
-          spray.impact(leg.lock,t,forward,force)
+          spray.impact(leg.lock,t,forward,force,range)
           mooseSound(leg.lock,false,force)
           if(i===1)mooseSound(head.getWorldPosition(delta),true)
         }
@@ -225,9 +292,26 @@ export async function prepareMoose(bytes,indices){
       // Convert corrections to parent space to retain the authored toe roll.
       const age=next-leg.planted
       const floor=height(point.x,point.z)+.061
-      const weight=1-smooth(age,1.4,3.1)
+      const weight=1-smooth(age,1.7,3.45)
       delta.subVectors(leg.lock,point).multiplyScalar(weight)
       delta.y=(T.MathUtils.lerp(floor,leg.lock.y+.061,weight)-point.y)*Math.max(weight,1-smooth(point.y-floor,0,.14))
+      // Swing the whole limb toward the planted toe first. Leave only the
+      // residual reach and terrain correction to the ankle.
+      if(weight>0 && delta.lengthSq()>.0001){
+        const joint=limbs[i].bone
+        target.copy(point).add(delta)
+        pivot.setFromMatrixPosition(joint.matrixWorld)
+        lever.subVectors(point,pivot)
+        axis.crossVectors(lever,delta)
+        const angle=Math.min(.16,axis.length()/Math.max(.01,lever.lengthSq()))
+        if(angle>.0001){
+          joint.parent.getWorldQuaternion(parentQ).invert()
+          axis.normalize().applyQuaternion(parentQ)
+          joint.quaternion.premultiply(offset.setFromAxisAngle(axis,angle))
+          leg.toe.getWorldPosition(point)
+          delta.subVectors(target,point)
+        }
+      }
       delta.clampLength(0,.19)
       inverse.setFromMatrix4(leg.ankle.parent.matrixWorld).invert()
       leg.ankle.position.add(delta.applyMatrix3(inverse))

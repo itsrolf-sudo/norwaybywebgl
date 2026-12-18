@@ -40,6 +40,8 @@ async function test(hz,follow=false){
   b.fill(32,20,20+n)
   b.write(JSON.stringify(doc),20)
   await prepareMoose(b.buffer,fs.readFileSync('moose.lod').buffer)
+  const powder=scene.children.find(o=>o.isPoints)
+  assert(powder.geometry.isInstancedBufferGeometry)
   const model=scene.getObjectByName('Moose crossing')
   c.approach(0,0,0,.1,.1)
   c.update(.08,.08)
@@ -52,6 +54,19 @@ async function test(hz,follow=false){
     else camera.rotation.set(0,0,0)
     c.update(1/hz,i/hz)
     if(i===1)assert.equal(calls.length,1)
+    if(sounds.length && model.parent){
+      const k=sounds.length-1, uniforms=powder.material.uniforms
+      const burst=uniforms.hits.value[k%8]
+      assert.ok(Math.abs(burst.w-hits[k][2])<.001)
+      assert.equal(uniforms.kicks.value[k%8].z,loads[k])
+      assert.ok(powder.geometry.instanceCount<=8)
+      if(i/hz-burst.w<.05){
+        const leg=['LeftFront','RightFront','LeftHind','RightHind'][k%4]
+        const p=model.getObjectByName(leg+'ToeBase').getWorldPosition(V())
+        const error=Math.hypot(p.x-burst.x,p.y-burst.y-.061,p.z-burst.z)
+        assert.ok(error<.01,leg+" stance error "+error+" at "+hz+" Hz")
+      }
+    }
     if(i===hz)assert.ok(model.visible && model.position.x>0 && model.position.z<-12)
     if(follow && i===11*hz)assert.equal(model.parent,scene)
     const {x,z}=model.position
