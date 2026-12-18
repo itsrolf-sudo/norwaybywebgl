@@ -20,8 +20,12 @@ async function test(hz,follow=false){
       hits.push([p.x,p.z,t])
     }},
     './sound.js':{
-      loadMooseCall:async()=>({}),
-      playMooseCall(buffer,p){
+      loadWildlifeCall:async file=>file,
+      playWildlifeCall(buffer,p){
+        if(buffer==='flock-call.mp3'){
+          launches.push(steps)
+          return {active:true,move(v){track.push(v.clone())}}
+        }
         calls.push(p.clone())
         return {active:true,move(pos){locations.push(pos.clone())}}
       },
@@ -42,9 +46,10 @@ async function test(hz,follow=false){
   b.fill(32,20,20+n)
   b.write(JSON.stringify(doc),20)
   const sky=new T.Scene(), valley=birds.exports.valleyFlock(sky,{})
+  const launches=[],track=[]
   let first,steps=0
-  await prepareMoose(b.buffer,fs.readFileSync('moose.lod').buffer,height=>{
-    const fly=valley.snowfield(height)
+  await prepareMoose(b.buffer,fs.readFileSync('moose.lod').buffer,(height,sound)=>{
+    const fly=valley.snowfield(height,sound)
     return t=>{ first??=steps; return fly(t) }
   })
   const flock=sky.getObjectByName('Snowfield ravens')
@@ -105,6 +110,9 @@ async function test(hz,follow=false){
   assert.ok(calls[0].distanceTo(locations.at(-1))>25)
   assert.ok(Math.max(...loads)-Math.min(...loads)>.12)
   sounds.forEach((p,i)=>assert.ok(Math.hypot(p.x-hits[i][0],p.z-hits[i][1])<.001))
+  assert.deepEqual(launches,[hz])
+  assert(track[0].x>0 && track[2*hz].x<0)
+  assert(track[4*hz].length()>2*track[0].length())
   return hits
 }
 ;(async()=>{

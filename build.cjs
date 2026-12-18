@@ -12,7 +12,7 @@ const code = esbuild.buildSync({
 let files = {}
 for (const n of [
   'family0.glb','family1.glb','family2.glb','family0.lod','family1.lod','family2.lod','basis_transcoder.js','basis_transcoder.wasm',
-  'moose.glb','moose.lod','moose-call.mp3','deer.glb','deer.lod','troll.glb','troll.lod',
+  'moose.glb','moose.lod','moose-call.mp3','flock-call.mp3','deer.glb','deer.lod','troll.glb','troll.lod',
   'party.glb','party.lod','guest-18.mp3','guest-19.mp3','guest-20.mp3','guest-21.mp3','guest-22.mp3','guest-23.mp3','guest-24.mp3','guest-25.mp3','guest-26.mp3','guest-27.mp3','guest-28.mp3','guest-29.mp3','guest-30.mp3','guest-31.mp3','guest-32.mp3','guest-33.mp3','guest-34.mp3','guest-35.mp3','guest-36.mp3','guest-37.mp3',
   'companion.glb.gz',
   'vinyl.gz', 'vinyl.jpg', 'vinyl-detail.jpg',

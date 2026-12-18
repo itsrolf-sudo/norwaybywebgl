@@ -127,13 +127,13 @@ export function valleyFlock(scene,U){
     if(distance>170**2)flock.geometry=far
     else if(distance<153**2)flock.geometry=near
   }
-  update.snowfield = height => startle(scene,near,material,height)
+  update.snowfield = (height,sound) => startle(scene,near,material,height,sound)
   return update
 }
 
 // One extra batch, sharing the valley mesh, shader program and light uniforms.
 // Use absolute flight time so looking away never freezes or restarts the pass.
-function startle(scene,geometry,source,height){
+function startle(scene,geometry,source,height,sound){
   const launchAge={value:0}
   const material=new T.ShaderMaterial({vertexShader,fragmentShader,side:T.DoubleSide,
     uniforms:{...source.uniforms,launchAge}})
@@ -176,6 +176,23 @@ function startle(scene,geometry,source,height){
       return true
     }
   }
+  // Rest pose is silent. Only the moose clock calls the returned function.
   fly(0)
-  return fly
+  const center=new T.Vector3()
+  let call
+  return t=>{
+    if(fly(t))return true
+    if(sound || call?.active){
+      const a=group.instanceMatrix.array
+      center.set(0,0,0)
+      for(let k=12;k<a.length;k+=16){
+        center.x+=a[k]; center.y+=a[k+1]; center.z+=a[k+2]
+      }
+      center.multiplyScalar(1/group.count).add(group.position)
+      if(sound){
+        call=sound(center)
+        sound=null
+      }else call.move(center)
+    }
+  }
 }

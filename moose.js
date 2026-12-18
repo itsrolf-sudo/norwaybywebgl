@@ -7,7 +7,7 @@ import { ground } from './land.js'
 import { wildlifeShadow } from './deer.js'
 import { cabinSkin } from './companion.js'
 import { stampHoof, trackHeight } from './guest-prints.js'
-import { mooseSound, loadMooseCall, playMooseCall } from './sound.js'
+import { mooseSound, loadWildlifeCall, playWildlifeCall } from './sound.js'
 
 const size=1.64
 // Measured in frames at 30 Hz. The GLB contains three cycles, with the
@@ -186,7 +186,7 @@ function powder(){
 }
 
 export async function prepareMoose(bytes,indices,makeFlock){
-  const callReady=loadMooseCall()
+  const callReady=Promise.all([loadWildlifeCall('moose-call.mp3'),loadWildlifeCall('flock-call.mp3')])
   const manager=new T.LoadingManager().setURLModifier(url=>resources[url]||url)
   const basis=new KTX2Loader(manager).setWorkerLimit(1).detectSupport(gl)
   const loader=new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(basis)
@@ -228,7 +228,7 @@ export async function prepareMoose(bytes,indices,makeFlock){
   model.updateMatrixWorld(true)
   for(const tex of new Set([mat.map,mat.normalMap,mat.roughnessMap,mat.metalnessMap]))if(tex)gl.initTexture(tex)
   await Promise.all([gl.compileAsync(model,camera,scene),gl.compileAsync(spray.points,camera,scene)])
-  let callBuffer=await callReady,call
+  let [callBuffer,birdBuffer]=await callReady,call
   model.visible=false
   scene.add(model)
 
@@ -345,7 +345,11 @@ export async function prepareMoose(bytes,indices,makeFlock){
     spray.dispose()
   }
 
-  flight=makeFlock?.(height)
+  flight=makeFlock?.(height,p=>{
+    const emitter=playWildlifeCall(birdBuffer,p,7,.76)
+    birdBuffer=null
+    return emitter
+  })
   run=(dt,t)=>{
     const end=frame+dt*30
     // Evaluate at the actual impact even if a mobile frame spans the key.
@@ -358,7 +362,7 @@ export async function prepareMoose(bytes,indices,makeFlock){
     }
     pose(end,t,-1)
     if(callBuffer){
-      call=playMooseCall(callBuffer,head.getWorldPosition(point))
+      call=playWildlifeCall(callBuffer,head.getWorldPosition(point))
       callBuffer=null
     }else if(call?.active)call.move(head.getWorldPosition(point))
     const range=camera.position.distanceTo(center)

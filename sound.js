@@ -995,23 +995,23 @@ export function mooseSound(p, breath=false, force=1) {
 }
 
 // Decode alongside the rig, before the user gesture creates the live context.
-export async function loadMooseCall(){
+export async function loadWildlifeCall(file){
   try{
-    const response=await fetch(resources['moose-call.mp3'])
-    if(!response.ok)throw Error('Missing moose call')
+    const response=await fetch(resources[file])
+    if(!response.ok)throw Error('Missing '+file)
     const bytes=await response.arrayBuffer()
     return await new OfflineAudioContext(1,1,32000).decodeAudioData(bytes)
-  }catch(e){console.warn('Moose call unavailable',e)}
+  }catch(e){console.warn(file+' unavailable',e)}
 }
 
-export function playMooseCall(buffer,p){
+export function playWildlifeCall(buffer,p,range=5,level=.48){
   if(!buffer || !ctx)return
   const source=ctx.createBufferSource(), pan=ctx.createPanner(), gain=ctx.createGain()
   source.buffer=buffer
-  pan.refDistance=5
+  pan.refDistance=range
   pan.panningModel='HRTF'
   pan.setPosition(p.x,p.y,p.z)
-  gain.gain.value=.48
+  gain.gain.value=level
   source.connect(gain).connect(pan).connect(master)
   const call={
     active:true,
