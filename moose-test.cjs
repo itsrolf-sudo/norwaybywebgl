@@ -10,9 +10,34 @@ async function test(hz,follow=false){
   const calls=[],locations=[],loads=[]
   const hits=[],sounds=[],ground=(x,z)=>.19*x+.03*z
   const gl={compileAsync:async()=>{},initTexture:()=>{}}
+  const U={solar:{value:V(-.52,.322,-1).normalize()},stagDepth:{value:null},
+    stagMatrix:{value:new T.Matrix4()},mooseShade:{value:0},
+    hoofContact:{value:Array.from({length:4},()=>new T.Vector4())}}
+  let casts=0, target=null
+  gl.getRenderTarget=()=>target
+  gl.setRenderTarget=t=>target=t
+  const v=V(),m=new T.Matrix4()
+  gl.render=(casters,light)=>{
+    casts++
+    assert.equal(target.width,384)
+    assert.equal(casters.children.length,1)
+    casters.updateMatrixWorld(true)
+    const mesh=casters.getObjectByProperty('isSkinnedMesh',true)
+    assert(mesh.geometry.index.count<30000)
+    m.multiplyMatrices(light.projectionMatrix,light.matrixWorldInverse).multiply(mesh.matrixWorld)
+    // Cover antler tips and moving boots, including the tracked downhill run.
+    if(hz===60 && casts%5===1){
+      for(let j=0;j<mesh.geometry.attributes.position.count;j++){
+        mesh.getVertexPosition(j,v).applyMatrix4(m)
+        assert(Math.max(Math.abs(v.x),Math.abs(v.y))<.97,'shadow crop '+v.toArray())
+      }
+    }
+  }
+  const shadow=fs.readFileSync('deer.js','utf8').split('export function wildlifeShadow')[1]
+  const wildlifeShadow=new Function('T','scene','gl','U','return function wildlifeShadow'+shadow)(T,scene,gl,U)
   const modules={
-    './main.js':{scene,camera,gl,V,U:{}},
-    './deer.js':{wildlifeShadow:()=>({cast(){},clear(){},dispose(){}})},
+    './main.js':{scene,camera,gl,V,U},
+    './deer.js':{wildlifeShadow},
     './land.js':{ground},
     './companion.js':{cabinSkin(){}},
     './guest-prints.js':{trackHeight:ground,stampHoof(p,d,t){
@@ -68,7 +93,13 @@ async function test(hz,follow=false){
     if(follow && i<=Math.ceil(11*hz/.7))camera.lookAt(model.position)
     else camera.rotation.set(0,0,0)
     steps=i
+    const before=casts
     c.update(1/hz,i/hz)
+    assert(casts-before<=1)
+    if(model.parent && model.visible && model.position.distanceTo(camera.position)<29){
+      assert.equal(casts,before+1)
+      assert(U.mooseShade.value>0)
+    }
     if(i<hz)assert.equal(first,undefined)
     if(i===hz)assert.equal(first,hz)
     if(i===2*hz)assert(flock.position.x<0 && flock.position.y>3)
@@ -97,6 +128,8 @@ async function test(hz,follow=false){
     if(i===Math.ceil(2*hz/.7))assert.ok(model.position.x<0)
   }
   assert.equal(scene.children.length,0)
+  assert.equal(U.mooseShade.value,0)
+  assert.equal(U.stagDepth.value,null)
   assert.ok(hits.length>=16 && sounds.length>10)
   assert.ok(Math.abs(hits[0][2]-2.25/(30*.7))<.001,"first strike at 70% speed")
   assert(flock.position.x < -45)

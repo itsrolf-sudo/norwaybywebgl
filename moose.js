@@ -219,10 +219,12 @@ export async function prepareMoose(bytes,indices,makeFlock){
   })
   const head=model.getObjectByName('Head')
   const position=trail(), forward=V(), center=V(),point=V(),delta=V(),inverse=new T.Matrix3()
-  const shadow=wildlifeShadow(model,mesh,low,center,2.65)
+  // Keep the same skinned silhouette across the visible mesh LOD switch.
+  const shadow=wildlifeShadow(model,mesh,low,center,2.4,null,384)
+  const shadowBounds=new T.Sphere(V(),0)
   const spray=powder()
   const frustum=new T.Frustum(), clipMatrix=new T.Matrix4(), bounds=new T.Sphere(center,2.75)
-  let frame=0,beat=0,distance=0,lastShadow=-10,nextCheck=45
+  let frame=0,beat=0,distance=0,nextCheck=45
   position(0,model,forward)
   mixer.update(0)
   model.updateMatrixWorld(true)
@@ -326,6 +328,11 @@ export async function prepareMoose(bytes,indices,makeFlock){
         }
       }
       delta.clampLength(0,.19)
+      if(hit<0){
+        // The correction below is still in world space at this point.
+        const gap=point.y+delta.y-floor
+        U.hoofContact.value[i].set(point.x+delta.x,floor-.061,point.z+delta.z,1-smooth(gap,.015,.15))
+      }
       inverse.setFromMatrix4(leg.ankle.parent.matrixWorld).invert()
       leg.ankle.position.add(delta.applyMatrix3(inverse))
     }
@@ -338,6 +345,7 @@ export async function prepareMoose(bytes,indices,makeFlock){
     action.stop()
     mixer.uncacheRoot(model)
     mesh.skeleton.dispose()
+    U.mooseShade.value=0
     shadow.dispose()
     high.dispose();low.dispose()
     for(const tex of new Set(Object.values(mat)))if(tex?.isTexture)tex.dispose()
@@ -373,14 +381,26 @@ export async function prepareMoose(bytes,indices,makeFlock){
     model.visible=frustum.intersectsSphere(bounds)
     mesh.geometry=range>17?low:high
     spray.update(t)
-    if(model.visible && range<32){
-      if(range<12 || t-lastShadow>=(range<20?.04:.095)){shadow.cast();lastShadow=t}
+    // Check the projected shadow too. At low sun the animal can run
+    // out of frame several metres before its shadow leaves the snow.
+    const sun=U.solar.value
+    const reach=1.5/Math.max(.12,sun.y)
+    shadowBounds.center.copy(center).addScaledVector(sun,-reach)
+    shadowBounds.radius=reach+bounds.radius
+    const strength=1-smooth(range,29,38)
+    const cast=strength>0 && (model.visible || frustum.intersectsSphere(shadowBounds))
+    U.mooseShade.value=cast ? strength : 0
+    if(cast){
+      const visible=model.visible
+      model.visible=true
+      shadow.cast()
+      model.visible=visible
     }else shadow.clear()
     // Continue into the lower valley when the player tracks the animal
     // instead of unloading it on the first turn out of frame.
     const check=distance>=nextCheck
     if(check)nextCheck=distance+1.5
-    if(distance>34 && range>23 && (!model.visible || (check && behindRidge(camera.position,center)))){
+    if(distance>34 && range>23 && ((!model.visible && !cast) || (check && behindRidge(camera.position,center)))){
       dispose()
       return true
     }

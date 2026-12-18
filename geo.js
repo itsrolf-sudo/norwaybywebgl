@@ -402,6 +402,8 @@ ${trollShadow}
 uniform float trollFade;
 uniform sampler2DShadow stagDepth;
 uniform mat4 stagMatrix;
+uniform float mooseShade;
+uniform vec4 hoofContact[4];
 #endif
 varying vec4 a;
 varying vec3 w,N;
@@ -720,13 +722,35 @@ void main(){
  if(trollFade>0.)occ*=mix(1.,trollVisibility(w),trollFade);
  vec3 stag=(stagMatrix*vec4(w,1.)).xyz*.5+.5;
  if(all(lessThan(abs(stag-.5),vec3(.49)))){
-   vec2 stepUV=vec2(.003, .0015);
-   float visibility=0.;
-   for(int i=0;i<4;i++){
-     visibility+=texture(stagDepth,stag+vec3(stepUV,-.001));
-     stepUV=vec2(-stepUV.y,stepUV.x);
+   if(mooseShade>0.){
+     // Light-space depth relative to the torso approximates blocker
+     // separation along the sun ray. Keep planted hooves sharp.
+     float separation=max(0.,stag.z*27.9+.1-5.);
+     float contact=0.;
+     for(int i=0;i<4;i++){
+       vec3 d=w-hoofContact[i].xyz;
+       float falloff=sat(1.-dot(d,d)*44.);
+       contact=max(contact,falloff*falloff*hoofContact[i].w);
+     }
+     float spread=mix(.72,1.85,smoothstep(.3,7.,separation))*(1.-.52*contact);
+     vec3 uv=stag-vec3(0.,0.,.00023);
+     float visibility=texture(stagDepth,uv)*2.;
+     // Fixed disk of bilinear comparison taps, no per-frame noise.
+     vec2 offset=vec2(.924,.383)*(spread/384.);
+     for(int i=0;i<8;i++){
+       visibility+=texture(stagDepth,uv+vec3(offset,0.));
+       offset=.70710678*vec2(offset.x-offset.y,offset.x+offset.y);
+     }
+     occ*=mix(1.,visibility*.1*(1.-.58*contact),mooseShade);
+   }else{
+     vec2 stepUV=vec2(.003, .0015);
+     float visibility=0.;
+     for(int i=0;i<4;i++){
+       visibility+=texture(stagDepth,stag+vec3(stepUV,-.001));
+       stepUV=vec2(-stepUV.y,stepUV.x);
+     }
+     occ*=visibility*.25;
    }
-   occ*=visibility*.25;
  }
  #endif
  float trans=sunlit(w);

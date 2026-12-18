@@ -235,26 +235,26 @@ export async function mountDeer() {
     jaw.rotateX(0.012 * breath)
     phase.value = (wave + 0.75) % 1
     points.visible = d < 14 && phase.value < 0.61
-    if (t - castTime > (d < 14 ? 0.085 : 0.22)) {tile.cast();castTime=t}
+    if (!U.mooseShade.value && t - castTime > (d < 14 ? 0.085 : 0.22)) {tile.cast();castTime=t}
     if (points.visible) head.localToWorld(points.position.copy(nose))
   }
 }
 
-export function wildlifeShadow(model,mesh,low,center,radius,deform){
+export function wildlifeShadow(model,mesh,low,center,radius,deform,resolution=256){
   // Reuse the lower-detail skinned mesh for a tightly cropped sun depth map.
-  const depth = new T.DepthTexture(256, 256)
+  const depth = new T.DepthTexture(resolution,resolution,T.UnsignedShortType)
   depth.compareFunction = T.LessEqualCompare
   depth.minFilter = depth.magFilter = T.LinearFilter
-  const tile = new T.WebGLRenderTarget(256, 256, { depthTexture: depth })
+  const tile = new T.WebGLRenderTarget(resolution,resolution,{format:T.RedFormat,depthTexture:depth})
   const sunCam = new T.OrthographicCamera(-radius,radius,radius,-radius, 0.1, 28)
   sunCam.position.copy(center).addScaledVector(U.solar.value, 5)
   sunCam.lookAt(center)
   sunCam.updateMatrixWorld()
-  const caster = new T.MeshDepthMaterial({ side: T.DoubleSide })
+  const caster = new T.MeshDepthMaterial({ side: T.DoubleSide, colorWrite:false })
   if(deform)caster.onBeforeCompile = deform
   const castScene = new T.Scene()
   castScene.overrideMaterial = caster
-  const previous=U.stagDepth.value
+  let previous=U.stagDepth.value
   function cast() {
     const prev = gl.getRenderTarget(),
       geometry = mesh.geometry
@@ -266,6 +266,7 @@ export function wildlifeShadow(model,mesh,low,center,radius,deform){
     try {
       gl.setRenderTarget(tile)
       gl.render(castScene, sunCam)
+      if(U.stagDepth.value!==depth)previous=U.stagDepth.value
       U.stagDepth.value = depth
       U.stagMatrix.value.multiplyMatrices(sunCam.projectionMatrix, sunCam.matrixWorldInverse)
     } finally {

@@ -118,6 +118,7 @@ add({
   shadowRise: 52/shadowSize,
   ...guestUniforms(shadows.depthTexture),
   trollDepth: shadows.depthTexture, trollMatrix: new T.Matrix4(), trollScale:1, trollFade:0,
+  mooseShade: 0, hoofContact: Array.from({length:4},()=>new T.Vector4(0,0,0,0)),
   stagDepth: shadows.depthTexture,
   stagMatrix: new T.Matrix4().makeTranslation(10, 0, 0).multiply(new T.Matrix4().makeScale(0,0,0)),
   hdr: img.texture,
