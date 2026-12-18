@@ -22,8 +22,8 @@ const menu = [
   [-0.074, 0.024, 0xdbab6c],
 ]
 // The shader, refill prompts and meal events use eight portion units.
-// Five gestures preserve the second-bite line and the separate halfway pause.
-const portionSize = meal => meal.secondPlate ? 4 : meal.food < 2 ? 1 : 2
+// Four bites (1, 1, 2, 4) keep the second-bite and halfway cues separate.
+const portionSize = meal => meal.secondPlate || meal.food >= 4 ? 4 : meal.food < 2 ? 1 : 2
 const foodUnits = menu.length,
   sips = 4, gestureDuration = 6.1
 
@@ -48,10 +48,13 @@ function schedule(m) {
   m.t = -0.25 - Math.random() * 0.95
   m.speed = (m.seat ? 1.08 : 1.18) + Math.random() * 0.16
   if (m.seat && !m.sip) m.t -= 0.18
-  // Two complete fork cycles in roughly 8 seconds. Leave every sip unchanged.
+  // Shorten only fork cycles. Keep the original pace for every sip.
   if (m.secondPlate && !m.sip) {
     m.t *= .18
     m.speed = (m.seat ? 1.43 : 1.49) + Math.random() * .08
+  } else if (!m.sip) {
+    m.t *= .32
+    m.speed = (m.seat ? 1.34 : 1.4) + Math.random() * .10
   }
   m.rhythm = Math.random() * 0.18 - 0.09
   m.offset = 0.045 * Math.random() - 0.0225
@@ -292,7 +295,9 @@ export function dine(g, dt, plant) {
     event(3, 'sip')
     event(4.94, 'glass')
   } else {
-    const remaining = Math.max(0, 1 - (m.food + (m.secondPlate ? ramp(2.35, 3.53) : consume) * portionSize(m)) / foodUnits)
+    const portion = portionSize(m)
+    const transfer = portion === 4 ? ramp(2.35, 3.53) : consume
+    const remaining = Math.max(0, 1 - (m.food + transfer * portion) / foodUnits)
     const [x, z, color] = menu[m.food]
     portions.setComponent(i, remaining)
     for (let side = 0; side < 2; side++) {
