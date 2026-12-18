@@ -64,12 +64,17 @@ const exchange=(people,id,valid)=>{
    assert(guests.slice(0,2).every(g=>g.leaving && g.p.z<0))
    assert(clock-events.at(-1)[0]-2.77<=dt+.0001)
  }
+ if(id===36){
+   assert(guests[1].leaving && guests[1].p.z>=.42)
+   assert.deepEqual(people.map(g=>g.i),[1,2])
+ }
+ if(id===37)assert(Math.abs(clock-events.at(-1)[0]-11.076)<=dt)
  events.push([clock,id,people.map(g=>g.i)])
  if(id===32)return new Promise(resolve=>{finishReply=()=>{if(clock>=replyEnd){finishReply=null;resolve()}};replyEnd=clock+9.2})
  if(outOfWine){
    assert(!finishLine)
    people[0].talking=id
-   const end=clock+[4.83,3.79,2.77,2.77,3.97][id-27]
+   const end=clock+(id===36?11.076:id===37?3.239:[4.83,3.79,2.77,2.77,3.97][id-27])
    return new Promise(resolve=>{finishLine=()=>{
      if(clock>=end){people[0].talking=null;finishLine=null;resolve(people.length>1?exchange(people.slice(1),id+1):undefined)}
    }})
@@ -182,7 +187,7 @@ if(scenario.duration===38){
    if(guests.every(g=>g.gone))break
  }
  if(!guests.every(g=>g.gone))console.log(events.slice(-5),guests.map(g=>[g.p.toArray(),g.route.length,g.watch,g.wait,g.inside]))
- assert.deepEqual(events.slice(-5).map(e=>e[1]),[27,28,29,30,31])
+ assert.deepEqual(events.slice(-7).map(e=>e[1]),[27,28,29,30,31,36,37])
  assert(guests.every(g=>g.gone))
 }
 resetFamily()

@@ -554,6 +554,13 @@ function departure(){
       if(guests[0]===man)dialogueStage=18
     })
   }
+  // The indoor exchange may outlast the walk to the door.
+  if(dialogueStage===18 && woman.leaving && woman.p.z>=.42){
+    dialogueStage=19
+    Promise.resolve(exchange([woman,boy],36)).then(()=>{
+      if(guests[0]===man)dialogueStage=20
+    })
+  }
 }
 function audience(g,dtStep){
   if(g.tap && !party.dancing()){
@@ -981,7 +988,7 @@ function update(g, dt, player, h, slide, cat, robot) {
   const strike=p.z>6 ? plantCrossing(travelBefore,g.travel) : -1
   g.castVisible=body.visible || shadowInView(g,frustum)
   g.shadowTime=clock
-  if (strike<0 && !g.castVisible && g.talking !== 35 && g.talking !== 34 && g.talking !== 11 && g.talking !== 14 && g.talking !== 15 && g.talking !== 16 && g.talking !== 17 && !refill && (g.talking === 27 || g.watch || !g.meal || g.meal.done || g.meal.paused)) return
+  if (strike<0 && !g.castVisible && g.talking !== 36 && g.talking !== 37 && g.talking !== 35 && g.talking !== 34 && g.talking !== 11 && g.talking !== 14 && g.talking !== 15 && g.talking !== 16 && g.talking !== 17 && !refill && (g.talking === 27 || g.watch || !g.meal || g.meal.done || g.meal.paused)) return
   const handling = d < 4 && g.meal && !g.meal.done && g.meal.t >= 0
   const interval = !body.visible ? .095 : d > 14 ? .05 : d > 9 || (g.settle === 1 && !handling) ? .032 : 0
   if (strike<0 && g.elapsed < interval) return
@@ -1075,13 +1082,14 @@ function update(g, dt, player, h, slide, cat, robot) {
   }
   // Look back briefly, then yield to the existing chair and walking turns.
   if (g.talking === 14) g.farewellTime = (g.farewellTime || 0) + step
-  const addressing = (g.talking === 14 && g.farewellTime < 1.55) ||
+  if(g.talking===37)g.goodbyeTime=(g.goodbyeTime||0)+step
+  const addressing = i===2 ? g.talking===37 && g.goodbyeTime<1.45 : (g.talking === 14 && g.farewellTime < 1.55) ||
     g.talking === 11 || g.talking === 12 || g.talking === 13 || g.talking >= 25
-  if (i < 2 && (addressing || g.playerFocus > 0)) {
+  if (addressing || g.playerFocus > 0) {
     const focus = T.MathUtils.damp(g.playerFocus || 0, addressing ? 1 : 0, 6, step)
     g.playerFocus = focus < .001 ? 0 : focus
     const other=g.talking===35 ? company?.[3] :
-      (g.farewell && g.talking>=29) || g.talking===32 || g.talking===33 ? guests[1-i] : null
+      (i<2 && g.farewell && g.talking>=29 && g.talking!==36) || g.talking===32 || g.talking===33 ? guests[1-i] : null
     const view = body.worldToLocal(other ? playerView.copy(other.p).applyMatrix4(cabinFrame) : playerView.copy(camera.position))
     if(other)view.y=1.6
     const range = hypot(view.x,view.z)
@@ -1228,7 +1236,7 @@ export function advanceFamily(dt, player, h, slide, cat, robot) {
   const meal = man.meal
   if(dialogueStage>=12){
     departure()
-    if(dialogueStage===18)for(const g of guests){
+    if(dialogueStage===20)for(const g of guests){
       if(!g.gone && g.p.z>32 && !g.body.visible && g.bounds.center.distanceToSquared(camera.position)>225){
         g.gone=true
         g.active=g.castVisible=false

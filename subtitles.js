@@ -37,6 +37,10 @@ export const english = [
   [[0,'You and your drinking, Tobias!'],[2.53,'No, I mean Mathias!'],[4.18,'Honestly!']],
   [[0,'Got any more gingerbread cookies?']],
   [[0,'Enough is enough!'],[1.32,'If you haven’t got any presents, Santa,'],[3.62,'I think you should just get out!']],
+  [[0,'Merry Christmas!'],[1.38,'I’m sorry about his behavior.'],
+   [3.15,'He’s like a little kid after just two glasses of wine!',5.96],
+   [6.12,'Tobias! No, I mean Mathias!'],[8.67,'You and I are going to have a talk about this tomorrow morning.']],
+  [[0,'Merry Christmas!'],[1.26,'And thanks for the gingerbread cookies!']],
 ]
 
 let current, frame, output, toggle
