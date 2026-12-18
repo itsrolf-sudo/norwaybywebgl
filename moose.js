@@ -16,12 +16,19 @@ const contacts=[2.25,7.25,15,21]
 const names=['LeftFront','RightFront','LeftHind','RightHind']
 const height=(x,z)=>x < -58 ? ground(x,z) : trackHeight(x,z)
 const smooth=T.MathUtils.smoothstep
-let run, started=false
+let run, flight, elapsed=0, started=false
 export const crossSnowfield={
   approach(x,z,dx,dz,walked){
     if(!started && run && x*x+z*z<9 && .31*dx-.95*dz>.4*walked)started=true
   },
-  update(dt,t){if(started && run && run(dt,t))run=null},
+  update(dt,t){
+    if(!started)return
+    if(run && run(dt,t))run=null
+    if(flight){
+      elapsed+=dt
+      if(elapsed>=1-1e-9 && flight(Math.max(0,elapsed-1)))flight=null
+    }
+  },
 }
 
 // Sample the snow along the route once. A 3D arc-length table keeps the
@@ -116,12 +123,15 @@ function powder(){
       float t=age/life;
       float a=position.x*6.283185+hit.w*7.41;
       vec2 fan=vec2(cos(a),sin(a));
-      vec2 velocity=fan*(.58+1.38*position.z)-kick.xy*(1.12+1.84*position.y);
+      // Dense clumps shear backwards. Powder fans sideways and drifts.
+      vec2 side=vec2(-kick.y,kick.x);
+      vec2 velocity=side*fan.x*(.88+1.48*position.z)
+        -kick.xy*(1.26+1.94*position.y+.62*fan.y);
       vec2 travel=velocity*age*load*(1.-(clod?.14:.49)*t);
       if(puff)travel+=vec2(.46,.12)*age*age;
       vec3 p=hit.xyz;
       p.xz+=travel;
-      float lift=puff?(.36+.59*position.z)*load*4.*t*(1.-t):4.905*age*(life-age);
+      float lift=puff?(.39+.64*position.z)*load*6.75*t*(1.-t)*(1.-t):4.905*age*(life-age);
       p.y+=dot(grades[slot],travel)+.025+lift;
       vec4 v=modelViewMatrix*vec4(p,1.);
       gl_Position=projectionMatrix*v;
@@ -175,7 +185,7 @@ function powder(){
   }
 }
 
-export async function prepareMoose(bytes,indices){
+export async function prepareMoose(bytes,indices,makeFlock){
   const callReady=loadMooseCall()
   const manager=new T.LoadingManager().setURLModifier(url=>resources[url]||url)
   const basis=new KTX2Loader(manager).setWorkerLimit(1).detectSupport(gl)
@@ -259,15 +269,18 @@ export async function prepareMoose(bytes,indices){
     const lf=pressure(0),rf=pressure(1),lh=pressure(2),rh=pressure(3)
     const front=lf+rf,rear=lh+rh
     const recoil=pressure(0,1.3)+pressure(1,1.3)
-    model.position.y-=.037*front+.029*rear
+    // Delayed rebound through the withers as the loaded foreleg pushes off.
+    const push=pressure(0,3)-pressure(1,3)
+    const rebound=pressure(2,2.6)+pressure(3,2.6)
+    model.position.y+=.018*rebound-.046*front-.034*rear
     model.rotation.x+=.022*front-.018*rear
     turn(5,forward,-.025*bend+.033*(lh-rh))
     turn(0,forward,-.039*bend+.034*(lf-rf)-.019*(lh-rh))
     turn(1,up,.095*bend+.016*(rf-lf))
     turn(8,lateral,.037*recoil-.022*rear)
-    turn(2,lateral,-.023*front+.014*Math.sin(phase-.6))
-    turn(3,lateral,.048*lf-.024*rf)
-    turn(4,lateral,.048*rf-.024*lf)
+    turn(2,lateral,-.32*model.rotation.x-.025*recoil+.012*Math.sin(phase-.6))
+    turn(3,lateral,.062*lf-.024*rf-.023*push)
+    turn(4,lateral,.062*rf-.024*lf+.023*push)
     turn(6,lateral,.04*lh-.023*rh)
     turn(7,lateral,.04*rh-.023*lh)
     for(let i=0;i<2;i++)limbs[i].base.copy(limbs[i].bone.quaternion)
@@ -292,7 +305,7 @@ export async function prepareMoose(bytes,indices){
       // Convert corrections to parent space to retain the authored toe roll.
       const age=next-leg.planted
       const floor=height(point.x,point.z)+.061
-      const weight=1-smooth(age,1.7,3.45)
+      const weight=1-smooth(age,1.95,3.65)
       delta.subVectors(leg.lock,point).multiplyScalar(weight)
       delta.y=(T.MathUtils.lerp(floor,leg.lock.y+.061,weight)-point.y)*Math.max(weight,1-smooth(point.y-floor,0,.14))
       // Swing the whole limb toward the planted toe first. Leave only the
@@ -332,6 +345,7 @@ export async function prepareMoose(bytes,indices){
     spray.dispose()
   }
 
+  flight=makeFlock?.(height)
   run=(dt,t)=>{
     const end=frame+dt*30
     // Evaluate at the actual impact even if a mobile frame spans the key.
@@ -353,8 +367,8 @@ export async function prepareMoose(bytes,indices){
     model.visible=frustum.intersectsSphere(bounds)
     mesh.geometry=range>17?low:high
     spray.update(t)
-    if(model.visible && range<20){
-      if(range<12 || t-lastShadow>=.04){shadow.cast();lastShadow=t}
+    if(model.visible && range<32){
+      if(range<12 || t-lastShadow>=(range<20?.04:.095)){shadow.cast();lastShadow=t}
     }else shadow.clear()
     // Continue into the lower valley when the player tracks the animal
     // instead of unloading it on the first turn out of frame.

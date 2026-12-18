@@ -850,7 +850,7 @@ async function init() {
   explorer.setupFloor()
   explorer.installWashing()
   const animal=await import('./moose.js')
-  const wildlife=crossing.then(data=>data && animal.prepareMoose(...data)).catch(console.error)
+  const wildlife=crossing.then(data=>data && animal.prepareMoose(...data,updateFlock.snowfield)).catch(console.error)
   nightVisitor = await import("./troll.js")
   const loadPet = import('./companion.js').then(async ({ companion }) => {
     pet = await companion(await read('companion.glb.gz'))

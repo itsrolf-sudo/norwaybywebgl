@@ -25,6 +25,7 @@ function raven(fine) {
     })))
   strip([[[ -.051,0,.10],[0,.024,.10],[.051,0,.10]],
     [[-.098,-.031,.266],[0,-.012,.354],[.098,-.031,.266]]])
+  const firstWing=edge.length
   for(const s of [-1,1]){
     const sections=[[.044,-.132,.138,.025],[.208,-.098,.182,.078],
       [.381,-.175,.143,.091],[.538,-.15,.098,.065],[.626,-.097,.081,.032]]
@@ -39,15 +40,16 @@ function raven(fine) {
   }
   const g=new T.BufferGeometry()
   g.setAttribute('position',new T.Float32BufferAttribute(xyz,3))
+  g.setAttribute('wing',new T.BufferAttribute(new Uint8Array(edge.length).fill(1,firstWing),1))
   g.setAttribute('edge',new T.Float32BufferAttribute(edge,1))
   g.setIndex(indices)
   return g
 }
 
 const vertexShader=`
-uniform float tm;
+uniform float tm,launchAge;
 uniform vec2 res;
-attribute float edge;
+attribute float edge,wing;
 varying vec3 w;
 mat2 bend(float a){return mat2(cos(a),sin(a),-sin(a),cos(a));}
 void main(){
@@ -55,6 +57,9 @@ void main(){
   float rhythm=tm*(.91+.043*i)+seed;
   float activeBeat=smoothstep(-.64,.29,sin(rhythm)+.42*cos(tm*.63+seed));
   float beat=tm*(19.7+1.53*sin(seed))+.65*sin(rhythm)+seed;
+  // Negative age selects the original high valley circuit.
+  float deployed=launchAge<0.?1.:smoothstep(0.,.22,launchAge);
+  if(launchAge>=0.)activeBeat=mix(1.,activeBeat,smoothstep(1.2,2.8,launchAge));
   float bank=.18*sin(tm*.63+seed)+.085*sin(.35*tm+i);
   vec3 p=position;
   float span=abs(p.x), s=sign(p.x);
@@ -68,15 +73,20 @@ void main(){
     p.xy=joint+bend(s*wrist)*(p.xy-joint);
     p.xy=vec2(s*.06,0.)+bend(s*shoulder)*(p.xy-vec2(s*.06,0.));
   }
-  p.xy=bend(bank)*p.xy;
+  if(deployed<1. && wing>.5){
+    vec3 folded=vec3(s*(.046+.05*span),position.y*.47,position.z*.43+span*.39);
+    p=mix(folded,p,deployed);
+  }
+  p.xy=bend(bank*deployed)*p.xy;
   p.xz=bend(.13*sin(rhythm*.58))*p.xz;
   p=(instanceMatrix*vec4(p,1.)).xyz;
-  p+=vec3(.23*sin(.47*tm+seed),.32*sin(.76*tm+seed)+.041*activeBeat*cos(beat),
+  p+=deployed*vec3(.23*sin(.47*tm+seed),.32*sin(.76*tm+seed)+.041*activeBeat*cos(beat),
     .34*sin(.65*tm+i*.56));
   w=(modelMatrix*vec4(p,1.)).xyz;
   gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);
   // Keep very thin flight feathers from falling between pixel centres.
   float coverage=mix(1.95,.48,smoothstep(80.,230.,gl_Position.w));
+  if(launchAge>=0.)coverage*=deployed*smoothstep(9.,55.,gl_Position.w)*(1.-smoothstep(210.,450.,gl_Position.w));
   gl_Position.y+=edge*coverage*gl_Position.w/res.y;
 }`
 const fragmentShader=common+`
@@ -90,7 +100,7 @@ void main(){
 }`
 
 export function valleyFlock(scene,U){
-  const material=new T.ShaderMaterial({vertexShader,fragmentShader,uniforms:U,side:T.DoubleSide})
+  const material=new T.ShaderMaterial({vertexShader,fragmentShader,uniforms:{...U,launchAge:{value:-1}},side:T.DoubleSide})
   const near=raven(true),far=raven(false)
   // Lateral separation, height and fore/aft offset in the local flight frame.
   const offsets=[[-7.12,-2.4,-1.5],[-5.30,-1.68,-1],[-3.18,-.22,-.67],
@@ -104,7 +114,7 @@ export function valleyFlock(scene,U){
   flock.boundingSphere=new T.Sphere(new T.Vector3(),11)
   flock.name='Valley ravens'
   scene.add(flock)
-  return (t,camera)=>{
+  const update=(t,camera)=>{
     // A long circuit over the fjord. Independent winds vary the timing and
     // altitude of each pass without a reset or a wrap at the edge of the view.
     const angle=.061*t-.126*Math.sin(.087*t)-.068*Math.sin(.144*t)
@@ -117,4 +127,55 @@ export function valleyFlock(scene,U){
     if(distance>170**2)flock.geometry=far
     else if(distance<153**2)flock.geometry=near
   }
+  update.snowfield = height => startle(scene,near,material,height)
+  return update
+}
+
+// One extra batch, sharing the valley mesh, shader program and light uniforms.
+// Use absolute flight time so looking away never freezes or restarts the pass.
+function startle(scene,geometry,source,height){
+  const launchAge={value:0}
+  const material=new T.ShaderMaterial({vertexShader,fragmentShader,side:T.DoubleSide,
+    uniforms:{...source.uniforms,launchAge}})
+  const group=new T.InstancedMesh(geometry,material,4)
+  group.name='Snowfield ravens'
+  const offsets=[[0,0,.23,1],[1.33,.91,-.32,.96],[.42,2.13,.64,1.03],[2.54,2.86,.05,.98]]
+  const roots=offsets.map(([x,z])=>height(5+x,-12+z)+.087)
+  const matrix=new T.Matrix4(),rotation=new T.Euler(),scale=new T.Vector3()
+  group.boundingSphere=new T.Sphere(new T.Vector3(),9)
+  scene.add(group)
+  let nextPose=0
+  function fly(t){
+    // Accelerate from the snow, clear the steps and follow the bend downhill.
+    const d=11.4*(t+.46*Math.expm1(-t/.46))
+    const bank=T.MathUtils.smoothstep(d,6,26)
+    const rise=1-Math.exp(-1.64*t)
+    const descent=1-Math.exp(-Math.max(0,d-23)/68)
+    group.position.set(5-d,roots[0]+4.7*rise-17*descent*descent,
+      -12-2.4*bank+4*T.MathUtils.smoothstep(d,23,47)-.27*Math.max(0,d-48))
+    // Root translation and GPU wingbeats remain continuous at long range.
+    if(t<nextPose)return
+    nextPose=t+(d<65?0:d<165?.06:.16)
+    launchAge.value=t
+    for(let i=0;i<4;i++){
+      const [x,z,h,size]=offsets[i],phase=t*1.7+i*2.4
+      const spread=rise*(1+.28*Math.sin(phase*.46))
+      rotation.set(.14*rise*Math.sin(phase),Math.PI/2-.22*Math.sin(bank*Math.PI)+
+        .22*Math.sin(Math.PI*T.MathUtils.smoothstep(d,23,47))-.26*T.MathUtils.smoothstep(d,42,55),
+        0,'YXZ')
+      rotation.x+=.62*rise*Math.exp(-t*1.6)-.12*descent*(1-descent)*4
+      matrix.makeRotationFromEuler(rotation).scale(scale.setScalar(size))
+      group.setMatrixAt(i,matrix.setPosition(x+spread*(i*.55+.25*Math.sin(phase)),
+        (roots[i]-roots[0])*(1-rise)+rise*(h+.33*Math.cos(phase)),z+spread*(z-.9)))
+    }
+    group.instanceMatrix.needsUpdate=true
+    if(d>1500){
+      group.removeFromParent()
+      group.dispose()
+      material.dispose()
+      return true
+    }
+  }
+  fly(0)
+  return fly
 }

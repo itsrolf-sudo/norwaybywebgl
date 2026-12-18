@@ -2,6 +2,8 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),T=require('three')
 const V=(...a)=>new T.Vector3(...a)
 const code=require('esbuild').buildSync({entryPoints:['moose.js'],format:'cjs',write:false}).outputFiles[0].text
+const birds={}
+new Function('module','require',require('esbuild').buildSync({entryPoints:['valley-flock.js'],format:'cjs',write:false}).outputFiles[0].text)(birds,id=>id==='three'?T:{common:''})
 async function test(hz,follow=false){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(48,1.6,.055,16500)
   camera.position.set(0,2.45,0)
@@ -39,7 +41,15 @@ async function test(hz,follow=false){
   doc.materials=[{}]
   b.fill(32,20,20+n)
   b.write(JSON.stringify(doc),20)
-  await prepareMoose(b.buffer,fs.readFileSync('moose.lod').buffer)
+  const sky=new T.Scene(), valley=birds.exports.valleyFlock(sky,{})
+  let first,steps=0
+  await prepareMoose(b.buffer,fs.readFileSync('moose.lod').buffer,height=>{
+    const fly=valley.snowfield(height)
+    return t=>{ first??=steps; return fly(t) }
+  })
+  const flock=sky.getObjectByName('Snowfield ravens')
+  assert.equal(flock.geometry,sky.getObjectByName('Valley ravens').geometry)
+  assert.equal(flock.count,4)
   const powder=scene.children.find(o=>o.isPoints)
   assert(powder.geometry.isInstancedBufferGeometry)
   const model=scene.getObjectByName('Moose crossing')
@@ -52,7 +62,12 @@ async function test(hz,follow=false){
   for(let i=1;i<=(follow?12:6)*hz;i++){
     if(follow && i<=11*hz)camera.lookAt(model.position)
     else camera.rotation.set(0,0,0)
+    steps=i
     c.update(1/hz,i/hz)
+    if(i<hz)assert.equal(first,undefined)
+    if(i===hz)assert.equal(first,hz)
+    if(i===2*hz)assert(flock.position.x<0 && flock.position.y>3)
+    assert(flock.parent && flock.instanceMatrix.array.every(Number.isFinite))
     if(i===1)assert.equal(calls.length,1)
     if(sounds.length && model.parent){
       const k=sounds.length-1, uniforms=powder.material.uniforms
@@ -78,6 +93,10 @@ async function test(hz,follow=false){
   }
   assert.equal(scene.children.length,0)
   assert.ok(hits.length>=16 && sounds.length>10)
+  assert(flock.position.x < -45)
+  for(let i=0;i<145;i++)c.update(1,20+i)
+  assert.equal(flock.parent,null)
+  assert.equal(sky.children.length,1)
   const nHits=hits.length
   c.approach(0,0,0,-.1,.1)
   c.update(.08,7)
