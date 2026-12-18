@@ -1083,8 +1083,12 @@ function update(g, dt, player, h, slide, cat, robot) {
   // Look back briefly, then yield to the existing chair and walking turns.
   if (g.talking === 14) g.farewellTime = (g.farewellTime || 0) + step
   if(g.talking===37)g.goodbyeTime=(g.goodbyeTime||0)+step
+  const asking = g.talking === 12 || g.talking === 13
+  if (asking) g.plateTime = (g.plateTime || 0) + step
+  else g.plateTime = 0
+  const glanceDown = asking && g.plateTime < .85
   const addressing = i===2 ? g.talking===37 && g.goodbyeTime<1.45 : (g.talking === 14 && g.farewellTime < 1.55) ||
-    g.talking === 11 || g.talking === 12 || g.talking === 13 || g.talking >= 25
+    g.talking === 11 || asking || g.talking >= 25
   if (addressing || g.playerFocus > 0) {
     const focus = T.MathUtils.damp(g.playerFocus || 0, addressing ? 1 : 0, 6, step)
     g.playerFocus = focus < .001 ? 0 : focus
@@ -1092,6 +1096,7 @@ function update(g, dt, player, h, slide, cat, robot) {
       (i<2 && g.farewell && g.talking>=29 && g.talking!==36) || g.talking===32 || g.talking===33 ? guests[1-i] : null
     const view = body.worldToLocal(other ? playerView.copy(other.p).applyMatrix4(cabinFrame) : playerView.copy(camera.position))
     if(other)view.y=1.6
+    if(glanceDown)view.set(0,.79,.48)
     const range = hypot(view.x,view.z)
     // Retain the previous side when the player crosses directly behind.
     let yaw = atan2(view.x,view.z)
@@ -1263,6 +1268,7 @@ export function advanceFamily(dt, player, h, slide, cat, robot) {
       }
     })
   }
+  if (dialogueStage >= 2 && dialogueStage <= 5) requestSeconds(guests,clock)
   if (dialogueStage === 2 && woman.meal?.done) {
     dialogueStage = 3
     Promise.resolve(exchange([woman],5)).then(() => { if(guests[1]===woman)dialogueStage = 4 })
@@ -1271,7 +1277,6 @@ export function advanceFamily(dt, player, h, slide, cat, robot) {
     dialogueStage = 5
     Promise.resolve(exchange([man],6)).then(()=>{ if(guests[0]===man) man.meal.seconds = woman.meal.seconds = true })
   }
-  if (dialogueStage === 5) requestSeconds(guests,clock)
   if (dialogueStage === 5 && finishedSeconds(man) && finishedSeconds(woman) && !servingGuest()) {
     dialogueStage = 6
     man.meal.departed = woman.meal.departed = true

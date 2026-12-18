@@ -9,7 +9,7 @@ function requireModule(file) {
   return exports.exports
 }
 async function test(){
-  const pair = [0,1].map(i=>({i,settle:1,meal:{done:true}}))
+  const pair = [0,1].map(i=>({i,settle:1,meal:{food:7,done:false,t:2}}))
   const [man,woman]=pair
   const lines=[]
   let release, end
@@ -25,34 +25,36 @@ async function test(){
   const at=t=>update(pair,t)
   at(30)
   assert(!end)
-  man.meal.seconds=woman.meal.seconds=true
-  at(31);at(45.99)
-  assert(!end)
-  at(46);release();end();await Promise.resolve()
-  at(61);release();end();await Promise.resolve()
-  assert.deepEqual(lines,[12,13])
-  // Queued behind a different conversation, then plated before playback.
-  at(76);at(91)
-  man.meal.newFood=true
-  release();await Promise.resolve()
-  assert.deepEqual(lines,[12,13])
-  at(91);release();end();await Promise.resolve()
-  man.meal.newFood=false
-  man.meal.secondPlate=true
-  woman.meal.done=false
-  at(106)
-  assert(!end,'drinking')
+  async function play(t){
+    at(t);release();end();await Promise.resolve()
+  }
+  // A final sip is still scheduled. No need to wait for wine or the other plate.
+  Object.assign(woman.meal,{food:8,t:-.5})
+  at(31);release()
+  Object.assign(man.meal,{food:8,done:true})
+  at(32);end();await Promise.resolve()
+  await play(33)
+  assert.deepEqual(lines,[13,12])
+  at(47.99);assert(!end)
   woman.meal.done=true
-  at(108);release();end();await Promise.resolve()
-  assert.deepEqual(lines,[12,13,13,13])
-  woman.meal.newFood=true
-  at(150)
-  assert(!end)
+  at(48);woman.meal.newFood=true
+  release();await Promise.resolve()
+  await play(49)
+  assert.deepEqual(lines,[13,12,12])
+  man.meal.done=false
+  at(64);assert(!end)
+  man.meal.done=true
+  await play(65)
+  man.meal.secondPlate=true
+  at(90);assert(!end)
   update=servingDialogue(exchange)
   man.meal.secondPlate=woman.meal.newFood=false
-  at(0);at(14.99);assert(!end)
-  at(15);release();end()
-  assert.equal(lines.at(-1),12)
+  await play(0);await play(1)
+  assert.deepEqual(lines.slice(-2),[12,13])
+  at(16);man.meal.departed=woman.meal.departed=true
+  release();await Promise.resolve()
+  at(50);assert(!end)
+  assert.equal(lines.length,6)
   for(const id of [12,13,14,15,16,17]){
     const pcm=require('node:child_process').execFileSync('ffmpeg',['-v','error','-i',
       'guest-'+id+'.mp3','-ar','16000','-ac','1','-f','s16le','-'])
