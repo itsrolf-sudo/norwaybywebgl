@@ -46,7 +46,8 @@ const complete=()=>events++
 ${code}
 return {vacuum,toggleVacuum,resetVacuum,events:()=>events,frame:()=>runVacuum(.04,null,null,()=>false)}
 `)(cleaner,T)
-api.toggleVacuum()
+api.frame()
+assert(api.vacuum.running)
 const cycle=api.vacuum.cycle
 for(let i=0;i<240;i++)api.frame()
 const left=cycle.remaining
@@ -58,6 +59,8 @@ api.toggleVacuum()
 assert.equal(api.vacuum.cycle,cycle)
 for(let i=0;i<1200;i++)api.frame()
 assert(cycle.remaining<left)
-assert.equal(api.events(),1)
+assert.equal(api.events(),0)
 api.resetVacuum()
 assert.equal(api.vacuum.cycle,null)
+api.frame()
+assert(api.vacuum.running && api.vacuum.cycle!==cycle)

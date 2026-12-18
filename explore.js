@@ -262,7 +262,6 @@ function guideChecklist(time){
   U.taskScale.value.setScalar(0)
   switch(task){
     case 'cat': guideTarget(feedTarget,.12,.039,.12);break
-    case 'vacuum': guideTarget(chassis.position,.193,.082,.193,.084);break
     case 'groceries': groceryGuide(guideTarget);break
     case 'food': U.servingCue.value=pulse;break
     case 'wine': servingGuide(guideTarget,pulse);break
@@ -414,7 +413,6 @@ export function controls(showChecklist) {
     lockMouse()
   }, missing=>{
     if(missing.includes('cat'))fill()
-    if(missing.includes('vacuum') && !vacuum.running)toggleVacuum()
     if(missing.includes('groceries'))storeGroceriesNow()
     if(missing.includes('food'))serveDinnerNow()
     if(missing.includes('wine'))fillDinnerGlasses()

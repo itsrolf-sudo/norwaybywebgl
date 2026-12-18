@@ -70,7 +70,7 @@ section .list button:hover{color:#ffcf96}
 @media(max-width:540px){#hint{font-size:11px;padding:10px 14px;gap:11px}#hint span{gap:6px}#hint .long{display:none}section{padding:22px}}
 </style>
 <style>
-#checklist{position:fixed;top:max(17px,env(safe-area-inset-top));left:max(18px,env(safe-area-inset-left));width:clamp(53px,min(8.2vw,12dvh),94px);aspect-ratio:475/472;transform:rotate(-4deg);padding:0;border:0;background:none;backdrop-filter:none;filter:drop-shadow(1px 3px 5px #10080066)}
+#checklist{position:fixed;top:max(17px,env(safe-area-inset-top));left:max(18px,env(safe-area-inset-left));width:clamp(53px,min(8.2vw,12dvh),94px);aspect-ratio:475/408;transform:rotate(-4deg);padding:0;border:0;background:none;backdrop-filter:none;filter:drop-shadow(1px 3px 5px #10080066)}
 @media(pointer:fine){
   #checklist:not(:empty):not(.used)::after{content:"Press Q to open";position:absolute;top:calc(100% + 9px);left:50%;transform:translateX(-50%) rotate(4deg);white-space:nowrap;font:500 11px/1.4 system-ui,sans-serif;letter-spacing:normal;text-transform:none;color:#fff9f1;background:#171520b8;border-radius:12px;padding:3px 8px;pointer-events:none}
 }
@@ -86,7 +86,7 @@ section .list button:hover{color:#ffcf96}
 #tasks[open]+.sceneShade{position:fixed;inset:0;pointer-events:none;background:#100b176b;animation:shade-in .25s ease-out}
 #tasks[open].closing+.sceneShade{opacity:0;transition:opacity .23s}
 @keyframes shade-in{from{opacity:0}}
-.sheet{position:relative;aspect-ratio:475/472;transform-origin:top left;filter:drop-shadow(0 11px 23px #10070255)}
+.sheet{position:relative;aspect-ratio:475/408;transform-origin:top left;filter:drop-shadow(0 11px 23px #10070255)}
 #tasks button{position:absolute;right:1%;top:1%;width:44px;height:44px;background:none;border:0;color:#302333;font:26px Georgia;backdrop-filter:none;line-height:1;border-radius:50%;padding:0}
 #tasks button:hover,#tasks button:focus-visible{background:#59453224}
 #tasks ol{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0;padding:0}

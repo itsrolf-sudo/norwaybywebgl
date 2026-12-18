@@ -1,4 +1,3 @@
-import { complete } from './checklist.js'
 import { camera, U, V } from './main.js'
 import { world, local, obstacles } from './geo.js'
 import { chassis, rotors } from './matrix.js'
@@ -51,10 +50,10 @@ function rug(x, z, w, d) {
 }
 let soundTime = 0
 export function runVacuum(dt, person, cat, door) {
+  if (!vacuum.cycle) toggleVacuum()
   const r = vacuum.cycle
   if (!r || r.phase === 'charging') return
   r.advance(dt, person, cat, door)
-  if(r.phase==='clean' && !r.started){r.started=true;complete('vacuum')}
   const y =
     0.031 * rug(r.x - 0.38, r.z + 3.69, 2.46, 1.86) +
     0.024 * rug(r.x + 1.32, r.z + 12.96, 1.98, 1.98) +
