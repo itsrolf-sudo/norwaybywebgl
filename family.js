@@ -1239,8 +1239,8 @@ export function advanceFamily(dt, player, h, slide, cat, robot) {
   if (dialogueStage === 5 && finishedSeconds(man) && finishedSeconds(woman) && !servingGuest()) {
     dialogueStage = 6
     man.meal.departed = woman.meal.departed = true
-    woman.departAt = clock + .85
-    man.departAt = clock + 2.55
+    woman.departAt = clock
+    man.departAt = clock + 1.7
   }
   if(dialogueStage===7 && man.lounge && woman.lounge && man.settle===1 && woman.settle===1){
     sofaTime ??= clock
