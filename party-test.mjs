@@ -40,6 +40,16 @@ const simulate = new (Object.getPrototypeOf(async () => {}).constructor)(
   'events',
   'scenario',
   `
+let titles=0,cancelled=0
+const document={getElementById(id){
+  assert.equal(id,'endTitle')
+  assert(guests.every(g=>g.gone))
+  return {decode:async()=>{},animate(frames,ms){
+    titles++
+    assert.deepEqual(frames.map(f=>f.offset*ms),[0,2000,8000,10000])
+    return {cancel(){cancelled++}}
+  }}
+}}
 const DEBUG=false, resources=new Proxy({},{get:(_,k)=>k}),fetch=async name=>new Response(fs.readFileSync(name))
 const noop=()=>{},gl={compileAsync:noop,initTexture:noop},scene=new T.Scene(),camera=new T.PerspectiveCamera(72,1.8,.05,500)
 class KTX2Loader{setWorkerLimit(){return this} detectSupport(){return this} dispose(){}}
@@ -190,7 +200,13 @@ if(scenario.duration===38){
  assert.deepEqual(events.slice(-7).map(e=>e[1]),[27,28,29,30,31,36,37])
  assert(guests.every(g=>g.gone))
 }
+if(scenario.duration===38){
+  for(let j=0;j<10;j++)advanceFamily(dt,player,0,slide,null,null)
+  await Promise.resolve()
+}
+assert.equal(titles,scenario.duration===38?1:0)
 resetFamily()
+assert.equal(cancelled,titles)
 assert.equal(party.state,'WAITING_FOR_TROLL')
 `,
 )

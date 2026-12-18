@@ -77,6 +77,7 @@ const html = fs
   .replace('READY_ART','data:image/webp;base64,'+fs.readFileSync('ready-title.webp').toString('base64'))
   .replace('PRELOADER_POSTER',intro('preloader-poster.jpg','image/jpeg'))
   .replace('PRELOADER_VIDEO',intro('preloader-video.mp4','video/mp4'))
+  .replace('END_ART',intro('end-title.webp','image/webp'))
   .replace('START_ART',intro('Start.webp','image/webp'))
   .replace('PRELOADER_LOGO',intro('Christmas-Simulator-2026-Logo.webp','image/webp'))
   .replace(

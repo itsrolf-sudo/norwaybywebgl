@@ -1198,6 +1198,19 @@ function finishedSeconds(g) {
 }
 
 export let firstDinnerFinished = false
+let titleAnimation
+async function showEndTitle(visit){
+  const art=document.getElementById('endTitle')
+  try { await art.decode() } catch { return }
+  if(guests!==visit || dialogueStage!==21)return
+  titleAnimation=art.animate([
+    {opacity:0,offset:0,easing:'ease-in-out'},
+    {opacity:1,offset:.2},
+    {opacity:1,offset:.8,easing:'ease-in-out'},
+    {opacity:0,offset:1}
+  ],10000)
+}
+
 export function advanceFamily(dt, player, h, slide, cat, robot) {
   updateBootprints(U.tm.value,camera.position)
   if (!requested || !guests) return false
@@ -1247,6 +1260,10 @@ export function advanceFamily(dt, player, h, slide, cat, robot) {
         g.active=g.castVisible=false
         g.breathe(g,0,1,false)
       }
+    }
+    if(dialogueStage===20 && guests.every(g=>g.gone)){
+      dialogueStage=21
+      showEndTitle(guests)
     }
     return guests.some(g=>g.active && abs(g.p.z)<1.9 && abs(g.p.x)<1.5)
   }
@@ -1341,6 +1358,8 @@ export function advanceFamily(dt, player, h, slide, cat, robot) {
 }
 
 export function resetFamily(){
+  titleAnimation?.cancel()
+  titleAnimation=undefined
   party.dispose()
   party=christmasVisit()
   company=null
