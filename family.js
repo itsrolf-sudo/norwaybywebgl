@@ -289,7 +289,8 @@ async function prepare() {
       // The animation mixer skips unchanged tracks. Restore the clip pose
       // before adding a fresh layer of gaze, breathing and stair correction.
       const arm = model.getObjectByName(i === 0 ? 'RightForeArm' : 'LeftForeArm')
-      const pose = [head, chest, arm, ...legs.flat()].map((bone) => ({
+      const swingArms = i<2 ? ['LeftArm','RightArm'].map(name=>model.getObjectByName(name)) : []
+      const pose = [head, chest, arm, ...swingArms, ...legs.flat()].map((bone) => ({
         bone,
         rotation: bone.quaternion.clone(),
       }))
@@ -305,7 +306,7 @@ async function prepare() {
         lipPoint, breathe: guestBreath(scene,U.skyRatio),
         i,
         legs, toes:[model.getObjectByName("LeftToeBase"),model.getObjectByName("RightToeBase")],
-        arm,
+        arm, swingArms,
         voice: speechMaterial(mesh, i),
         blink: mesh.userData.blink,
         boots: legs.map(([, , foot]) =>
@@ -634,7 +635,7 @@ function climb(g, inside) {
     rise = inside ? 3.125 / 17 : 0.156
   const progress = ((inside ? -1.98 : 5.837) - g.p.z) / run
   const steps = inside ? 17 : 5
-  const weight = clamp(min(progress, steps - progress) * 1.7)
+  const weight = g.i<2 ? sm(0,.76,min(progress,steps-progress)) : clamp(min(progress, steps - progress) * 1.7)
   if (!weight) return
   g.model.position.y -= 0.06 * weight
   const root = g.body
@@ -650,11 +651,12 @@ function climb(g, inside) {
     const descending=cos(g.yaw)>0
     const phase = ((descending?steps-progress:progress) + side + 2) % 2
     const lift = clamp(phase - 1)
+    const clearance = sin(PI * lift)
     const planted = progress + (descending?-1:1)*(-phase + 0.5 + 2 * lift * lift * (3 - 2 * lift))
     const target = c
       .clone()
       .addScaledVector(forward, (planted - progress) * (descending?-run:run) - 0.04 - c.clone().sub(origin).dot(forward))
-    target.y = (inside ? 0 : -5 * rise) + (planted + 0.5) * rise + 0.12 * g.scale + 0.12 * sin(PI * lift)
+    target.y = (inside ? 0 : -5 * rise) + (planted + 0.5) * rise + 0.12 * g.scale + 0.12 * (g.i<2 ? clearance*clearance : clearance)
     target.lerp(c, 1 - weight)
     plant([hip, knee, foot], target, forward, a, b, c, thigh, shin)
   }
@@ -735,6 +737,10 @@ function groundStride(g) {
     const weight = load * (1-sm(.055,.16,correction.length()))
     const target = c.clone().addScaledVector(correction,weight)
     const orientation = foot.getWorldQuaternion(new T.Quaternion())
+    if(g.i<2 && g.p.z>6 && load>0){
+      const slope=ground(target.x,target.z)-g.p.y
+      target.y+=clamp(slope,-.095,.095)*load
+    }
     if (g.rest > .001) {
       const neutral = new T.Vector3(index ? -.135 : .135,.122,index ? -.06 : .06)
         .multiplyScalar(g.scale).applyQuaternion(facing).add(g.body.getWorldPosition(new T.Vector3()))
@@ -828,16 +834,19 @@ function update(g, dt, player, h, slide, cat, robot) {
   const gap = next ? distance(next, p) : 0
   const atA9=g.watch==='speaker'&&!next
   const watchingNow=atA9||g.watch==='watch'||(g.watch==='approach'&&!next)
-  const heading = atA9 ? PI/2 : g.farewell && g.leaving && !next ? g.yaw : watchingNow ? atan2(1.28-p.x,-1.12-p.z) : g.santa && !next ? (g.leaving?0:-PI/2) : next ? bearing(g, stair || porch ? 0.32 : 0.6) : (g.patio ? g.chairYaw : g.lounge ? -PI / 2 : i === 2 ? .43 : -g.side * PI / 2)
+  const adult = i<2
+  const anticipation = adult ? .48+.21*g.speed : .6
+  const heading = atA9 ? PI/2 : g.farewell && g.leaving && !next ? g.yaw : watchingNow ? atan2(1.28-p.x,-1.12-p.z) : g.santa && !next ? (g.leaving?0:-PI/2) : next ? bearing(g, stair || porch ? 0.32 : anticipation) : (g.patio ? g.chairYaw : g.lounge ? -PI / 2 : i === 2 ? .43 : -g.side * PI / 2)
   const delta = wrap(heading - g.yaw)
   // Damped yaw. The head leads the shoulders into the bend.
-  const rate = clamp(7 * delta, -2.65, 2.65)
-  g.turnRate = T.MathUtils.damp(g.turnRate, rate, 14, dt)
+  const rate = adult ? 2.65*Math.tanh(2.4*delta) : clamp(7 * delta, -2.65, 2.65)
+  g.turnRate = T.MathUtils.damp(g.turnRate, rate, adult ? 12 : 14, dt)
   g.yaw += g.turnRate * dt
   g.lead = T.MathUtils.damp(g.lead, clamp(delta, -0.6, 0.6), 9, dt)
   if (next) {
-    const pace = stair ? 0.72 : porch ? 0.9 : g.farewell ? (p.z>0 ? 1.26 : i===2 ? 1.38 : .99) : [1.32, 1.26, 1.14,1.245][i]
-    const steering = bearing(g, min(gap * 1.5, stair || porch ? 0.085 : g.inside ? 0.132 : 0.32))
+    const basePace = stair ? 0.72 : porch ? 0.9 : g.farewell ? (p.z>0 ? 1.26 : i===2 ? 1.38 : .99) : i===0 ? 1.32 : i===1 ? 1.26 : i===2 ? 1.14 : 1.245
+    const pace = adult ? basePace*1.17 : basePace
+    const steering = g.bypass ? atan2(next.x-p.x,next.z-p.z) : bearing(g, min(gap * 1.5, stair || porch ? 0.085 : g.inside ? 0.132 : 0.32))
     const bend = abs(wrap(heading - steering))
     const turn = 1 - 0.39 * sm(0.18, 1.2, bend) - 0.35 * sm(0.45, 1.55, abs(delta))
     const braking = g.inside ? 0.26 + 0.74 * sm(0.04, 0.66, distance(p, g.target)) : 1
@@ -863,7 +872,7 @@ function update(g, dt, player, h, slide, cat, robot) {
     }
     if ((g.patio || g.leaving) && slide < .85 && p.z<0 && dz>0)free=min(free,max(0,-p.z-.42))
     if (!g.patio && !g.leaving && slide < .85 && p.z >= 0) free = min(free, max(0, p.z - .54))
-    const pivot = (g.lounge || g.returning || g.santa || g.watch) ? 1 - sm(.65, 1.6, abs(delta)) : 1
+    const pivot = (adult || g.lounge || g.returning || g.santa || g.watch) ? 1 - sm(.65, 1.6, abs(delta)) : 1
     // Let the boy catch up after descending the loft stairs.
     let groupPace=1
     if(g.farewell && p.z>0){
@@ -871,7 +880,12 @@ function update(g, dt, player, h, slide, cat, robot) {
         groupPace=min(groupPace,1-.78*sm(2.1,4.2,p.z-max(0,other.p.z)))
     }
     const desired = min(pace * groupPace * turn * braking * pivot, Math.sqrt(4.6 * free))
-    g.speed += clamp(desired - g.speed, -3.6 * dt, 2.15 * dt)
+    if(adult){
+      // Ease into cruising speed, retaining a hard clearance cap below.
+      const goal = g.route.length===1 ? min(desired,Math.sqrt(4.6*gap)) : desired
+      const change = T.MathUtils.damp(g.speed,goal,goal>g.speed?6:10,dt)-g.speed
+      g.speed += clamp(change,-3.9*dt,2.65*dt)
+    }else g.speed += clamp(desired - g.speed, -3.6 * dt, 2.15 * dt)
     const step = min(gap, dt * g.speed, free)
     if (free < .015) {
       g.wait += dt
@@ -882,7 +896,9 @@ function update(g, dt, player, h, slide, cat, robot) {
           const direction=g.leaving?1:-1
           const end=point(side,player.z+direction*.66)
           while(g.route.length && direction*(g.route[0].z-end.z)<0)g.route.shift()
-          g.route.unshift(point(side,p.z),end)
+          // Back off the player radius before stepping sideways across the doorway.
+          const entryZ=p.z-direction*.18
+          g.route.unshift(point(side,entryZ),end)
           g.bypass=end
         }else passOutside(g,player)
         g.retryAt = clock + .7
@@ -897,16 +913,19 @@ function update(g, dt, player, h, slide, cat, robot) {
       }
     } else {
       g.wait = 0
+      const oldY=p.y
       p.x += dx * step
       p.z += dz * step
       if (!g.leaving && (g.lounge || g.returning)) {
         // Skip stair height on the living room side and ease up onto the rug.
         p.y = p.x < -5.4 ? .021 * sm(-3.1,-3.35,p.z)
           : .03 * sm(-2.2,-2.1,p.x) * sm(-1.8,-1.9,p.z) * sm(-5.6,-5.5,p.z)
-        g.travel += abs(g.turnRate) * dt * .16 * (1 - pivot) / g.cycle
+        if(!adult)g.travel += abs(g.turnRate) * dt * .16 * (1 - pivot) / g.cycle
       } else p.y = floor(p)
+      if(adult && !stair && !porch)g.travel += abs(g.turnRate)*dt*.16*(1-pivot)/g.cycle
       const phase = g.travel
-      g.travel += step / (stair ? 0.53 : porch ? 0.758 : g.cycle)
+      const strideDistance = adult && p.z>6 ? Math.hypot(step,clamp(p.y-oldY,-step,step)) : step
+      g.travel += strideDistance / (stair ? 0.53 : porch ? 0.758 : g.cycle)
       if (
         (p.z>6 ? Math.floor((phase+.11)*2)!==Math.floor((g.travel+.11)*2) : Math.floor(phase*2)!==Math.floor(g.travel*2)) &&
         g.bounds.center.distanceTo(camera.position) < 9
@@ -967,6 +986,11 @@ function update(g, dt, player, h, slide, cat, robot) {
     const print=p.z>6?plantCrossing(travelBefore,g.travel):-1
     if(print>=0)printBoot(g,print,toCabin,U.tm.value)
     return
+  }
+  if(adult){
+    const speed=next && dt>0 ? min(g.speed,(g.travel-travelBefore)*g.cycle/dt) : 0
+    g.gait=T.MathUtils.damp(g.gait||0,sm(0,1.5,speed),10,dt)
+    if(!next)g.speed=0
   }
   g.rest = T.MathUtils.damp(g.rest, watchingNow || (g.leaving && !next) || next && g.wait > .08 && !stair && !porch ? 1 : 0, 9, dt)
   const phase = g.settle
@@ -1051,6 +1075,19 @@ function update(g, dt, player, h, slide, cat, robot) {
   g.head.rotateY(0.52 * g.lead * moving)
   g.chest.rotateY(0.23 * g.lead * moving)
   g.chest.rotateZ(-0.022 * g.turnRate * moving)
+  if(adult && !phase){
+    // Counterbalance the loaded hip with the shoulders before planting the boots.
+    const gait=g.gait*(1-g.rest), support=cos(2*PI*cycle)*gait
+    const lean=g.turnRate*gait*.009
+    g.model.position.x=lean-.007*support
+    g.chest.rotateY(.028*support)
+    g.chest.rotateX(.032*gait)
+    g.head.rotateX(-.024*gait)
+    g.head.rotateZ(.014*g.turnRate*gait)
+    const swing=.041*sin(2*PI*cycle-.28)*gait
+    g.swingArms[0].rotateX(swing)
+    g.swingArms[1].rotateX(-swing)
+  }
   if (stair || porch) climb(g, stair)
   else if (!phase && d < 10) groundStride(g)
   if(strike>=0)printBoot(g,strike,toCabin,U.tm.value)

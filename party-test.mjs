@@ -193,6 +193,7 @@ if(scenario.duration>24){
 }
 if(scenario.duration===38){
  outOfWine=true
+ const peak=[0,0]
  camera.lookAt(world(0,1,-10))
  for(let k=0;k<3000;k++){
    finishLine?.()
@@ -207,11 +208,16 @@ if(scenario.duration===38){
      camera.lookAt(0,1,-20)
    }
    const door=advanceFamily(dt,player,0,slide,null,null)
+   for(const g of guests.slice(0,2)){
+     if(g.leaving)peak[g.i]=max(peak[g.i],g.speed)
+     assert(Number.isFinite(g.yaw+g.travel+g.model.position.x))
+   }
    slide=clamp(slide+dt*(door?2.9:-1.85))
    await Promise.resolve()
    if(guests.every(g=>g.gone))break
  }
  if(!guests.every(g=>g.gone))console.log(events.slice(-5),guests.map(g=>[g.p.toArray(),g.route.length,g.watch,g.wait,g.inside]))
+ for(const speed of peak)assert(speed>1.26*1.15 && speed<=1.26*1.17+.0001)
  assert.deepEqual(events.slice(-7).map(e=>e[1]),[27,28,29,30,31,37,36])
  assert(guests.every(g=>g.gone))
 }
