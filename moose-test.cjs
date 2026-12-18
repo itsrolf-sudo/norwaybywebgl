@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),T=require('three')
 const V=(...a)=>new T.Vector3(...a)
 const code=require('esbuild').buildSync({entryPoints:['moose.js'],format:'cjs',write:false}).outputFiles[0].text
-async function test(hz){
+async function test(hz,follow=false){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(48,1.6,.055,16500)
   camera.position.set(0,2.45,0)
   const hits=[],sounds=[],ground=(x,z)=>.19*x+.03*z
@@ -37,9 +37,18 @@ async function test(hz){
   c.update(.08,.08)
   assert.equal(hits.length,0)
   c.approach(0,0,0,-.1,.1)
-  for(let i=1;i<=6*hz;i++){
+  assert.ok(model.position.x>12 && model.position.z<-11)
+  for(let i=1;i<=(follow?12:6)*hz;i++){
+    if(follow && i<=11*hz)camera.lookAt(model.position)
+    else camera.rotation.set(0,0,0)
     c.update(1/hz,i/hz)
-    if(i===hz)assert.ok(model.visible && model.position.x>0)
+    if(i===hz)assert.ok(model.visible && model.position.x>0 && model.position.z<-12)
+    if(follow && i===11*hz)assert.equal(model.parent,scene)
+    const {x,z}=model.position
+    const across=(x-6.32)*Math.cos(.39)+(z+19.6)*Math.sin(.39)
+    const out=(z+19.6)*Math.cos(.39)-(x-6.32)*Math.sin(.39)
+    if(across>2.175 && across<5.429)assert.ok(out>6.5 && out<7.6)
+    if(across>-9 && across<2.175)assert.ok(out>4.9 && out<7.3)
     if(i===2*hz)assert.ok(model.position.x<0)
   }
   assert.equal(scene.children.length,0)
@@ -51,6 +60,7 @@ async function test(hz){
   return hits
 }
 ;(async()=>{
+ await test(60,true)
  const baseline=await test(60)
  for(const hz of [20,30,120]){
    const hits=await test(hz)

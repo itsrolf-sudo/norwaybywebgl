@@ -28,9 +28,13 @@ export const crossSnowfield={
 // same distance per stride over the crest and on the downhill grade.
 function trail(){
   const curve=new T.CatmullRomCurve3([
-    [10.8,-5.2],[7,-5.44],[4.7,-6.02],[2.85,-5.21],[1.78,-5.62],[-.55,-7.15],
-    [-3.7,-7.08],[-8,-7.1],[-14,-7.21],[-22,-8.4],[-32,-9.7],
-    [-40,-8.25],[-46,-6.2],[-54,-7.5],[-68,-14],[-90,-22]
+    // From behind the rise on the right, skirt the foot of the patio
+    // steps, then tuck between the deck edge and the snow-capped rocks.
+    [12.98,-11.35],[10.52,-11.55],[8.63,-11.15],[6.82,-11.87],[5.83,-12.55],
+    [5.18,-13.8],[2.83,-14.79],[-.7,-15.67],[-4.4,-17.19],
+    [-7.83,-18.06],[-10.46,-18.23],[-13.05,-17.05],[-14.65,-13.88],
+    [-18.65,-11.12],[-26,-11.45],[-34,-10],[-41,-8.35],[-48,-6.5],
+    [-54,-7.5],[-68,-14],[-90,-22],[-120,-31],[-139,-36]
   ].map(([x,z])=>V(x,0,z)))
   const samples=curve.getSpacedPoints(420)
   for(const p of samples)p.y=height(p.x,p.z)
@@ -49,6 +53,22 @@ function trail(){
     forward.y=0
     forward.normalize()
   }
+}
+
+// Test the top of the entire silhouette against a cross-section of the
+// intervening snow ridge. Only needed if the player follows the run.
+function behindRidge(eye,center){
+  const x=center.x-eye.x,z=center.z-eye.z
+  const length=Math.hypot(x,z)
+  for(let d=9;d<length-5;d+=2){
+    const u=d/length, a=eye.x+x*u, b=eye.z+z*u
+    if(a < -55)break
+    const top=eye.y+(center.y+2.8-eye.y)*u+.35
+    if(trackHeight(a,b)<top)continue
+    const dx=z*2.75*u/length, dz=-x*2.75*u/length
+    if(trackHeight(a+dx,b+dz)>top && trackHeight(a-dx,b-dz)>top)return true
+  }
+  return false
 }
 
 function powder(){
@@ -135,7 +155,7 @@ export async function prepareMoose(bytes,indices){
   const shadow=wildlifeShadow(model,mesh,low,center,2.65)
   const spray=powder()
   const frustum=new T.Frustum(), clipMatrix=new T.Matrix4(), bounds=new T.Sphere(center,2.75)
-  let frame=0,beat=0,distance=0,lastShadow=-10
+  let frame=0,beat=0,distance=0,lastShadow=-10,nextCheck=45
   position(0,model,forward)
   mixer.update(0)
   model.updateMatrixWorld(true)
@@ -215,7 +235,9 @@ export async function prepareMoose(bytes,indices){
     }else shadow.clear()
     // Continue into the lower valley when the player tracks the animal
     // instead of unloading it on the first turn out of frame.
-    if((distance>34 && !model.visible && range>23) || distance>94){
+    const check=distance>=nextCheck
+    if(check)nextCheck=distance+1.5
+    if(distance>34 && range>23 && (!model.visible || (check && behindRidge(camera.position,center)))){
       dispose()
       return true
     }
