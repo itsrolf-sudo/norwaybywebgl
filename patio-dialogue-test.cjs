@@ -107,6 +107,33 @@ finish();await flush()
 assert.deepEqual(played.at(-1),[1,31])
 assert.equal(delays.at(-1),0)
 finish();await flush()
+const startDining=()=>{}
+function dinner(){
+ const man=guests[0]
+ ${s.slice(s.indexOf('  if (dialogueStage === 1 &&'),s.indexOf('  const [man,woman,boy] = guests'))}
+}
+guests[0].settle=guests[1].settle=1
+dialogueStage=1
+dinner();dinner();await flush()
+assert.deepEqual(played.at(-1),[0,2])
+finish();await flush()
+assert.deepEqual(played.at(-1),[1,3])
+finish();await flush()
+assert.deepEqual(played.at(-1),[2,34])
+assert.equal(delays.at(-1),0)
+finish();await flush()
+assert.equal(played.filter(e=>e[1]===34).length,1)
+const camera={position:{}},y=4.35, speaking={callGain:{gain:{}},wet:{gain:{}}}
+function mix(height){
+ camera.position.y=height
+ const gains=[]
+ speaking.callGain.gain.setTargetAtTime=speaking.wet.gain.setTargetAtTime=v=>gains.push(v)
+ ${sound.slice(sound.indexOf('  if (speaking.callGain)'),sound.indexOf(' else if(g.talking>=28)'))}
+ return gains
+}
+assert.deepEqual(mix(4.7),[1,.105])
+assert.deepEqual(mix(1.6),[1.62,.2])
+assert(mix(3)[0]>1 && mix(3)[0]<1.62)
 console.log('Queue order, single dispatch, response completion and reset cancellation passed')
 `)
 run(assert)

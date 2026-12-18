@@ -596,7 +596,14 @@ export function voicePose(g) {
   ;(g.mouth || g.head).getWorldPosition(mouthPosition)
   const { x, y, z } = mouthPosition
   pan.setPosition(x, g.mouth ? y : y + 0.04, z)
-  if(g.talking>=28){
+  if (speaking.callGain) {
+    // Crossfade on the stairs. Keep the panner's distance law on both floors.
+    const level = Math.max(0, Math.min(1, (y-camera.position.y-.35)/1.95))
+    const downstairs = level*level*(3-2*level)
+    const now = ctx.currentTime
+    speaking.callGain.gain.setTargetAtTime(1+.62*downstairs,now,.055)
+    speaking.wet.gain.setTargetAtTime(.105+.095*downstairs,now,.075)
+  } else if(g.talking>=28){
     const room=Math.max(0,Math.min(1,.5-g.p.z*.65))
     speaking.wet.gain.setTargetAtTime(.016+.089*room,ctx.currentTime,.09)
   }
@@ -623,7 +630,10 @@ async function line(guest, index, delay) {
   pan.refDistance = 2.5
   pan.rolloffFactor = 0.52
   pan.panningModel = 'HRTF'
-  source.connect(pan).connect(master)
+  const callGain = index === 34 ? ctx.createGain() : null
+  if (callGain) source.connect(callGain).connect(pan)
+  else source.connect(pan)
+  pan.connect(master)
   // Short diffuse room reflections, shared by the dry and reflected spatial signal.
   const room = ctx.createConvolver(),
     wet = ctx.createGain()
@@ -636,7 +646,7 @@ async function line(guest, index, delay) {
   pan.connect(room).connect(wet).connect(master)
   const start = ctx.currentTime + delay
   guest.talking = index
-  speaking = { guest, source, pan, start, wet, envelope: clip.envelope }
+  speaking = { guest, source, pan, start, wet, callGain, envelope: clip.envelope }
   voicePose(guest)
   if (DEBUG) console.log('guest-line', index, start, clip.audio.duration, guest.p.z, guest.settle)
   try {
@@ -647,6 +657,7 @@ async function line(guest, index, delay) {
     })
   } finally {
     clearLine(source)
+    callGain?.disconnect()
     guest.talking = null
     if(speaking?.source===source)speaking = null
     source.disconnect()

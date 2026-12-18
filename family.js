@@ -971,7 +971,7 @@ function update(g, dt, player, h, slide, cat, robot) {
   const strike=p.z>6 ? plantCrossing(travelBefore,g.travel) : -1
   g.castVisible=body.visible || shadowInView(g,frustum)
   g.shadowTime=clock
-  if (strike<0 && !g.castVisible && g.talking !== 11 && g.talking !== 14 && g.talking !== 15 && g.talking !== 16 && g.talking !== 17 && !refill && (g.talking === 27 || g.watch || !g.meal || g.meal.done || g.meal.paused)) return
+  if (strike<0 && !g.castVisible && g.talking !== 34 && g.talking !== 11 && g.talking !== 14 && g.talking !== 15 && g.talking !== 16 && g.talking !== 17 && !refill && (g.talking === 27 || g.watch || !g.meal || g.meal.done || g.meal.paused)) return
   const handling = d < 4 && g.meal && !g.meal.done && g.meal.t >= 0
   const interval = !body.visible ? .095 : d > 14 ? .05 : d > 9 || (g.settle === 1 && !handling) ? .032 : 0
   if (strike<0 && g.elapsed < interval) return
@@ -1038,7 +1038,7 @@ function update(g, dt, player, h, slide, cat, robot) {
   g.chest.rotateX(.015 * sin(u * (i ? 1.63 : 1.45)) * t)
   g.chest.rotateZ(.009 * sin(u*.83) * t)
   if (g.settle === 1) {
-    const reacting = i === 2 && g.talking === 7
+    const reacting = i === 2 && (g.talking === 7 || g.talking === 34)
     const chatting = i < 2 && (g.meal?.conversing || guests[1].talking === 5 || guests[0].talking === 6)
     g.attention = T.MathUtils.damp(g.attention || 0, reacting || chatting ? 1 : 0, 5, step)
     if (g.attention > .001) {
@@ -1193,6 +1193,8 @@ export function advanceFamily(dt, player, h, slide, cat, robot) {
   if (dialogueStage === 1 && guests[0].settle === 1 && guests[1].settle === 1) {
     dialogueStage = 2
     Promise.resolve(exchange(guests, 2)).then(() => {if(guests[0]===man)guests.slice(0,2).forEach(startDining)})
+    // Reserve the next queue slot before TV reactions can intervene.
+    exchange([guests[2]],34)
   }
   const [man,woman,boy] = guests
   advanceEvening(man,woman,dt)
