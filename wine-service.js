@@ -10,7 +10,7 @@ import { complete } from './checklist.js'
 import * as T from 'three'
 import { camera, scene, U, V } from './main.js'
 import { world, cabinFrame, C, S } from './geo.js'
-import { bottles } from './wine.js'
+import { bottles, bottleNames } from './wine.js'
 import { bin } from './bin.js'
 import { binSound, wineSplash, bottleShake } from './sound.js'
 import { common } from './shaders.js'
@@ -20,14 +20,14 @@ const glasses = [],
   homes = [],
   spots = [],
   levels = Array(places.length).fill(0),
-  remaining = Array(5).fill(750)
+  remaining = Array(bottleNames.length).fill(750)
 let served = false
 function checkService(){
   if(served || !wineReady(levels,capacity))return
   served=true
   complete('wine')
 }
-const placed = Array(5).fill(false)
+const placed = Array(bottleNames.length).fill(false)
 const up = V(0, 1, 0),
   side = V(1, 0, 0).transformDirection(cabinFrame)
 const front = V(0, 0, 1).transformDirection(cabinFrame)
@@ -587,7 +587,6 @@ function animate(dt) {
   }
   fillBottle(bottles.indexOf(b))
 }
-const names = ['Lukas', 'Utne', 'Aga', 'Lofoten', 'Jølster']
 function score(point, max) {
   delta.subVectors(point, camera.position)
   if (delta.lengthSq() > max * max) return -1
@@ -653,7 +652,7 @@ export function updateWine(dt, p, available, atBin, onDiscard, otherAction) {
         return 'Pick up glass'
       }
     }
-    if (action) return 'Pick up ' + names[action.id] + ' · ' + Math.round(remaining[action.id]) + ' ml'
+    if (action) return 'Pick up ' + bottleNames[action.id] + ' · ' + Math.round(remaining[action.id]) + ' ml'
     return
   }
   if (remaining[held]>0 && kitchen && score(homes[held].p, 1.75) > 0.89) {

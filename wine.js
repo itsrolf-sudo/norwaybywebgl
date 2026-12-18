@@ -5,6 +5,7 @@ import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import {cabinFrame} from './geo.js'
 import {near,U,scene} from './main.js'
 
+export const bottleNames = ['Lukas', 'Utne']
 export const bottles=[]
 // Millimetres from the stair lining. Local +Z faces the dining table.
 export function wineRack(){
@@ -32,19 +33,22 @@ export function wineRack(){
   }
   for(let i=0;i<5;i++){
     const y=220-i*110, z=55
-    function turn(profile,c,r,row=-1){
-      const label=row>=0
-      const g=new T.LatheGeometry(profile.map(([x,radius])=>new T.Vector2(radius,x)),label?18:32,label?-1.04:0,label?2.08:Math.PI*2)
-      add(g.rotateZ(-Math.PI/2).translate(0,y,z),c,r,row)
+    // Keep all five rack supports, but only stock the first two.
+    if(i<bottleNames.length){
+      function turn(profile,c,r,row=-1){
+        const label=row>=0
+        const g=new T.LatheGeometry(profile.map(([x,radius])=>new T.Vector2(radius,x)),label?18:32,label?-1.04:0,label?2.08:Math.PI*2)
+        add(g.rotateZ(-Math.PI/2).translate(0,y,z),c,r,row)
+      }
+      const first=parts.length
+      const shoulder=i===0?22:48
+      turn([[-130,0],[-139,21],[-141,31],[-140,37],[-137,40],[-131,41],[shoulder,41],[shoulder+10,40],[shoulder+20,36],[84,19],[92,16],[103,15],[154,15],[154,0]],0x19180f,.115)
+      turn([[-98,41.45],[12,41.45]],0xffffff,.81,i)
+      const foil=[0x96232a,0x831524,0xd1a153,0x29272a,0xd9c6b8][i]
+      turn([[109,15],[109,16],[141,16],[142,16.9],[148,17],[150,16],[157,16],[159,14],[159,0]],foil,.29)
+      turn([[143,17.1],[144,17.1]],i===3?0x555052:0xe6c797,.25)
+      shapes.push(mergeGeometries(parts.splice(first)).translate(0,-y,-z).rotateZ(Math.PI/2).scale(.001,.001,.001))
     }
-    const first=parts.length
-    const shoulder=i===0?22:48
-    turn([[-130,0],[-139,21],[-141,31],[-140,37],[-137,40],[-131,41],[shoulder,41],[shoulder+10,40],[shoulder+20,36],[84,19],[92,16],[103,15],[154,15],[154,0]],0x19180f,.115)
-    turn([[-98,41.45],[12,41.45]],0xffffff,.81,i)
-    const foil=[0x96232a,0x831524,0xd1a153,0x29272a,0xd9c6b8][i]
-    turn([[109,15],[109,16],[141,16],[142,16.9],[148,17],[150,16],[157,16],[159,14],[159,0]],foil,.29)
-    turn([[143,17.1],[144,17.1]],i===3?0x555052:0xe6c797,.25)
-    shapes.push(mergeGeometries(parts.splice(first)).translate(0,-y,-z).rotateZ(Math.PI/2).scale(.001,.001,.001))
     bar(-143,y-44,55,12,10,96)
     bar(-21,y-44,102,255,10,10)
     bar(-21,y-44,16,255,10,10)
