@@ -1,3 +1,4 @@
+import {showLine,clearLine} from './subtitles.js'
 import { wineAudio } from './wine-audio.js'
 import { intensity } from './wine-vision.js'
 let updateHearing
@@ -638,8 +639,10 @@ async function line(guest, index, delay) {
     await new Promise((resolve) => {
       source.onended = resolve
       source.start(start)
+      showLine(ctx,source,index,start)
     })
   } finally {
+    clearLine(source)
     guest.talking = null
     if(speaking?.source===source)speaking = null
     source.disconnect()
@@ -735,6 +738,7 @@ export function resetSound(){
   audioDay++
   queue=Promise.resolve()
   responsePending=false
+  clearLine(speaking?.source)
   speaking?.source.stop()
   speaking=null
   nextCall=0

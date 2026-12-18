@@ -1,3 +1,4 @@
+import {setupSubtitles} from './subtitles.js'
 import {crossSnowfield} from './moose.js'
 import { spaBlocks, updateSpa, spaFocus, useSpa, spaMotion, bathing, towelInHand, leaveSpa } from './badestamp.js'
 import { installWashing } from './washing.js'
@@ -425,6 +426,7 @@ export function controls(showChecklist) {
     if(type==='pointerdown' || (type==='keydown' && !e.repeat && e.key.toLowerCase()==='e')) wakeFromBed()
   },true)
   installSwitches()
+  setupSubtitles()
   preloadBirds()
   $('sound').onclick = () => audio(true)
   $('full').onclick = full
