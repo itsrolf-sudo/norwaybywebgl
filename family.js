@@ -23,7 +23,7 @@ import { navigation, cabinSkin } from './companion.js'
 
 const { sin, cos, hypot, atan2, min, max, abs, PI } = Math
 let requestSeconds = servingDialogue(exchange)
-let requestWine
+let requestWine, patioAsked=false
 const playerView = new T.Vector3()
 let initialGuests,company
 let party=christmasVisit()
@@ -1262,6 +1262,18 @@ export function advanceFamily(dt, player, h, slide, cat, robot) {
     })
   }
   if(dialogueStage===10){
+    // Fire on the same doorway crossing as the troll countdown, before seating.
+    if(!patioAsked && man.returning && woman.returning && man.active && woman.active &&
+       man.p.z<=-.42 && woman.p.z<=-.42){
+      patioAsked=true
+      for(const guest of [man,woman]){
+        const i=guest.i
+        // Separate queue entries let a pour cancel just the pending speaker.
+        const needsWine=()=>guests[i]===guest && guest.active && !guest.watch &&
+          guestGlassEmpty(i) && !wineExhausted()
+        if(needsWine())exchange([guest],25+i,needsWine)
+      }
+    }
     for(const guest of [man,woman]){
       if(!guest.watch && guest.returning && guest.settle===1 && guest.meal.departed)resumeWine(guest.meal)
     }
@@ -1293,6 +1305,7 @@ export function resetFamily(){
   company=null
   setGuestCasters(null)
   requested=boyContact=firstDinnerFinished=false
+  patioAsked=false
   requestWine=undefined
   requestSeconds=servingDialogue(exchange)
   sofaTime=undefined

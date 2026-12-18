@@ -311,7 +311,7 @@ function draw(t, previewPhase = false) {
     weatherDirty = false
   }
   nightVisitor?.encounter(t, explorer.movingFamily())
-  if(nightVisitor) explorer.partyProgress(nightVisitor.hasSpawned(),nightVisitor.hasDeparted())
+  if(nightVisitor) explorer.partyProgress(nightVisitor.hasSpawned(),nightVisitor.readyForSanta(t))
   updateDeer?.(t,nightVisitor?.hasSpawned())
   renderGuestShadows(gl,U,camera,software || scale<.85 || navigator.maxTouchPoints>0)
   gl.setRenderTarget(img)

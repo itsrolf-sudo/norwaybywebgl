@@ -7,6 +7,8 @@ const motionCode=fs.readFileSync('dining-motion.js','utf8')
 const schedule=motionCode.slice(motionCode.indexOf('function schedule'),motionCode.indexOf('export function startDining'))
 const refill=motionCode.slice(motionCode.indexOf('  if (m.seconds'),motionCode.indexOf('  const speaking ='))
 const run=new (Object.getPrototypeOf(async()=>{}).constructor)('assert',`
+let patioAsked=false,soldOut=false
+const guestGlassEmpty=i=>levels[i]===0,wineExhausted=()=>soldOut
 let dialogueStage=8,clock=10,audioDay=1,queue=Promise.resolve(),voices=[],guests=[{settle:1,patio:true},{settle:.9,patio:true}]
 const musicBus={gain:{setTargetAtTime(){}}},ctx={},preloadVoices=()=>{}
 const played=[]
@@ -40,6 +42,28 @@ assert.deepEqual(guests.map(g=>g.riseAt),[18,18.58])
 tick();await flush()
 assert.equal(played.length,2)
 guests.forEach((g,seat)=>{g.returning=true;g.meal={seat,food:8,wine:4,seconds:true,done:true,departed:true,done:true,secondPlate:true}})
+guests.forEach((g,i)=>Object.assign(g,{i,active:true,p:{z:i?-.2:-.6},settle:0}))
+levels[0]=levels[1]=0
+tick();await flush()
+assert.equal(played.length,2)
+guests[1].p.z=-.43
+tick();tick();await flush()
+assert.deepEqual(played.slice(2),[[0,25]])
+finish();await flush()
+assert.deepEqual(played.slice(2),[[0,25],[1,26]])
+finish();tick();await flush()
+assert.equal(played.length,4)
+patioAsked=false
+tick();await flush()
+levels[1]=125
+finish();await flush()
+assert.deepEqual(played.slice(4),[[0,25]])
+patioAsked=false;soldOut=true
+tick();await flush()
+assert.equal(played.length,5)
+soldOut=false
+levels[0]=62.5
+guests[0].settle=1
 guests[1].settle=.8
 tick()
 assert(guests.every(g=>g.meal.departed))
@@ -55,26 +79,27 @@ assert.equal(guests[0].meal.newWine,false)
 assert.equal(dialogueStage,11)
 resumeGesture(guests[1].meal)
 assert(guests[1].meal.sip && guests[1].meal.wine===0)
+played.length=0
 dialogueStage=8;guests=guests.map(()=>({settle:1,patio:true}))
 tick();await flush()
 const old=guests
 audioDay++;dialogueStage=0;guests=[{},{}]
 finish();await flush()
-assert.equal(played.length,3)
+assert.equal(played.length,1)
 assert(old.concat(guests).every(g=>g.riseAt==null))
 guests.push({})
 let dancing=true
 const landing=()=>exchange([guests[2],guests[1]],23,()=>dancing)
 landing();await flush()
-assert.deepEqual(played.slice(3),[[2,23]])
+assert.deepEqual(played.slice(1),[[2,23]])
 finish();await flush()
-assert.deepEqual(played.slice(3),[[2,23],[1,24]])
+assert.deepEqual(played.slice(1),[[2,23],[1,24]])
 assert.equal(delays.at(-1),.26)
 finish();await flush()
 landing();await flush()
 dancing=false
 finish();await flush()
-assert.deepEqual(played.slice(5),[[2,23]])
+assert.deepEqual(played.slice(3),[[2,23]])
 console.log('Queue order, single dispatch, response completion and reset cancellation passed')
 `)
 run(assert)

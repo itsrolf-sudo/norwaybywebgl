@@ -40,7 +40,7 @@ const gl={compileAsync:async()=>{},getRenderTarget(){},setRenderTarget(){},rende
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(46,2,.055,16500)
 const code=fs.readFileSync('troll.js','utf8').replace(/^import .*$/gm,'').replaceAll('export ','')
 const test=new Function('T','U','camera','scene','gl','MeshoptDecoder','GLTFLoader','KTX2Loader','fetch',
-  'const mountainBreath=()=>{},trollShadow="",resources={};'+code+';return {hasSpawned,hasDeparted,encounter,resetEncounter,center,ready:()=>pending}')(
+  'const mountainBreath=()=>{},trollShadow="",resources={};'+code+';return {hasSpawned,readyForSanta,hasDeparted,encounter,resetEncounter,center,ready:()=>pending}')(
   T,U,camera,scene,gl,MeshoptDecoder,Loader,Basis,async()=>new Response(lod))
 function tick(t,phase,face=true,guests){
   U.dusk.value=phase
@@ -56,11 +56,14 @@ for(let cycle=0;cycle<3;cycle++){
   assert.equal(scene.children.length,1)
   const model=scene.children[0], mesh=model.getObjectByProperty('isSkinnedMesh',true)
   tick(21,.999)
+  assert(!test.readyForSanta(360))
   assert(!test.hasSpawned())
   tick(21.2,1)
+  assert(!test.readyForSanta(360))
   assert(!test.hasSpawned())
   const sofa=[{active:true,lounge:true,settle:1},{active:true,lounge:true,settle:.95}]
   tick(21.5,1,true,sofa)
+  assert(!test.readyForSanta(360))
   assert(!test.hasSpawned())
   sofa[1].settle=1
   tick(22,1,true,sofa)
@@ -90,20 +93,23 @@ for(let cycle=0;cycle<3;cycle++){
   assert.equal(U.trollFade.value,1)
   pair[1].p.z=-.49
   tick(120,1,false,pair)
-  tick(174,1,true,pair)
+  tick(167,1,true,pair)
   assert.equal(U.trollFade.value,1)
-  tick(180,1,true,pair)
+  tick(173,1,true,pair)
   assert.equal(U.trollFade.value,.5)
   assert(!test.hasDeparted())
   const before=draws
-  tick(186,1,cycle!==1,pair)
+  tick(179,1,cycle!==1,pair)
   assert(test.hasDeparted())
+  assert(!test.readyForSanta(180.999))
+  assert(test.readyForSanta(181))
   tick(360,1,true,pair)
   assert.equal(draws,before)
   assert(!vapor.visible && !model.visible && U.trollFade.value===0)
   assert(test.hasSpawned())
   test.resetEncounter()
   assert(!test.hasDeparted())
+  assert(!test.readyForSanta(360))
   assert(!test.hasSpawned())
   assert(!model.visible&&U.trollFade.value===0)
 }

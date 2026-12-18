@@ -245,6 +245,9 @@ let sofaReady=false
 const seated=g=>g?.active && g.lounge && !g.patio && g.settle===1
 export function hasSpawned(){return spawnTime!==undefined}
 export function hasDeparted(){return departed}
+// Formerly both events ran at +66s. End the fade at +59s and cue Santa at +61s.
+const fadeDuration=12
+export function readyForSanta(time){return departed && time>=fadeAt+fadeDuration+2}
 // returning is latched by leavePatio. Wait until both bodies have
 // cleared the slider, even if the player blocks one guest on the deck.
 function indoors(g){
@@ -258,9 +261,9 @@ export function encounter(time,guests){
     pending=prepare().then(fn=>{actor=fn}).catch(e=>console.warn('Mountain encounter unavailable',e))
   }
   if(!sofaReady)return
-  if(fadeAt===undefined && indoors(guests?.[0]) && indoors(guests[1]))fadeAt=time+54
+  if(fadeAt===undefined && indoors(guests?.[0]) && indoors(guests[1]))fadeAt=time+47
   // Advance on the simulation clock even off camera or during a late load.
-  const presence=fadeAt===undefined?1:1-T.MathUtils.smoothstep(time,fadeAt,fadeAt+12)
+  const presence=fadeAt===undefined?1:1-T.MathUtils.smoothstep(time,fadeAt,fadeAt+fadeDuration)
   if(presence===0){
     departed=true
     mountainBreath(null,0)
