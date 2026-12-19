@@ -58,7 +58,7 @@ uniform vec3 lips;
 uniform vec4 sockets, lids;
 varying vec3 faceMM;
 uniform vec2 gaze, affect;
-uniform float unitScale, blink, press, convergence;
+uniform float unitScale, blink, press, convergence, lidFollow;
 uniform vec4 lipLine, muscles, articulation;
 varying float crease;
 varying vec2 oral;
@@ -91,9 +91,12 @@ if(detail>0. && abs(q.x)<.069 && q.y>-.088 && q.y<.113 && q.z>-.074){
     float lid=mask*(1.-smoothstep(5.,13.,abs(eye.y)));
     float shut=blink+(1.-blink)*expression.z;
     if(lipLine.w>0.){
-      float upperLid=smoothstep(-4.,3.,eye.y);
-      float travel=mix(.07,.26,upperLid)*gaze.y
-        -.00039*shut*clamp(eye.y+1.55,-3.,5.);
+      // Match the scan's curved lid margins, pinning both canthi.
+      float span=eye.x/lids.x;
+      float lidArc=max(0.,1.-span*span);
+      float upperLid=smoothstep(-4.,3.,eye.y-lids.w*span*sign(q.x));
+      float travel=lidArc*(mix(.063,.21,upperLid)*lidFollow
+        -.00033*shut*clamp(eye.y+1.55,-3.,5.));
       faceDelta.y+=lid*travel;
       // Convex corneal cap inside the original socket. Rotate the apex
       // with each visual axis. The eyelids glide along the scleral arc.
@@ -159,6 +162,60 @@ if(detail>0. && abs(q.x)<.069 && q.y>-.088 && q.y<.113 && q.z>-.074){
   }
 }
 `
+// Polar stroma (RG) and two independent vascular beds (BA). Shared by both
+// adults, generated once, with mipmaps for subpixel fibres and fine vessels.
+let ocularMap
+function eyeAtlas(){
+  if(ocularMap)return ocularMap
+  const w=512,h=64,bytes=new Uint8ClampedArray(w*h*4)
+  let seed=133792
+  const random=()=>((seed=Math.imul(seed,1664525)+1013904223)>>>0)/4294967296
+  const noise=Float32Array.from({length:w},()=>random()*2-1)
+  for(let x=0;x<w;x++){
+    const phase=x*Math.PI*2/w
+    const arch=Math.sin(phase*9)+.6*Math.sin(phase*16)
+    const root=noise[x], tuft=noise[x>>2], band=noise[(x>>4)+37]
+    const crest=.28+.045*arch+.045*band+.033*tuft
+    for(let y=0;y<h;y++){
+      const t=y/(h-1),a=(t-crest)*13
+      const lace=1/(1+a*a)
+      const branch=noise[(x+Math.round(4*t*arch))&511]
+      const furrow=Math.max(0,t-.63)*Math.sin(110*t+arch)
+      const i=4*(x+w*y)
+      bytes[i]=129+42*tuft+25*band+44*root*(1-t)+57*branch*t+
+        lace*(46+39*root)-37*furrow+22*(random()-.5)
+      bytes[i+1]=115+49*band-38*tuft+lace*76+22*branch
+    }
+  }
+  // Taper and fork the episcleral vessels as they approach the limbus.
+  for(let channel=2;channel<4;channel++){
+    for(let k=0;k<12;k++){
+      let y=(k+random())*h/12,v=random()-.5,branch=y
+      const len=160+random()*345,split=len*(.25+.36*random())
+      for(let x=0;x<len;x++){
+        v=.96*v+.065*(random()-.5)
+        y+=v
+        if(x<=split)branch=y
+        else branch+=.48*v+(k%2?.08:-.08)+.09*(random()-.5)
+        for(let j=0;j<=(x>split?1:0);j++){
+          const p=j?branch:y,lo=Math.floor(p)
+          for(let q=lo;q<=lo+1;q++){
+            const idx=4*(x+w*(q&63))+channel
+            bytes[idx]=Math.max(bytes[idx],(j?147:245)*(1-x/len)*(1-Math.abs(q-p)))
+          }
+        }
+      }
+    }
+  }
+  ocularMap=new T.DataTexture(new Uint8Array(bytes.buffer),w,h)
+  ocularMap.wrapS=ocularMap.wrapT=T.RepeatWrapping
+  ocularMap.generateMipmaps=true
+  ocularMap.minFilter=T.LinearMipmapLinearFilter
+  ocularMap.magFilter=T.LinearFilter
+  ocularMap.needsUpdate=true
+  return ocularMap
+}
+
 // The cornea and iris share the original skinned surface and the two
 // incident light directions of visitorSkin. Distances are bind-space mm.
 // Each eye has its own centre, including the asymmetry in the woman's scan.
@@ -167,8 +224,54 @@ varying vec3 faceMM;
 uniform vec4 sockets, lids, irisTint, expression;
 uniform mat3 headAxes;
 uniform vec2 gaze, affect;
-uniform float blink, convergence, press, pupilRadius;
+uniform float blink, convergence, press, pupilRadius, lidFollow;
 uniform samplerCube eyeSky;
+uniform sampler2D eyePigment;
+uniform vec3 eyeDay;
+uniform vec2 eyeLights;
+uniform float eyeTime,eyeHearth;
+// Project the reflected direction onto the two glazed facades in lodge.js.
+// The outdoor probe contains only distant scenery. Indoors, gate it through
+// the panes and resolve nearby emitters with finite, filtered solid angles.
+vec3 eyeRoom(vec3 v){
+  return vec3(.924909*v.x+.380188*v.z,v.y,.924909*v.z-.380188*v.x);
+}
+float eyeFlame(vec3 toSource,vec3 ray,float blur){
+  float dist=dot(toSource,ray);
+  vec3 miss=toSource-ray*dist;
+  float a=blur+.5*dot(miss,miss);
+  return smoothstep(0.,.17,dist)*blur*.0035/(a*a);
+}
+vec3 eyeImage(vec3 worldPos,vec3 ray,float width,vec3 sky){
+  vec3 p=eyeRoom(worldPos-vec3(6.32,0.,-19.6)),d=eyeRoom(ray);
+  float outside=smoothstep(-.34,.42,p.z);
+  if(outside>=1.)return sky;
+  float kitchen=1.-smoothstep(-5.6,-4.4,p.x);
+  vec2 front=p.xy+d.xy*((-.99*kitchen-p.z)/max(.01,d.z));
+  vec2 side=p.zy+d.zy*((9.107+p.x)/max(.01,-d.x));
+  float soft=.09+.44*width;
+  float left=mix(-4.97,-9.1,kitchen),right=mix(2.53,-4.97,kitchen);
+  float border=min(min(front.x-left,right-front.x),min(front.y,mix(6.7-.49*abs(front.x),3.,kitchen)-front.y));
+  float pane=smoothstep(-soft,soft,border)*smoothstep(.01,.11,d.z);
+  float rail=abs(fract((front.x-left)/mix(1.95,1.38,kitchen)+.5)-.5);
+  pane*=.24+.76*smoothstep(.0,.06+.38*soft,rail);
+  border=min(min(side.x+10.1,-.99-side.x),min(side.y,2.94-side.y));
+  rail=abs(fract((side.x+1.)/1.47+.5)-.5);
+  float bay=smoothstep(-soft,soft,border)*smoothstep(.01,.11,-d.x);
+  pane=max(pane,bay*(.24+.76*smoothstep(.0,.06+.38*soft,rail)));
+  vec3 light=sky*(.09+pane)+eyeDay*vec3(.71,.82,.94)*pane;
+  float flicker=1.+.084*sin(11.*eyeTime)+.049*sin(23.4*eyeTime);
+  float blur=.003+.026*width*width;
+  vec3 wax=vec3(-6.938,.98,-4.639)-p;
+  float flame=eyeFlame(wax,d,blur)+eyeFlame(wax-vec3(0.,0.,.862),d,blur)
+    +eyeFlame(vec3(.723,.59,-3.258)-p,d,blur);
+  light+=vec3(1.,.46,.16)*flame*(.98+.08*sin(9.*eyeTime))*5.;
+  light+=vec3(1.,.32,.08)*eyeFlame(vec3(.05,1.048,-5.467)-p,d,.036+blur)*eyeHearth*flicker*42.;
+  vec3 lamp=mix(vec3(-.7,4.8,-3.1),vec3(-6.928,1.96,-5.087),kitchen);
+  light+=vec3(1.,.73,.49)*mix(eyeLights.x,eyeLights.y,kitchen)*eyeFlame(lamp-p,d,.016+blur)*14.;
+  return mix(light,sky,outside);
+}
+
 uniform vec4 lipLine, speech, articulation, muscles;
 varying vec2 oral;
 uniform vec4 aperture;
@@ -178,27 +281,31 @@ vec2 orbit=faceMM.xy-(faceMM.x<0.?sockets.xy:sockets.zw);
 float eyeDetail=expression.w;
 float pixelWidth=clamp(fwidth(faceMM.y),.18,2.4);
 if(eyeDetail>0. && faceMM.z>-52. && faceMM.z<0. && abs(orbit.x)<lids.x*1.52 && abs(orbit.y)<20.){
+  float fineEye=1.-smoothstep(.33,1.44,pixelWidth);
   float side=sign(faceMM.x);
   float x=side*orbit.x/lids.x;
   float arch=max(0.,1.-x*x);
-  if(lipLine.w>0.)arch*=1.+.18*x*x;
+  if(lipLine.w>0.)arch*=1.+.24*x*x;
   float closeLid=mix(blink,1.,expression.z);
   float rest=lids.w*x-.95*x*x;
   // Follow vertical pursuit with a little more travel in the upper lid.
-  float pursuit=lipLine.w>0. ? gaze.y*1000.*arch : 0.;
+  float pursuit=lipLine.w>0. ? lidFollow*1000.*arch : 0.;
   float seam=rest-1.65*arch+.2*pursuit;
   if(lipLine.w>0.){
     // The inner corner closes a little later, with no gap at full blink.
-    closeLid+=max(blink*(1.-blink),0.)*.18*x;
+    closeLid+=blink*(1.-blink)*(.18*x+.068*side);
     seam+=.92*x*x*arch-.26*arch;
     // Inner and outer corners stay attached while the lids sweep.
     rest+=arch*(.26*side*muscles.x-.38*x-.31*smoothstep(.3,.93,-x));
     closeLid+=arch*(1.-blink)*side*.021*muscles.x;
+    // Shift the peak of the upper lid toward the rotating cornea.
+    rest+=arch*(1.-blink)*(.52*x*side*clamp(190.*gaze.x,-1.,1.)
+      +.41*muscles.y-.22*muscles.w);
   }
-  float upper=mix(rest+lids.y*arch*(1.+.16*x)+.36*pursuit,seam,closeLid);
+  float upper=mix(rest+(lids.y-(lipLine.w>0.?.39:0.))*arch*(1.+.16*x)+.38*pursuit,seam,closeLid);
   float lower=mix(rest-lids.z*arch*(1.-.15*x)+.09*pursuit,seam,closeLid);
   float edge=min(upper-orbit.y,orbit.y-lower);
-  float feather=.34+.51*pixelWidth;
+  float feather=lipLine.w>0.?.13+.59*pixelWidth:.34+.51*pixelWidth;
   float rim=1.-smoothstep(.91,1.10,abs(x));
   vec2 depth=lipLine.w>0.?vec2(-41.,-5.):vec2(-33.,-8.);
   float region=eyeDetail*rim*smoothstep(-52.,depth.x,faceMM.z)*(1.-smoothstep(depth.y,0.,faceMM.z));
@@ -231,7 +338,7 @@ if(eyeDetail>0. && faceMM.z>-52. && faceMM.z<0. && abs(orbit.x)<lids.x*1.52 && a
       *(1.-upperSide)*region*(1.-closeLid);
     float ridge=1.-smoothstep(.25,1.57,abs(margin-1.1));
     float layer=(1.-smoothstep(.5,4.,margin))*region;
-    float contact=1.-smoothstep(.08,.68+feather,abs(top));
+    float contact=1.-smoothstep(.15,.94+feather,abs(top-.075));
     vec3 skin=lids.x>17.?vec3(.35,.195,.154):vec3(.408,.213,.133);
     skin*=vec3(1.,.94,.94)+.054*ridge-.115*furrow-.065*inner;
     // Reconstruct only covered skin. Keep the original under-eye colour,
@@ -240,10 +347,15 @@ if(eyeDetail>0. && faceMM.z>-52. && faceMM.z<0. && abs(orbit.x)<lids.x*1.52 && a
     float lashBand=smoothstep(0.,5.,orbit.y)*(1.-smoothstep(6.,15.,orbit.y+5.*x*x));
     covered=max(covered,tissue*lashBand*.94);
     material.diffuseColor=mix(material.diffuseColor,skin,max(.8*lidMask,covered));
-    material.diffuseColor*=1.-.67*region*contact+.05*layer*ridge;
+    material.diffuseColor*=1.-.77*region*contact+.05*layer*ridge;
     material.diffuseColor*=vec3(1.)-vec3(.03,.14,.13)*waterline;
     material.roughness=mix(material.roughness,.57,.74*tissue);
-    float tearEdge=waterline*(.83+.17*inner);
+    // Convex tear bead collecting at the inner canthus and lower rim.
+    float tearEdge=waterline*(.74+.26*inner);
+    float bead=tearEdge*fineEye*(1.-smoothstep(.01,.36,abs(bottom-.18)))
+      *(.24+.76*inner+.52*smoothstep(.05,.95,dot(headAxes[0],actorDirection)*x*side+.48));
+    float reflected=clamp(dot(headAxes[1],actorDirection),0.,1.);
+    reflectedLight.indirectSpecular+=bead*(actorAmbient*.015+actorRadiance*(.018+.075*reflected));
     material.roughness=mix(material.roughness,.22+.048*pixelWidth,tearEdge);
     material.specularColor=mix(material.specularColor,vec3(.027),tearEdge);
     vec3 lipNormal=normalize(mat3(viewMatrix)*headAxes*vec3(orbit.x*.05,.38,1.));
@@ -260,8 +372,9 @@ if(eyeDetail>0. && faceMM.z>-52. && faceMM.z<0. && abs(orbit.x)<lids.x*1.52 && a
     mat3 basis=mat3(viewMatrix)*headAxes;
     vec3 view=normalize(vViewPosition)*basis;
     vec2 aim=gaze*1000.-vec2(side*convergence,-.56);
+    vec2 parallax=vec2(0.);
     vec2 iris=orbit-aim+view.xy*1.05;
-    float pupil=.495-.133*smoothstep(.18,1.7,dot(actorAmbient+.33*actorRadiance+.55*sunTint,vec3(.2126,.7152,.0722)));
+    float pupil=pupilRadius;
     vec3 surface=vec3(0.,0.,1.);
     float cap=0.;
     bool adultEye=lipLine.w>0.;
@@ -284,32 +397,46 @@ if(eyeDetail>0. && faceMM.z>-52. && faceMM.z<0. && abs(orbit.x)<lids.x*1.52 && a
       // Resolve in a rotation-minimizing tangent frame on the iris plane,
       // 3.15 mm behind the apex. The limbus masks grazing rays.
       vec3 beam=refract(-view,film,1./1.336);
+      parallax=beam.xy-axis.xy*((beam.z+dot(beam,axis))/(1.+axis.z));
       vec3 plane=hit+beam*(max(0.,axial-11.05)/max(.34,-dot(beam,axis)))-11.05*axis;
       iris=plane.xy-plane.z*axis.xy/(1.+axis.z);
-      pupil=pupilRadius;
+    }else{
+      pupil=.495-.133*smoothstep(.18,1.7,dot(actorAmbient+.33*actorRadiance+.55*sunTint,vec3(.2126,.7152,.0722)));
     }
     float r=length(iris)/irisTint.a;
-    float aa=feather/irisTint.a;
-    float angle=atan(iris.y,iris.x+.0001);
+    float aa=(adultEye?.135+.53*pixelWidth:feather)/irisTint.a;
     vec3 pigment=vec3(0.);
-    if(adultEye && r<1.+aa){
-      float closeDetail=1.-smoothstep(.26,1.12,pixelWidth);
-      // Compress the stroma around the opening as the pupil dilates.
+    if(adultEye && r<1.05+aa){
+      // The annulus stretches with the pupil. Sample in polar coordinates
+      // with an explicit footprint so the angle seam never changes mip.
       float t=clamp((r-pupil)/(1.-pupil),0.,1.);
-      float seed=side*2.7+lids.y;
-      float wave=sin(11.*angle+seed+3.*t);
-      float ring=t-.28-.047*wave;
-      float fleck=sin(17.*angle+seed-2.8*t);
-      float streak=sin(43.*angle+2.7*wave+fleck+3.*t);
-      float fine=sin(88.*angle+3.9*fleck+wave-2.*t);
-      float fibres=(.16*wave+.14*fleck+.24*streak+.13*fine*streak)*closeDetail;
-      float collar=exp(-58.*ring*ring);
-      float rimShade=1.-.64*smoothstep(.76,1.,r);
-      pigment=irisTint.rgb*(1.+fibres+.22*collar)*rimShade;
-      pigment+=vec3(.038,.027,.009)*collar*(1.+.35*fleck*closeDetail);
-      pigment*=.57+.43*smoothstep(.0,.16,t);
-      pigment=mix(vec3(.0023,.0027,.0036),pigment,smoothstep(pupil-aa,pupil+aa,r));
+      float seed=side*.187+lids.y*.367;
+      float collar=0.;
+      vec2 fibre=vec2(0.);
+      if(fineEye>0.){
+        float angle=atan(iris.y,iris.x+.0001);
+        float u=angle*.15915494+seed;
+        float wave=sin(13.*angle+seed+2.1*t);
+        float drift=.004*t*wave+.002*sin(23.*angle-4.*t);
+        float lod=max(.0,log2(12.*pixelWidth/max(.34,r)));
+        vec2 pattern=textureLod(eyePigment,vec2(u+drift,.018+.964*t),lod).rg;
+        fibre=(pattern-.5)*fineEye;
+        float ring=t-.28-.054*wave-.14*fibre.y;
+        collar=fineEye*exp(-101.*ring*ring);
+      }
+      float rimShade=1.-.68*smoothstep(.78,1.01,r);
+      pigment=irisTint.rgb*rimShade*(1.13+2.08*fibre.x+.22*collar);
+      pigment+=vec3(.042,.025,.004)*collar*(1.+1.91*fibre.y);
+      pigment+=vec3(.025,.008,-.019)*fibre.y;
+      pigment*=.44+.56*smoothstep(.0,.18,t);
+      // Dark pupillary ruff at the front of the aperture. The inner
+      // wall is visible on the far side when viewed obliquely.
+      float bore=length(iris+parallax*.43)/irisTint.a;
+      float opening=smoothstep(pupil-aa,pupil+aa,r);
+      vec3 core=mix(vec3(.0014,.0021,.0033),vec3(.012,.009,.006),smoothstep(pupil-aa,pupil+aa,bore));
+      pigment=mix(core,max(pigment,vec3(.002)),opening);
     }else if(!adultEye){
+      float angle=atan(iris.y,iris.x+.0001);
       float fibres=sin(39.*angle+sin(11.*angle+3.*r))*sin(19.*angle-1.8*r)+.58*sin(13.*angle+4.*r);
       float ring=exp(-65.*(r-.57)*(r-.57));
       pigment=irisTint.rgb*(1.+.29*fibres*(1.-smoothstep(.25,1.1,pixelWidth))+.42*ring);
@@ -320,17 +447,33 @@ if(eyeDetail>0. && faceMM.z>-52. && faceMM.z<0. && abs(orbit.x)<lids.x*1.52 && a
     float duct=0.;
     if(adultEye){
       duct=1.-smoothstep(.02,.20,abs(x+.91));
+      // Warm tissue under the translucent sclera. Vessels travel with
+      // the globe, thinning toward the limbus, clear of the iris.
+      vec2 globeUV=orbit-aim;
+      float spread=smoothstep(5.,14.,abs(globeUV.x));
+      white*=vec3(1.18,1.21,1.24);
+      white+=vec3(.049,.021,.012)*spread;
+      if(fineEye>0. && spread>0.){
+        vec2 uv=vec2(clamp((17.5-abs(globeUV.x))*.068,.012,.98),
+          globeUV.y*.073+side*.233+lids.y*.19);
+        vec2 veins=textureLod(eyePigment,uv,max(.0,log2(7.*pixelWidth))).ba;
+        float vessel=globeUV.x>0.?veins.x:veins.y;
+        white*=1.-vec3(.041,.47,.43)*vessel*fineEye*spread;
+      }
       white=mix(white,vec3(.44,.146,.127),duct);
       white*=1.-.13*(1.-smoothstep(1.,1.24,r));
     }
-    vec3 albedo=mix(pigment,white,smoothstep(.99-aa,1.+aa,r));
+    float limbus=adultEye?.062+.036*fineEye:0.;
+    vec3 albedo=mix(pigment,white,smoothstep(.99-aa-limbus,1.+aa+.42*limbus,r));
     // The upper lash line casts a wider shadow than the lower lid.
     float shadow=(.33+.67*smoothstep(.0,5.,upper-orbit.y))*(.49+.51*smoothstep(.0,2.25,edge));
     if(adultEye){
       float shade=upper-orbit.y;
       shadow=(.56+.44*smoothstep(.0,4.6,shade))*(.46+.54*smoothstep(.0,1.74,edge))
         *(.81+.19*smoothstep(.03,.39,arch));
-      shadow*=1.-.26*(1.-smoothstep(.0,.81,shade));
+      vec3 key=actorDirection*headAxes;
+      shadow*=1.-.32*(1.-smoothstep(.0,.82+.87*max(0.,key.y),shade));
+      shadow*=.95+.05*smoothstep(.0,2.,edge-.49*key.x*side*x);
     }
     material.diffuseColor=mix(material.diffuseColor,albedo*shadow,wet);
     if(!adultEye){
@@ -347,14 +490,18 @@ if(eyeDetail>0. && faceMM.z>-52. && faceMM.z<0. && abs(orbit.x)<lids.x*1.52 && a
     if(adultEye){
       float water=1.-smoothstep(.07,.45+.47*pixelWidth,orbit.y-lower);
       float tear=max(water,duct)*(1.-smoothstep(.42,1.94,pixelWidth));
-      material.roughness=mix(material.roughness,.253-.052*cap+.092*pixelWidth-.046*tear,wet);
-      float alignment=max(0.,dot(reflection,mat3(viewMatrix)*actorDirection));
-      float catchlight=pow(alignment,64.)*(.022+.038*tear);
-      reflectedLight.indirectSpecular+=actorRadiance*(wet*shadow*catchlight);
+      material.roughness=mix(material.roughness,.244-.063*cap+.10*pixelWidth-.042*tear,wet);
+      vec3 worldRay=reflection*mat3(viewMatrix);
       float grazing=1.-clamp(dot(surface,view),0.,1.);
-      float filmF=.021+.19*grazing*grazing*grazing*grazing;
-      vec3 reflectedSky=textureLod(eyeSky,reflection*mat3(viewMatrix),2.3+pixelWidth).rgb;
-      reflectedLight.indirectSpecular+=min(reflectedSky,vec3(2.))*actorAmbient*(wet*shadow*filmF*.59);
+      float filmF=.0205+.9795*grazing*grazing*grazing*grazing*grazing;
+      vec3 roomImage=actorAmbient*.32;
+      if(fineEye>0.){
+        vec3 sky=min(textureLod(eyeSky,worldRay,1.25+2.15*pixelWidth).rgb,vec3(2.))*eyeDay;
+        roomImage=mix(roomImage,eyeImage(actorWorld,worldRay,pixelWidth,sky),fineEye);
+      }
+      // Mask grazing reflections under the lids. The face shader supplies
+      // the actual shadowed solar and local specular lobes exactly once.
+      reflectedLight.indirectSpecular+=roomImage*(wet*shadow*min(filmF,.14)*(.54+.46*cap+.56*tear));
     }
     // Low-frequency sky and room reflection. Use the guest's incident
     // irradiance and the reflected elevation, including dim rooms.
@@ -380,6 +527,15 @@ function speechMaterial(mesh, i) {
   const expression = mesh.userData.expression = { value: new T.Vector4(0,0,0,1) }
   const material = mesh.material
   const shade = material.onBeforeCompile
+  // Both adult GLBs pack roughness and metalness into one texture.
+  // Reuse the identical UV transform and texture fetch on the guest.
+  const {map,normalMap,roughnessMap,metalnessMap}=material
+  const packed=map && roughnessMap && metalnessMap && normalMap &&
+    roughnessMap.source===metalnessMap.source &&
+    [normalMap,roughnessMap,metalnessMap].every(t=>t.channel===map.channel &&
+      t.offset.equals(map.offset) && t.repeat.equals(map.repeat) &&
+      t.center.equals(map.center) && t.rotation===map.rotation)
+  material.customProgramCacheKey=()=>packed?'guest-packed':'guest-standard'
   const origin = new T.Vector3(0,mouthHeight[i],mouthDepth[i]).sub(mesh.position)
   // Half width, hinge elevation, setback, maximum opening in radians.
   const rig = [new T.Vector4(.032,.033,.099,.076),new T.Vector4(.032,.029,.091,.073),
@@ -391,6 +547,7 @@ function speechMaterial(mesh, i) {
     new T.Vector4(17.65,5.15,4.62,1.1)][i]
   const iris = [new T.Vector4(.055,.102,.146,6.04),new T.Vector4(.047,.118,.183,6.12),
     new T.Vector4(.043,.027,.018,7.69)][i]
+  const lidFollow=mesh.userData.lidFollow={value:0}
   const pupilRadius=mesh.userData.pupilRadius={value:.38}
   const headAxes = mesh.userData.headAxes = new T.Matrix3()
   const convergence = mesh.userData.convergence = {value:0}
@@ -403,11 +560,42 @@ function speechMaterial(mesh, i) {
       lipLine:{value:lipLine}, muscles:{value:muscles}, articulation:{value:voice.art},
       lips:{value:origin}, unitScale:{value:mesh.scale.x}, faceRig:{value:rig},affect,
       sockets:{value:sockets}, lids:{value:lids}, irisTint:{value:iris},headAxes:{value:headAxes},convergence,
-      pupilRadius,eyeSky:U.envMapLocal || {value:null}
+      lidFollow,eyePigment:{value:eyeAtlas()},eyeLights:U.roomLights,eyeDay:U.skyRatio,
+      eyeTime:U.tm,eyeHearth:U.fire2,pupilRadius,eyeSky:U.envMapLocal || {value:null}
     })
+    // Most face vertices belong entirely to the head. Omit zero-weight
+    // fetches and share the normal chunk's blended matrix with position.
+    // Keep the original bind matrices and all non-zero hair/neck weights.
     shader.vertexShader = faceUniforms + shader.vertexShader
+      .replace('#include <skinbase_vertex>', '')
+      .replace('#include <skinnormal_vertex>', `
+#ifdef USE_SKINNING
+  mat4 skinMatrix=getBoneMatrix(skinIndex.x)*skinWeight.x;
+  if(skinWeight.y>0.)skinMatrix+=getBoneMatrix(skinIndex.y)*skinWeight.y;
+  if(skinWeight.z>0.)skinMatrix+=getBoneMatrix(skinIndex.z)*skinWeight.z;
+  if(skinWeight.w>0.)skinMatrix+=getBoneMatrix(skinIndex.w)*skinWeight.w;
+  skinMatrix=bindMatrixInverse*skinMatrix*bindMatrix;
+  objectNormal=mat3(skinMatrix)*objectNormal;
+  #ifdef USE_TANGENT
+    objectTangent=mat3(skinMatrix)*objectTangent;
+  #endif
+#endif
+`)
+      .replace('#include <skinning_vertex>', `
+#ifdef USE_SKINNING
+  transformed=(skinMatrix*vec4(transformed,1.)).xyz;
+#endif
+`)
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n'+faceMotion)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed+=faceDelta/unitScale;')
+    if(packed){
+      shader.fragmentShader=shader.fragmentShader
+        .replace('#include <uv_pars_fragment>', `#include <uv_pars_fragment>
+#define vNormalMapUv vMapUv
+#define vRoughnessMapUv vMapUv
+`)
+        .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=metalness*texelRoughness.b;')
+    }
     shader.fragmentShader = eyeUniforms+'varying float crease;\n'+shader.fragmentShader
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n'+eyeMaterial+mouthMaterial)
       .replace(
@@ -660,28 +848,38 @@ function expressionPose(g,dt,d) {
   // double blinks. No timers survive a reset or run while out of view.
   if(clock>=g.fixUntil){
     g.fixUntil=clock+.47+eyeRandom(g)*1.61
-    const range=adult && g.focusWeight>.7?.00036:g.focusWeight>.7?.00077:.00186
+    const range=adult && g.focusWeight>.7 ? (mood?.00032:.00024)
+      : g.focusWeight>.7?.00077:.00186
     g.fixX=(eyeRandom(g)-.5)*range
     g.fixY=(eyeRandom(g)-.5)*range*.52
   }
+  // Both eyes share the same small corrective saccade. During fixation
+  // it decays into slow drift. Suppress the impulse while blinking.
+  const nearEye=adult && d<3.6
   if(clock>=g.microUntil){
     g.microUntil=clock+.14+eyeRandom(g)*.36
     g.microX=(eyeRandom(g)-.5)*.00023
     g.microY=(eyeRandom(g)-.5)*.00015
   }
-  // The eyes acquire a new fixation ahead of the slower neck layer.
-  // Slow pursuit slightly during the man's late-evening frustration.
-  const saccade=1-Math.exp(-min(.05,dt)*(adult ? (g.i?34:30-6*anger) : 29))
+  const drift=nearEye ? (1-g.blink.value)*(.37+1.42*sm(0,.36,g.microUntil-clock)) : 1
   const iris=data.gaze.value
-  const dx=clamp(horizontal+g.fixX+g.microX,-.00495,.00495)-iris.x
-  const dy=clamp(vertical+g.fixY+g.microY,-.0032,.0032)-iris.y
+  const dx=clamp(horizontal+g.fixX+drift*g.microX,-.00495,.00495)-iris.x
+  const dy=clamp(vertical+g.fixY+drift*g.microY,-.0032,.0032)-iris.y
   const shift=dx*dx+dy*dy
-  const speed=adult && shift>1e-10 ? min(saccade,.166*dt/Math.sqrt(shift)) : saccade
+  // Fast ballistic gaze shifts followed by a softer pursuit phase. The
+  // angular speed limit also bounds the correction after a missed frame.
+  const rate=adult ? (g.i?28:25-5*anger)+14*sm(.00000006,.000002,shift) : 29
+  const saccade=1-Math.exp(-min(adult?.06:.05,dt)*rate)
+  const speed=adult && shift>1e-10 ? min(saccade,.149*dt/Math.sqrt(shift)) : saccade
   iris.x+=dx*speed
   iris.y+=dy*speed
   const focus=adult ? 1-Math.exp(-dt*13) : saccade
   data.convergence.value+=(vergence-data.convergence.value)*focus
   if(adult){
+    // The upper lid trails upward pursuit and catches downward motion
+    // more quickly. Do not let the lid lag a newly visible distant face.
+    const lid=data.lidFollow
+    lid.value+=(iris.y-lid.value)*(nearEye ? (iris.y<lid.value?saccade:focus) : 1)
     // Reuse irradiance at the actor, including switches, local flames
     // and sky bounce. Pupils constrict faster than they adapt to darkness.
     const incident=g.mesh.material.userData.incident
@@ -690,7 +888,9 @@ function expressionPose(g,dt,d) {
       const {fill,local}=incident
       const lux=.213*fill.x+.715*fill.y+.072*fill.z+
         .38*(.213*local.x+.715*local.y+.072*local.z)
-      const radius=.488-.169*sm(.09,1.74,lux)-.025*data.convergence.value+.012*alarm
+      const response=sm(.09,1.74,lux)
+      const radius=.488-.169*response-.025*data.convergence.value
+        +.012*alarm+.005*emphasis-.006*anger
       pupil.value=T.MathUtils.damp(pupil.value,radius,radius<pupil.value?4.7:1.48,dt)
     }
   }
@@ -708,7 +908,11 @@ function expressionPose(g,dt,d) {
       (shift>11e-6 || (!mood && g.voice.y>.12)))g.blinkIn=g.blinkDuration
   g.blinkIn-=dt
   const blink=g.blinkIn/g.blinkDuration
-  g.blink.value=sm(0,.58,blink)*(1-sm(.67,1,blink))*(g.blinkDepth??1)
+  const depth=g.blinkDepth??1
+  // Quick descent and a slower, rounded opening. A partial blink
+  // reverses immediately rather than holding an occluded eyelid.
+  const release=adult ? (depth<1?.63:g.i?.60:.57) : .58
+  g.blink.value=sm(0,release,blink)*(1-sm(adult && depth<1?.63:.67,1,blink))*depth
   if(g.blinkIn<=0){
     g.blinkDuration=(adult ? (g.i?.159:.183) : .174)+eyeRandom(g)*.074
     g.blinkPair=!g.blinkPair && eyeRandom(g)<.082
@@ -1170,6 +1374,7 @@ async function prepare() {
       const mesh = model.getObjectByProperty('isSkinnedMesh', true)
       mesh.frustumCulled = false
       cabinSkin(mesh.material, null)
+      if(i===0)gl.initTexture(eyeAtlas())
       if(i<2)openLips(mesh,i)
       const high = mesh.geometry
       const {low,depthMesh}=guestGeometry(high,data,MeshoptDecoder)
@@ -2835,6 +3040,7 @@ export function resetFamily(){
     g.mesh.userData.gaze.value.set(0,0)
     g.mesh.userData.convergence.value=0
     g.mesh.userData.pupilRadius.value=.38
+    g.mesh.userData.lidFollow.value=0
     g.blink.value=0
     g.mesh.userData.expression.value.set(0,0,0,1)
     if(g.mesh.userData.mouth)poseMouth(g.mesh,g.voice,null)

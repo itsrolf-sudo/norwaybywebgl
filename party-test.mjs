@@ -503,6 +503,12 @@ if(scenario.seats){
  return
 }
 if(scenario.eyes){
+ // Close detail is a single mipmapped resource, shared across both
+ // adults and reused after a reset. The two vessel patterns differ.
+ const atlas=eyeAtlas(),pixels=atlas.image.data
+ assert.equal(eyeAtlas(),atlas)
+ assert(atlas.generateMipmaps && pixels.byteLength<=131072)
+ assert(pixels.some((b,j)=>j%4===2 && b!==pixels[j+1]))
  // Use the real head bind transforms and clips, with all actors forced into
  // the frustum to check the two floors in one simulation.
  camera.position.copy(world(-4.86,1.5,-2))
@@ -590,6 +596,25 @@ if(scenario.eyes){
      if(partial && g.blink.value>.91)full=true
    }
    assert(partial && full && convergence.value<near*.24)
+   // The lids trail vertical pursuit, settle into alignment and reset
+   // independently of the gesture and dialogue layers.
+   const {gaze,lidFollow}=g.mesh.userData
+   for(const sign of [-1,1]){
+     g.lookPoint.set(.07,.3*sign,.62).applyMatrix3(g.mesh.userData.headAxes).add(g.eyePosition)
+     const prior=lidFollow.value
+     step()
+     assert((gaze.value.y-lidFollow.value)*sign>0)
+     assert((lidFollow.value-prior)*sign>0)
+     for(let k=0;k<28;k++)step()
+     assert(sign*lidFollow.value>.002)
+     assert(abs(lidFollow.value-gaze.value.y)<.0002)
+   }
+   // No hidden facial work or stale lid offsets on returning to view.
+   const prior=lidFollow.value
+   expressionPose(g,dt,12)
+   assert.equal(lidFollow.value,prior)
+   expressionPose(g,dt,4.5)
+   assert.equal(lidFollow.value,gaze.value.y)
  }
  // Restoring this session must clear temporary gaze and blink state.
  resetFamily()
@@ -597,6 +622,7 @@ if(scenario.eyes){
    assert.equal(g.mesh.userData.gaze.value.lengthSq(),0)
    assert.equal(g.mesh.userData.convergence.value,0)
    assert.equal(g.mesh.userData.pupilRadius.value,.38)
+   assert.equal(g.mesh.userData.lidFollow.value,0)
    assert.equal(g.blink.value,0)
    assert.equal(g.voice.art.lengthSq(),0)
    assert.equal(g.voice.seconds,0)
