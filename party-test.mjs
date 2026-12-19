@@ -121,6 +121,8 @@ ${read('bang-weights')}
 const keyVisibility=""
 ${read("lid-depth")}
 ${read("lashes")}
+${read("fibre-roots")}
+${read("groom")}
 ${read("facial-detail")}
 ${read('family')}
 await prepare()
@@ -399,6 +401,58 @@ if(scenario.hair){
  for(const g of guests.slice(0,2)){
    const {locks}=g.hair,m=g.mesh,{position,skinWeight,skinIndex}=g.high.attributes
    assert.equal(locks.length,g.i?11:5)
+   // Raised strands share the scan palette and facial controls. No duplicate
+   // animation state, depth casting or strand work on the child guest.
+   assert.equal(guests[2].mesh.userData.fibres,undefined)
+   const strands=m.userData.fibres
+   assert.equal(strands.parent,m.parent)
+   assert.equal(strands.skeleton,m.skeleton)
+   assert.equal(strands.material.uniforms.hinge.value,m.userData.mouth.hinge)
+   assert.equal(strands.material.uniforms.expression,m.userData.expression)
+   assert.equal(strands.material.uniforms.muscles.value,m.userData.muscles)
+   assert.equal(strands.castShadow,false)
+   const geo=strands.geometry, attr=geo.attributes
+   const total=geo.index.count/12
+   assert(total>600 && total<1800)
+   assert.equal(attr.position.count,total*6)
+   const active=new Set()
+   let left=0,right=0,upperLip=0
+   for(let k=0;k<total*6;k+=6){
+     let weight=0
+     for(let slot=0;slot<4;slot++){
+       const w=attr.skinWeight.getComponent(k,slot)
+       weight+=w
+       if(w>0)active.add(strands.skeleton.bones[attr.skinIndex.getComponent(k,slot)].name)
+     }
+     assert(Math.abs(weight-1)<.0001)
+     const x=attr.position.getX(k)/64,y=attr.position.getY(k)/64
+     if(y>75 && y<96 && attr.tipData.getW(k)<125){
+       if(x<0)left++
+       else right++
+     }
+     if(y>6 && y<19 && Math.abs(x)<30)upperLip++
+   }
+   if(g.i){
+     assert(left>65 && right>65)
+     for(const k of [1,6,10])assert(active.has('Hair_'+k),'Missing lock '+k)
+   }else assert(upperLip>65)
+   const preview=new T.PerspectiveCamera(48,1.7,.055,60)
+   const visible=new T.Frustum().setFromProjectionMatrix(preview.projectionMatrix)
+   const target=new T.Vector3(0,0,-.3)
+   updateGroom(strands,target,preview,visible,1080)
+   assert(strands.visible && geo.drawRange.count===geo.index.count)
+   let prev=geo.index.count
+   for(const distance of [.7,1,1.4,1.9,2.4]){
+     target.z=-distance
+     updateGroom(strands,target,preview,visible,720)
+     assert(geo.drawRange.count<=prev && geo.drawRange.count%12===0)
+     prev=geo.drawRange.count
+   }
+   assert(!strands.visible)
+   target.z=.6
+   updateGroom(strands,target,preview,visible,1080)
+   assert(!strands.visible)
+
    // Both draw LODs share the same two alignment lanes. The hand tag is
    // disjoint from the welded scalp field and never extends into the eyes.
    const {scanPosition,scanNormal,normal}=g.high.attributes

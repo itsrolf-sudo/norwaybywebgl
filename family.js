@@ -1,3 +1,4 @@
+import { attachGroom, updateGroom } from './groom.js'
 import { facialMaps, skinMaterial, skinWrap } from './facial-detail.js'
 import { lidContour, lidSkin, attachLashes } from './lashes.js'
 import {bangWeights} from './bang-weights.js'
@@ -76,7 +77,11 @@ const faceMotion = `
 vec3 faceDelta=vec3(0.);
 crease=0.;
 oral=vec2(0.);
+#ifdef RAISED_FIBRE
+vec3 q=follicle.xyz*.001;
+#else
 vec3 q=position*unitScale-lips;
+#endif
 faceMM=q*1000.;
 float detail=expression.w;
 // Couple the hyoid lift to the swallow, below the mandibular hinge.
@@ -538,16 +543,21 @@ function speechMaterial(mesh, i, textures) {
     const head=mesh.skeleton.bones.find(b=>b.name==='Head')
     attachLashes(mesh,head,origin,sockets,lids,U)
   }
+  const pose={
+    speech:{value:voice}, press:voice.press, expression, gaze, blink,
+    mouthIds:{value:mouth?.ids||new T.Vector2()},hinge:{value:mouth?.hinge||new T.Vector4()},
+    aperture:{value:mouth?.aperture||new T.Vector4()},
+    lipLine:{value:lipLine}, nuance:{value:nuance}, muscles:{value:muscles}, articulation:{value:voice.art},
+    lips:{value:origin}, unitScale:{value:mesh.scale.x}, faceRig:{value:rig},affect,
+    sockets:{value:sockets}, lids:{value:lids}, irisTint:{value:iris},headAxes:{value:headAxes},convergence,
+    lidFollow
+  }
+  if(i<2 && direct && mesh.geometry.hasAttribute('scanPosition'))
+    attachGroom(mesh,i===1,U,pose,faceUniforms,faceMotion)
   material.onBeforeCompile = shader => {
     shade(shader)
-    Object.assign(shader.uniforms,{
-      speech:{value:voice}, press:voice.press, expression, gaze, blink,
-      mouthIds:{value:mouth?.ids||new T.Vector2()},hinge:{value:mouth?.hinge||new T.Vector4()},
-      aperture:{value:mouth?.aperture||new T.Vector4()},
-      lipLine:{value:lipLine}, nuance:{value:nuance}, muscles:{value:muscles}, articulation:{value:voice.art},
-      lips:{value:origin}, unitScale:{value:mesh.scale.x}, faceRig:{value:rig},affect,
-      sockets:{value:sockets}, lids:{value:lids}, irisTint:{value:iris},headAxes:{value:headAxes},convergence,
-      lidFollow,eyePigment:{value:eyeAtlas()},
+    Object.assign(shader.uniforms,pose,{
+      eyePigment:{value:eyeAtlas()},
       skinPatch:{value:textures.patch},follicles:{value:textures.fibres},skinRegions:{value:textures.regions},
       eyeLights:U.roomLights,eyeDay:U.skyRatio,
       eyeTime:U.tm,eyeHearth:U.fire2,pupilRadius,eyeSky:U.envMapLocal || {value:null}
@@ -1287,6 +1297,7 @@ function expressionPose(g,dt,d) {
   const data=g.mesh.userData, face=data.expression.value
   face.w=g.body.visible ? 1-sm(4.6,10.5,d) : 0
   if(!face.w){
+    if(data.fibres)data.fibres.visible=false
     if(data.lashes){
       data.lashes.visible=false
       data.lashes.material.uniforms.lag.value=0
@@ -1464,6 +1475,7 @@ function expressionPose(g,dt,d) {
     }
   }
   g.eyeTime=clock
+  if(data.fibres)updateGroom(data.fibres,g.eyePosition,camera,frustum,U.res?.value.y||1080)
   if(data.lashes){
     // The shader has already integrated away all subpixel coverage
     // beyond this range. Skip the draw on smaller viewports sooner.
