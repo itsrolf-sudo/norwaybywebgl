@@ -62,6 +62,7 @@ const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),sm=(a,b,x)=>clamp((x-a)/(b-a)
 const navigation=(()=>{${nav};return navigation})()
 let mealDriver
 const guestBreath=()=>noop,cabinSkin=noop,walkSound=noop,voicePose=()=>0,advanceEvening=noop,playDisposal=noop,dine=(...args)=>{assert(!party.replying);mealDriver?.(...args)},servingDialogue=()=>noop,guestGlassEmpty=()=>outOfWine,wineExhausted=()=>outOfWine
+const speakerTime=()=>speakerOn ? clock-200+(scenario.on?32.85:0) : 0
 let speakerOn=scenario.on,speakerStops=0,starts=0
 const toggleSpeaker=()=>{
  if(speakerOn){speakerOn=false;speakerStops++;return}
@@ -110,7 +111,14 @@ for(const g of guests){
  g.p.copy(g.seat);g.p.y=g.anchor.y
  if(g.i!==2){
   g.returning=true
-  g.meal={arms:g.performArms.map(joints=>({joints})),done:true,wineOnly:true,spine:g.model.getObjectByName('Spine'),morsel:new T.Mesh()}
+  g.meal={arms:g.performArms.map((joints,j)=>{
+    const fingers=['Index','Middle','Ring','Pinky','Thumb'].flatMap(d=>[1,2,3].map(n=>{
+      const bone=g.model.getObjectByName((j?'Right':'Left')+'Hand'+d+n)
+      g.pose.push({bone,rotation:bone.quaternion.clone()})
+      return [bone]
+    }))
+    return {joints,fingers}
+  }),done:true,wineOnly:true,spine:g.model.getObjectByName('Spine'),morsel:new T.Mesh()}
  }
 }
 // Check the layered pose on the actual rigs during walking, standing, stairs,
@@ -571,6 +579,8 @@ const dt=scenario.dt,player=point(-2.7,-.65)
 camera.position.copy(world(player.x,1.65,player.z))
 camera.lookAt(world(1,1,-1))
 const reactionsSeen=[0,0,0]
+const danceRange=[new T.Box3(),new T.Box3()]
+let caughtBeat=false,question=false,watchedA9=false,watchedMan=false
 let slide=0,start,off=false,watched=false,closest=10
 partyProgress(true,false)
 await scenario.ready
@@ -595,6 +605,30 @@ for(let frame=0;frame<140/dt;frame++){
    return
  }
  if(now==='LEAVING')assert(speakerLocked())
+ const woman=guests[1]
+ if(woman.stopAt!=null && woman.watch==='watch' && woman.body.visible){
+   const elapsed=clock-woman.stopAt
+   if(elapsed>.08 && elapsed<.39){
+     caughtBeat ||= woman.sway>.1 && woman.surprise>.4
+     watchedA9 ||= woman.lookPoint.distanceTo(instrument)<.001
+   }
+   if(woman.protest>.9){
+     question ||= woman.dismay>.55 && woman.hands>.9
+     if(party.stoppedByMan)watchedMan ||= woman.lookPoint.distanceTo(guests[0].eyePosition)<.02
+     else assert(woman.lookPoint.distanceTo(instrument)<.001)
+   }
+ }
+ for(let i=0;i<2;i++){
+   const guest=guests[i]
+   if(!(guest.sway>.9 && guest.watch==='watch' && guest.body.visible && party.dancing()))continue
+   assert(abs(guest.musicBeat-(speakerTime()-.12)*128/60)<.01)
+   danceRange[i].expandByPoint(guest.model.position)
+   if(guest.rest>.999)for(let j=0;j<2;j++){
+     const foot=guest.body.worldToLocal(guest.legs[j][2].getWorldPosition(new T.Vector3()))
+     const neutral=new T.Vector3((j?-.135:.135)*guest.scale,guest.soles[j],(j?-.06:.06)*guest.scale)
+     assert(foot.distanceTo(neutral)<.006,'dance foot drift '+foot.distanceTo(neutral))
+   }
+ }
  if(guests[0].tap>=.68 && guests[0].tap<.76){
    const wrist=guests[0].meal.arms[1].joints[2].getWorldPosition(new T.Vector3())
    assert(wrist.distanceTo(world(3.90,1.20,-.86))<.14)
@@ -643,7 +677,12 @@ assert.equal(party.state,'COMPLETED')
 if(scenario.duration<9 || scenario.early)assert(!events.some(e=>e[1]===23))
 if(party.exited)assert.deepEqual(events.filter(e=>e[1]===32).map(e=>e[2]),[[0,1]])
 if(scenario.duration>24){
- assert(watched && !off)
+ assert(watched && !off && party.stoppedByMan)
+ assert(caughtBeat && question && watchedA9 && watchedMan,'missing stop reaction '+[caughtBeat,question,watchedA9,watchedMan])
+ for(const range of danceRange){
+   const span=range.getSize(new T.Vector3())
+   assert(span.x>.06 && span.y>.025,'weight shift '+span.toArray())
+ }
  assert(reactionsSeen.every(v=>v>.5),String(reactionsSeen))
  assert(guests[0].anger>.4 && guests.every(g=>g.hands<.01))
  assert.equal(speakerStops,1)
@@ -693,6 +732,7 @@ if(scenario.duration===38){
 assert.equal(titles,scenario.duration===38?1:0)
 resetFamily()
 assert.equal(cancelled,titles)
+assert(!party.stoppedByMan && guests.every(g=>!g.hands && !g.sway && !g.stopAt && !g.dismay))
 assert.equal(party.state,'WAITING_FOR_TROLL')
 `,
 )

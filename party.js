@@ -160,7 +160,7 @@ export function poseSanta(g, dt, clock, frustum) {
 }
 
 export function christmasVisit() {
-  let exited = false, replying = false, insideTime = 0, sent = false
+  let exited = false, replying = false, insideTime = 0, sent = false, stoppedByMan = false
   let state = 'WAITING_FOR_TROLL',
     pending,
     rig,
@@ -247,7 +247,10 @@ export function christmasVisit() {
     if (dancing() && man.watch==='speaker' && !man.waitingPath && !man.route.length &&
         Math.sin(man.yaw)>.98 && Math.hypot(man.p.x-3.32,man.p.z+1.12)<.21) {
       man.tap=(man.tap||0)+dt
-      if(man.tap>=.68)toggleSpeaker(world(4.06,.578*a9Scale-.0015,-1.12))
+      if(man.tap>=.68){
+        stoppedByMan=true
+        toggleSpeaker(world(4.06,.578*a9Scale-.0015,-1.12))
+      }
     }
     if (state !== 'LEAVING' && (speakerStops !== stops || (state === 'DANCING' && !speakerOn))) {
       // Reverse a partial reach if the player got there first.
@@ -326,6 +329,8 @@ export function christmasVisit() {
     spawn,
     tick,
     dancing,
+    get interventionIn() { return 25-insideTime },
+    get stoppedByMan() { return stoppedByMan },
     get locked() {
       return state==='LEAVING' || (!!santa?.active && speakerStops!==stops)
     },

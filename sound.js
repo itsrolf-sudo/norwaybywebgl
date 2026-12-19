@@ -327,6 +327,7 @@ export function runningWater(position, id, spa=false) {
 let player, speakerConnected=false
 export let speakerOn = false
 export let speakerStops = 0
+export function speakerTime() { return player?.currentTime || 0 }
 export function toggleSpeaker(position) {
   if (!ctx) init()
   if (!speakerConnected) {
