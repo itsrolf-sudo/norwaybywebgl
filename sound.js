@@ -2,7 +2,7 @@ import {showLine,clearLine} from './subtitles.js'
 import { wineAudio } from './wine-audio.js'
 import { intensity } from './wine-vision.js'
 let updateHearing
-import { speech } from './speech.js'
+import { speech, delivery } from './speech.js'
 import { fires } from './effects.js'
 import { V, U, camera } from './main.js'
 let music, soundtrack, musicBus,
@@ -581,7 +581,8 @@ export function preloadVoices() {
       if (!response.ok) throw Error('Missing guest voice ' + i)
       const audio = await ctx.decodeAudioData(await response.arrayBuffer())
       const envelope = Uint8Array.from(atob(speech[i]), c => c.charCodeAt(0))
-      return { audio, envelope }
+      const performanceKeys = delivery[i] ? Uint8Array.from(atob(delivery[i]), c => c.charCodeAt(0)) : null
+      return { audio, envelope, performanceKeys }
     } catch (e) {
       console.warn(e)
       return null
@@ -625,9 +626,17 @@ export function voicePose(g) {
     const room=Math.max(0,Math.min(1,.5-g.p.z*.65))
     speaking.wet.gain.setTargetAtTime(.016+.089*room,ctx.currentTime,.09)
   }
-  const f = (ctx.currentTime - start) * 50
+  const art = g.voice.art
+  const seconds = ctx.currentTime - start
+  if (art) {
+    art.setScalar(0)
+    g.voice.seconds = Math.max(0,seconds)
+  }
+  const f = seconds * 50
   if (f < 0 || f >= envelope.length / 4 - 1) return 0
   const k = Math.floor(f), offset = 4 * k, t = f - k
+  if (art && speaking.performanceKeys)
+    sampleDelivery(art, speaking.performanceKeys, k * 2, t)
   g.voice.press.value = sample(envelope, offset + 3, t)
   g.voice.z = sample(envelope, offset + 1, t)
   g.voice.w = sample(envelope, offset + 2, t)
@@ -644,6 +653,15 @@ function sample(data, k, t) {
   const enter=before*d>0 ? 2*before*d/(before+d) : 0
   const leave=after*d>0 ? 2*after*d/(after+d) : 0
   return (a+t*(enter+t*(3*d-2*enter-leave+t*(enter+leave-2*d))))/255
+}
+
+// Decode adjacent pairs directly into the speaker's persistent uniform.
+// The same audio cursor drives articulation and accents, including dropped frames.
+function sampleDelivery(out, data, k, t) {
+  const a=data[k], b=data[k+2], c=data[k+1], d=data[k+3]
+  const u=1-t
+  out.set(((a>>4)*u+(b>>4)*t)/15, ((a&15)*u+(b&15)*t)/15,
+          ((c>>4)*u+(d>>4)*t-7)/7, ((c&15)*u+(d&15)*t)/15)
 }
 
 async function line(guest, index, delay) {
@@ -678,7 +696,7 @@ async function line(guest, index, delay) {
   pan.connect(room).connect(wet).connect(master)
   const start = ctx.currentTime + delay
   guest.talking = index
-  speaking = { guest, source, pan, start, wet, callGain, departureAir, envelope: clip.envelope }
+  speaking = { guest, source, pan, start, wet, callGain, departureAir, envelope: clip.envelope, performanceKeys: clip.performanceKeys }
   voicePose(guest)
   if (DEBUG) console.log('guest-line', index, start, clip.audio.duration, guest.p.z, guest.settle)
   try {

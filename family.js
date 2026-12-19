@@ -44,13 +44,54 @@ const point = (x, z, y = 0) => new T.Vector3(x, y, z)
 // metres in the original bind pose. Skinning then carries the entire result.
 const mouthHeight = [1.692,1.685,1.656]
 const mouthDepth = [.122,.134,.112]
+const mouthX = [0,.00445,0]
+// Reconcile split normals on skin at coincident UV boundaries before
+// the first upload. Both LODs share these attributes. Exclude the hair,
+// ears and collar, and never weld the UVs, indices or weights.
+function smoothFacialNormals(mesh,i){
+  const {position:p,normal:n}=mesh.geometry.attributes
+  const scale=mesh.scale.x
+  const columns=new Map()
+  const y0=mouthHeight[i]-mesh.position.y
+  const z0=mouthDepth[i]-mesh.position.z
+  // The shipped GLBs use unnormalized 16-bit positions. The packed
+  // coordinate fits exactly in a JS number, including all three axes.
+  for(let k=0;k<p.count;k++){
+    const y=p.getY(k)*scale-y0
+    if(y<-.044 || y>.108)continue
+    const z=p.getZ(k)*scale-z0
+    if(z<-.058)continue
+    const x=abs(p.getX(k)*scale+mesh.position.x-mouthX[i])
+    if(x>.061 || x>.05 && y>.07)continue
+    const key=p.getX(k)+65536*(p.getY(k)+65536*p.getZ(k))
+    const first=columns.get(key)
+    if(first===undefined)columns.set(key,k)
+    else if(typeof first==='number')columns.set(key,[first,k])
+    else first.push(k)
+  }
+  const mean=new T.Vector3(),axis=new T.Vector3()
+  for(const group of columns.values()){
+    if(typeof group==='number')continue
+    mean.setScalar(0)
+    for(const k of group)mean.add(axis.fromBufferAttribute(n,k))
+    if(mean.lengthSq()<.1*group.length*group.length)continue
+    mean.normalize()
+    for(const k of group){
+      axis.fromBufferAttribute(n,k)
+      const w=sm(-.24,.37,axis.dot(mean))
+      axis.lerp(mean,w).normalize()
+      n.setXYZ(k,axis.x,axis.y,axis.z)
+    }
+  }
+}
 const faceUniforms = `
 uniform vec4 speech, faceRig, expression;
 uniform vec3 lips;
 uniform vec4 sockets, lids;
 varying vec3 faceMM;
 uniform vec2 gaze;
-uniform float unitScale, blink, press, cornerRise;
+uniform float unitScale, blink, press;
+uniform vec4 lipLine, muscles, articulation;
 varying float crease;
 `
 const faceMotion = `
@@ -73,12 +114,27 @@ if(detail>0. && abs(q.x)<.069 && q.y>-.088 && q.y<.113 && q.z>-.074){
     float shut=blink+(1.-blink)*expression.z;
     faceDelta.y+=lid*(.24*gaze.y-.00033*shut*clamp(eye.y+1.2,-3.,5.));
     float arch=mask*(1.-smoothstep(4.,14.,abs(eye.y-17.)));
-    faceDelta.y+=arch*brow*(.0017-.00061*smoothstep(-5.,13.,sign(q.x)*eye.x));
-    faceDelta.x+=arch*q.x*.019*min(0.,brow);
+    if(lipLine.w>0.){
+      // AU1/2 inner and outer brow lift, AU4 knit, AU6 cheek lift.
+      float outside=smoothstep(-11.,12.,sign(q.x)*eye.x);
+      float lift=brow+sign(q.x)*muscles.x*(.45+.55*outside);
+      float field=detail*smoothstep(-56.,-28.,faceMM.z)*(1.-smoothstep(.44,1.85,abs(eye.x)/lids.x));
+      float forehead=field*(1.-smoothstep(14.,29.,abs(eye.y-17.)));
+      faceDelta.y+=forehead*(.00066*lift+.00042*muscles.x*sign(q.x));
+      faceDelta.y+=field*(1.-smoothstep(3.,15.,abs(eye.y-17.)))*(.00148*lift-.00082*outside*brow);
+      faceDelta.x-=arch*q.x*.019*muscles.w*(1.-outside);
+      float lower=mask*(1.-smoothstep(4.,14.,abs(eye.y+9.)));
+      faceDelta.y+=lower*.00115*muscles.y;
+      faceDelta.z+=lower*.00067*muscles.y;
+    }else{
+      faceDelta.y+=arch*brow*(.0017-.00061*smoothstep(-5.,13.,sign(q.x)*eye.x));
+      faceDelta.x+=arch*q.x*.019*min(0.,brow);
+    }
   }
   if(q.y<.056){
     float width=x/faceRig.x;
-    float seam=q.y-cornerRise*smoothstep(.42,1.15,width);
+    float seam=q.y-.001*(lipLine.x+lipLine.y*smoothstep(.08,.46,width)
+                         +lipLine.z*smoothstep(.42,1.15,width));
     float lip=(1.-smoothstep(.54,1.42,width))*(1.-smoothstep(.003,.019,abs(seam)));
     float jaw=(1.-smoothstep(-.012,.003,seam))*smoothstep(-.088,-.044,q.y);
     float open=speech.x*jaw*(1.-smoothstep(.75,1.65,width));
@@ -103,6 +159,21 @@ if(detail>0. && abs(q.x)<.069 && q.y>-.088 && q.y<.113 && q.z>-.074){
     // On F/V the lower lip tucks back. M/B/P meet with a slight purse.
     shift.z=lip*(.0039*roundLip-.00086*spread+.00065*press-.003*seal*(1.-upper));
     shift.z+=cheek*(.00069*speech.y+.00055*smile);
+    if(lipLine.w>0.){
+      // The side excursion follows the mandible. Keep the upper lip and
+      // nose rooted and ease the chin displacement into the underside.
+      float chin=jaw*(1.-smoothstep(.8,1.74,width));
+      shift.x+=chin*muscles.z*.00145;
+      shift.y-=chin*speech.x*.00125;
+      shift.z+=chin*(.00079*press-.00054*speech.x);
+      float lift=muscles.y+.16*muscles.x*sign(q.x);
+      shift.y+=cheek*.00115*lift+corner*.0009*(smile+.35*lift);
+      shift.x+=corner*q.x*(.036*smile-.012*muscles.w);
+      shift.z+=cheek*.00088*lift;
+      // Independent upper lip elevation and lower-lip contact on F/V.
+      shift.y+=lip*(.00096*upper*(spread+speech.x)+.00072*(1.-upper)*articulation.y);
+      shift.z-=lip*(1.-upper)*articulation.y*.00092;
+    }
     faceDelta+=front*shift;
     crease=front*lip*(1.-smoothstep(.0005,.0038,abs(seam)))*(.57*speech.x+.06*press);
   }
@@ -116,25 +187,85 @@ varying vec3 faceMM;
 uniform vec4 sockets, lids, irisTint, expression;
 uniform mat3 headAxes;
 uniform vec2 gaze;
-uniform float blink, convergence;
+uniform float blink, convergence, press;
+uniform vec4 lipLine, speech, articulation, muscles;
+`
+// The scans have no oral cavity. Evaluate the opening in undeformed head
+// coordinates, then project the recessed surfaces along the viewing ray.
+// Light the result through the same PBR pass as the surrounding skin.
+const oralMaterial = `
+if(lipLine.w>0. && eyeDetail>0. && abs(faceMM.y)<10. && abs(faceMM.x)<lipLine.w && faceMM.z>-31.){
+  float width=abs(faceMM.x)/lipLine.w;
+  float seam=faceMM.y-lipLine.x-lipLine.y*smoothstep(.08,.46,width)
+                        -lipLine.z*smoothstep(.42,1.15,width);
+  float roundness=speech.z;
+  float fv=articulation.y;
+  float tongue=articulation.x;
+  float contact=1.-smoothstep(.48,.82,press);
+  float opening=contact*(2.68*speech.x+.32*speech.w+.36*tongue+.55*fv+.69*roundness);
+  float radius=.80+.13*speech.w-.39*roundness-.12*fv;
+  float curve=width/max(.29,radius);
+  float shape=max(0.,1.-curve*curve);
+  float top=opening*shape*.72;
+  float bottom=-opening*shape*1.28;
+  float edge=min(top-seam,seam-bottom);
+  float aa=.18+.43*pixelWidth;
+  float coverage=eyeDetail*smoothstep(-aa,aa,edge)*smoothstep(.01,.44,opening*shape);
+  if(coverage>.001){
+    mat3 basis=mat3(viewMatrix)*headAxes;
+    vec3 view=normalize(vViewPosition)*basis;
+    vec2 ray=view.xy/max(.46,view.z);
+    // Upper incisors follow the skull. Lower lip rises to their edge
+    // during labiodental contact. Keep enamel shaded at the corners.
+    float u=faceMM.x-2.6*ray.x;
+    float v=seam-1.32*ray.y;
+    float arch=1.-smoothstep(6.,.70*lipLine.w,abs(u));
+    float between=abs(fract(u/7.7+.5)-.5);
+    float notch=1.-smoothstep(.005,.056+.031*pixelWidth,between);
+    float ridge=.14+.29*(1.-arch)+.76*roundness-.55*fv-.25*speech.w+.19*notch;
+    float enamel=smoothstep(ridge-aa,ridge+aa,v)*arch;
+    float back=smoothstep(.04,.71,view.z)*(1.-.81*roundness);
+    float tip=bottom+.17*opening+1.17*tongue+.1*speech.x-.21*abs(u)*width;
+    float dorsum=1.-smoothstep(tip-aa,tip+aa,seam-2.25*ray.y);
+    vec3 tissue=mix(vec3(.019,.004,.004),vec3(.15,.034,.029),
+                    dorsum*back*(.31+.69*arch));
+    vec3 ivory=vec3(.56,.48,.39)*(1.-.16*notch);
+    float occlusion=(.29+.71*smoothstep(.0,1.67,edge))*(.5+.5*shape);
+    vec3 interior=mix(tissue,ivory,enamel*back)*occlusion;
+    material.diffuseColor=mix(material.diffuseColor,interior,coverage);
+    material.specularColor*=1.-coverage*.89;
+    material.roughness=mix(material.roughness,.48,coverage);
+    normal=normalize(mix(normal,basis*normalize(vec3(.029*u,-.11,1.)),coverage*.84));
+  }
+}
 `
 const eyeMaterial = `
 vec2 orbit=faceMM.xy-(faceMM.x<0.?sockets.xy:sockets.zw);
 float eyeDetail=expression.w;
 float pixelWidth=clamp(fwidth(faceMM.y),.18,2.4);
-if(eyeDetail>0. && faceMM.z>-52. && faceMM.z<0. && abs(orbit.x)<lids.x*1.15 && abs(orbit.y)<12.){
+if(eyeDetail>0. && faceMM.z>-52. && faceMM.z<0. && abs(orbit.x)<lids.x*1.35 && abs(orbit.y)<14.){
   float side=sign(faceMM.x);
   float x=side*orbit.x/lids.x;
   float arch=max(0.,1.-x*x);
   float closeLid=mix(blink,1.,expression.z);
   float rest=lids.w*x-.95*x*x;
-  float seam=rest-1.65*arch;
-  float upper=mix(rest+lids.y*arch*(1.+.16*x),seam,closeLid);
-  float lower=mix(rest-lids.z*arch*(1.-.15*x),seam,closeLid);
+  // Follow vertical pursuit with a little more travel in the upper lid.
+  float pursuit=lipLine.w>0. ? gaze.y*1000.*arch : 0.;
+  float seam=rest-1.65*arch+.2*pursuit;
+  float upper=mix(rest+lids.y*arch*(1.+.16*x)+.29*pursuit,seam,closeLid);
+  float lower=mix(rest-lids.z*arch*(1.-.15*x)+.09*pursuit,seam,closeLid);
   float edge=min(upper-orbit.y,orbit.y-lower);
   float feather=.34+.51*pixelWidth;
   float rim=1.-smoothstep(.91,1.10,abs(x));
   float region=eyeDetail*rim*smoothstep(-52.,-33.,faceMM.z)*(1.-smoothstep(-8.,0.,faceMM.z));
+  if(lipLine.w>0.){
+    // Smooth the specular break along the scanned lid folds. Use the same
+    // head-space curvature through the blink, including the lower lid.
+    float fold=(1.-smoothstep(.84,1.35,abs(x)))*(1.-smoothstep(6.,14.,abs(orbit.y)));
+    float blendLid=fold*eyeDetail*smoothstep(-52.,-34.,faceMM.z);
+    vec3 lidNormal=mat3(viewMatrix)*headAxes*vec3(orbit.x*.027,orbit.y*.021,1.);
+    normal=normalize(mix(normal,lidNormal,.76*blendLid));
+  }
   float wet=region*smoothstep(-feather,feather,edge)*(1.-smoothstep(.76,.99,closeLid));
   // Recover lid colour over the part of the original iris covered by a
   // blink. Keep the original lash line, skin relief and brows outside it.
@@ -149,6 +280,10 @@ if(eyeDetail>0. && faceMM.z>-52. && faceMM.z<0. && abs(orbit.x)<lids.x*1.15 && a
     vec2 aim=gaze*1000.-vec2(side*convergence,-.56);
     // Small parallax between the curved tear film and the recessed iris.
     vec2 iris=orbit-aim+view.xy*1.05;
+    if(lipLine.w>0.){
+      // Perspective foreshortening and a recessed limbus at oblique angles.
+      iris+=view.xy*dot(iris,view.xy)*.19;
+    }
     float r=length(iris)/irisTint.a;
     float aa=feather/irisTint.a;
     float angle=atan(iris.y,iris.x+.0001);
@@ -170,27 +305,47 @@ if(eyeDetail>0. && faceMM.z>-52. && faceMM.z<0. && abs(orbit.x)<lids.x*1.15 && a
     // Tear-film Fresnel F0 and a footprint-filtered microfacet highlight.
     material.specularColor=mix(material.specularColor,vec3(.021)*(.63+.37*shadow),wet);
     material.roughness=mix(material.roughness,.225+.087*pixelWidth,wet);
+    vec3 reflection=reflect(-normalize(vViewPosition),cornea);
+    if(lipLine.w>0.){
+      float water=1.-smoothstep(.11,.42+.52*pixelWidth,orbit.y-lower);
+      float tear=wet*water*(1.-smoothstep(.4,1.9,pixelWidth));
+      material.roughness-=tear*.061;
+      material.diffuseColor*=1.-.18*wet*(1.-smoothstep(.05,.91,upper-orbit.y));
+      // Broad reflection of the local emitter and lower tear meniscus.
+      float alignment=max(0.,dot(reflection,mat3(viewMatrix)*actorDirection));
+      float catchlight=pow(alignment,48.)*(.012+.032*tear);
+      reflectedLight.indirectSpecular+=actorRadiance*(wet*shadow*catchlight);
+    }
     // Low-frequency sky and room reflection. Use the guest's incident
     // irradiance and the reflected elevation, including dim rooms.
-    vec3 reflection=reflect(-normalize(vViewPosition),cornea);
     float sky=smoothstep(-.15,.8,dot(reflection,viewMatrix[1].xyz));
     reflectedLight.indirectSpecular+=actorAmbient*(wet*shadow*(.0012+.0076*sky));
   }
 }
 `
 function speechMaterial(mesh, i) {
+  if(i<2)smoothFacialNormals(mesh,i)
+  // Both LODs of each guest are closed surfaces. Cull the inner faces
+  // before the skin shader runs and keep a single shared shader variant.
+  mesh.material.side=T.FrontSide
   const voice = new T.Vector4(0,0,0,0)
   voice.press = { value: 0 }
+  voice.art = new T.Vector4(0,0,0,0)
+  voice.seconds = 0
+  const muscles=mesh.userData.muscles=new T.Vector4(0,0,0,0)
+  // Centre height, Cupid's bow, corner drop and adult half-width, in mm.
+  const lipLine=[new T.Vector4(-.5,.23,-1.42,32),new T.Vector4(1.7,.85,-4.17,27),
+    new T.Vector4(0,0,1.8,0)][i]
   const gaze = mesh.userData.gaze = { value: new T.Vector2() }
   const blink = mesh.userData.blink = { value: 0 }
   const expression = mesh.userData.expression = { value: new T.Vector4(0,0,0,1) }
   const material = mesh.material
   const shade = material.onBeforeCompile
-  const origin = new T.Vector3(0,mouthHeight[i],mouthDepth[i]).sub(mesh.position)
+  const origin = new T.Vector3(mouthX[i],mouthHeight[i],mouthDepth[i]).sub(mesh.position)
   // Half width, hinge elevation, setback, maximum opening in radians.
-  const rig = [new T.Vector4(.032,.033,.099,.076),new T.Vector4(.023,.028,.088,.069),
+  const rig = [new T.Vector4(.032,.033,.099,.076),new T.Vector4(.027,.028,.088,.069),
     new T.Vector4(.023,.026,.083,.074)][i]
-  const sockets = [new T.Vector4(-36.6,67.9,36.2,68.6),new T.Vector4(-29.6,68.9,38.5,69.3),
+  const sockets = [new T.Vector4(-36.6,67.9,36.2,68.6),new T.Vector4(-34.05,68.9,34.05,69.3),
     new T.Vector4(-42,81.4,42,81.3)][i]
   // Half-width, upper and lower excursion, canthus slope.
   const lids = [new T.Vector4(16.1,5.05,4.7,-.55),new T.Vector4(14.0,4.05,3.43,.48),
@@ -203,7 +358,7 @@ function speechMaterial(mesh, i) {
     shade(shader)
     Object.assign(shader.uniforms,{
       speech:{value:voice}, press:voice.press, expression, gaze, blink,
-      cornerRise:{value:i===0 ? -.0016 : .0018},
+      lipLine:{value:lipLine}, muscles:{value:muscles}, articulation:{value:voice.art},
       lips:{value:origin}, unitScale:{value:mesh.scale.x}, faceRig:{value:rig},
       sockets:{value:sockets}, lids:{value:lids}, irisTint:{value:iris},headAxes:{value:headAxes},convergence
     })
@@ -211,7 +366,7 @@ function speechMaterial(mesh, i) {
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n'+faceMotion)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed+=faceDelta/unitScale;')
     shader.fragmentShader = eyeUniforms+'varying float crease;\n'+shader.fragmentShader
-      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n'+eyeMaterial)
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n'+eyeMaterial+oralMaterial)
       .replace(
       '#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse*=1.-crease;')
   }
@@ -317,15 +472,62 @@ function expressionPose(g,dt,d) {
   const data=g.mesh.userData, face=data.expression.value
   face.w=g.body.visible ? 1-sm(4.6,10.5,d) : 0
   if(!face.w)return
+  const adult=g.i<2
   const mood=moods[g.talking]
   const energy=g.voice.y
+  const art=g.voice.art
   const emphasis=mood ? sm(0,.28,energy)*(.51+.49*energy) : 0
   const reaction=g.watch==='watch'?.23:g.glance*.091
-  const smile=mood ? mood[0]*emphasis : reaction
-  const brow=mood ? mood[1]*emphasis : reaction+.07*sin(clock*1.07+g.i)
+  let smile=mood ? mood[0]*emphasis : reaction
+  let brow=mood ? mood[1]*emphasis : reaction+.07*sin(clock*1.07+g.i)
   const ease=1-Math.exp(-dt*9)
-  face.x+=(smile-face.x)*ease
-  face.y+=(brow-face.y)*ease
+  if(adult){
+    // Fast articulators are tied to the audio clock. Slower muscle groups
+    // have different attack/release rates and persist across syllables.
+    const m=data.muscles
+    const partner=guests[1-g.i]
+    const response=moods[partner.talking]
+    const listening=!mood && response && !g.watch && distance(partner.p,g.p)<4
+    const attending=listening ? partner.voice.art.w : 0
+    const side=g.i ? 1 : -1
+    const breath=sin(clock*(g.i?1.86:1.66)+g.i*2.3)
+    const accent=art.w
+    const pitch=art.z
+    const stress=mood ? max(emphasis,.91*accent) : 0
+    const tension=mood ? max(0,-mood[1])*stress : 0
+    const laugh=mood ? max(0,mood[0])*stress : 0
+    if(mood){
+      // Warmth and frustration modulate different groups. Let the
+      // intonation lead the brows while the lips finish a closure.
+      smile=mood[0]*(.59*emphasis+.41*accent)
+      brow=mood[1]*stress+.33*pitch+.17*accent*(1-tension)
+      // Performance beats in the longer lines follow actual playback.
+      // Surprise gives way to anger, and the polite farewell turns stern.
+      const sec=g.voice.seconds
+      if(g.talking===27)brow+=1.47*(1-sm(.46,1.05,sec))*stress
+      if(g.talking===36){
+        const farewell=1-sm(1.15,1.72,sec),stern=sm(7.9,8.65,sec)
+        smile+=(.64*farewell-.48*stern)*stress
+        brow-=(.51*stern-.14*farewell)*stress
+      }
+      if(g.talking===33)brow+=.52*stress*sm(2.29,2.62,sec)*(1-sm(3.65,4.16,sec))
+    }else if(listening){
+      smile+=max(-.17,response[0]*.34)*attending
+      brow+=.25*attending+.095*max(0,-response[0])
+    }
+    const chewing=!mood && g.meal && !g.meal.done && !g.meal.paused && !g.meal.sip && g.meal.t>3.5
+    const excursion=chewing ? .5*sin(g.meal.t*(g.i?12:13)+g.meal.food) :
+      energy*(.37*side+.43*pitch+.26*sin(clock*4.11+side))*(1-g.voice.press.value)
+    const asym=side*(.06*breath+(.22+.14*side)*pitch+.21*accent+.22*attending)
+    m.x+=(asym-m.x)*ease
+    m.y+=((.69*laugh+.34*max(0,smile)+.17*tension)-m.y)*(1-Math.exp(-dt*6.1))
+    m.z+=(excursion-m.z)*(1-Math.exp(-dt*14))
+    m.w+=(tension-m.w)*ease
+    smile+=.025*breath
+    brow+=.045*sin(clock*.84+g.i*3)
+  }
+  face.x+=(clamp(smile,-.9,.85)-face.x)*(adult ? 1-Math.exp(-dt*6.7) : ease)
+  face.y+=(clamp(brow,-.91,1)-face.y)*ease
 
   // Work in the animated head frame after final neck and dining poses.
   // This also keeps the optical normals aligned through yaw, pitch and roll.
@@ -348,6 +550,20 @@ function expressionPose(g,dt,d) {
     vertical+=(clamp(y*lever,-.00265,.00245)-vertical)*w
     vergence=min(.69,lever*30)*w
   }
+  // Alternate between the listener's eyes and, occasionally, the moving
+  // lips. The gaze remains binocular and the neck keeps a stable target.
+  if(adult && g.focusWeight>.7 && (mood || guests[1-g.i].talking!=null)){
+    const partner=guests[1-g.i]
+    if(g.lookPoint.distanceToSquared(partner.eyePosition)<.009){
+      if(clock>=g.fixUntil){
+        g.focusSide=eyeRandom(g)<.5 ? 1 : -1
+        g.readLips=!mood && eyeRandom(g)<.23
+      }
+      const lever=.0118/max(.6,g.eyePosition.distanceTo(g.lookPoint))
+      horizontal+=lever*.032*(g.focusSide||0)
+      if(g.readLips)vertical-=lever*.066
+    }
+  }
   // Brief fixation shifts, tiny corrections between them and occasional
   // double blinks. No timers survive a reset or run while out of view.
   if(clock>=g.fixUntil){
@@ -361,17 +577,25 @@ function expressionPose(g,dt,d) {
     g.microX=(eyeRandom(g)-.5)*.00023
     g.microY=(eyeRandom(g)-.5)*.00015
   }
-  const saccade=1-Math.exp(-min(.05,dt)*29)
+  const saccade=1-Math.exp(-min(.05,dt)*(adult ? (g.i?32:28) : 29))
   const iris=data.gaze.value
-  iris.x+=(horizontal+g.fixX+g.microX-iris.x)*saccade
-  iris.y+=(vertical+g.fixY+g.microY-iris.y)*saccade
+  const dx=clamp(horizontal+g.fixX+g.microX,-.00495,.00495)-iris.x
+  const dy=clamp(vertical+g.fixY+g.microY,-.0032,.0032)-iris.y
+  const shift=dx*dx+dy*dy
+  const speed=adult && shift>8e-6 ? min(saccade,.0028/Math.sqrt(shift)) : saccade
+  iris.x+=dx*speed
+  iris.y+=dy*speed
   data.convergence.value+=(vergence-data.convergence.value)*saccade
   face.z=.15*max(0,face.x)+.17*max(0,-face.y)+.14*sm(.0003,.0027,-iris.y)
+  // Sometimes bring a due blink forward into a large gaze shift or
+  // the gap after a reply. Preserve the refractory period and paired blink.
+  if(adult && !g.blinkPair && g.blinkIn>g.blinkDuration && g.blinkIn<.85 &&
+      (shift>11e-6 || (!mood && g.voice.y>.12)))g.blinkIn=g.blinkDuration
   g.blinkIn-=dt
   const blink=g.blinkIn/g.blinkDuration
   g.blink.value=sm(0,.58,blink)*(1-sm(.67,1,blink))
   if(g.blinkIn<=0){
-    g.blinkDuration=.174+eyeRandom(g)*.074
+    g.blinkDuration=(adult ? (g.i?.159:.183) : .174)+eyeRandom(g)*.074
     g.blinkPair=!g.blinkPair && eyeRandom(g)<.082
     g.blinkIn=g.blinkDuration+(g.blinkPair?.15:1.77+eyeRandom(g)*3.68)
   }
@@ -551,7 +775,7 @@ async function prepare() {
       const side = place?.side
       const seat = place ? point(-6.948+side*(i ? .888 : .892), -5.128+place.row*.941, .48) : point(-.98,-9.11,3.6)
       const target = place ? point(i ? -6.34 : -7.55,seat.z+.827) : point(-.96,-8.64,3.13)
-      const lipPoint = new T.Vector3(0,mouthHeight[i],mouthDepth[i])
+      const lipPoint = new T.Vector3(mouthX[i],mouthHeight[i],mouthDepth[i])
         .sub(mesh.position).divide(mesh.scale).applyMatrix4(mesh.bindMatrix)
         .applyMatrix4(mesh.skeleton.boneInverses[mesh.skeleton.bones.indexOf(head)])
       const bindHead=new T.Matrix4().multiplyMatrices(
@@ -1290,11 +1514,15 @@ function update(g, dt, player, h, slide, cat, robot) {
       g.voice.w*=decay
     }
     g.voice.press.value*=decay
+    g.voice.art.multiplyScalar(decay)
     g.voice.y*=Math.exp(-dt*8)
     if(g.voice.y<.001)g.voice.y=0
     if(g.voice.press.value<.001)g.voice.press.value=0
     if(!eating && g.voice.x+g.voice.z+g.voice.w<.001)g.voice.x=g.voice.z=g.voice.w=0
-    if(!g.voice.y && !g.voice.press.value && (eating || !(g.voice.x+g.voice.z+g.voice.w)))g.releaseVoice=false
+    if(!g.voice.y && !g.voice.press.value && (eating || !(g.voice.x+g.voice.z+g.voice.w))){
+      g.voice.art.setScalar(0)
+      g.releaseVoice=false
+    }
   }
   const refill = g.meal?.seconds && (g.meal.newFood || g.meal.newWine)
   const strike=p.z>6 ? plantCrossing(travelBefore,g.travel) : -1
@@ -1580,6 +1808,25 @@ function update(g, dt, player, h, slide, cat, robot) {
   }
   // Keep the speech layer above walking and below the table and wrist IK.
   // Damping the low-frequency accent avoids driving the head at syllable rate.
+  if(adult && body.visible && d<9.6 &&
+      (speaking || guests[1-i].talking!=null || g.beat>.001 || g.followBeat>.001 || g.reply>.001)){
+    // Accent, delayed acknowledgement and soft release. Keep these above
+    // the body mixer but before the meal solver, so the glass meets the lips.
+    const other=guests[1-i]
+    const listener=!speaking && other.talking!=null && !g.watch && distance(g.p,other.p)<4
+    const accent=g.voice.art.w
+    const pitch=g.voice.art.z
+    const attention=listener ? other.voice.art.w : 0
+    g.beat=T.MathUtils.damp(g.beat||0,accent,7.4,step)
+    g.reply=T.MathUtils.damp(g.reply||0,attention,4.3,step)
+    g.followBeat=T.MathUtils.damp(g.followBeat||0,g.reply,3.8,step)
+    const amount=(1-sm(5.3,9.6,d))*(g.tap ? .19 : g.gait>.5 ? .58 : 1)
+    const tilt=(i?.028:-.022)*(g.beat+g.followBeat)
+    const nod=(.041*g.beat-.029*pitch+.10*(g.reply-g.followBeat))*amount
+    g.head.rotateZ(tilt*amount)
+    g.head.rotateX(nod)
+    g.neck.rotateX(-.31*nod)
+  }
   if (g.voice.y>0) {
     const accent=g.voice.y
     g.neck.rotateX(.027*accent*sin(4.1*u))
@@ -1804,6 +2051,9 @@ export function resetFamily(){
     g.sit.reset().setEffectiveWeight(0).play()
     g.mixer.setTime(0)
     g.voice.press.value=0
+    g.voice.art.setScalar(0)
+    g.voice.seconds=0
+    g.mesh.userData.muscles.setScalar(0)
     g.voice.setScalar(0)
     g.mesh.userData.gaze.value.set(0,0)
     g.mesh.userData.convergence.value=0

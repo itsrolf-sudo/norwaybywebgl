@@ -114,6 +114,8 @@ for(const g of guests){
 // reaching the speaker and sitting again, including lower update rates.
 function assertGuestPose(g) {
  const face=g.mesh.userData.expression.value
+ assert(Number.isFinite(g.voice.art.lengthSq()+g.mesh.userData.muscles.lengthSq()))
+ assert(Math.abs(face.x)<=1 && Math.abs(face.y)<=1)
  assert(Number.isFinite(face.lengthSq()+g.mesh.userData.gaze.value.lengthSq()+g.voice.lengthSq()))
  assert(face.w>=0 && face.w<=1 && g.blink.value>=0 && g.blink.value<=1)
  for(const {bone} of g.pose){
@@ -155,12 +157,35 @@ if(scenario.eyes){
    }
  }
  assert.equal(firstBlinks.size,3)
+ // Simulate a stressed syllable and the listener's delayed reaction.
+ const [man,woman]=guests
+ man.talking=27
+ man.voice.seconds=1.7
+ man.voice.art.set(.57,0,.1,.9)
+ for(let j=0;j<24;j++){
+   clock+=dt
+   for(const g of [man,woman])update(g,dt,player,0,1)
+ }
+ assert(man.mesh.userData.muscles.w>.25)
+ assert(woman.followBeat>.1)
+ man.talking=null
+ for(let j=0;j<90;j++){
+   clock+=dt
+   for(const g of [man,woman])update(g,dt,player,0,1)
+ }
+ assert(man.mesh.userData.muscles.w<.001)
+ assert(man.voice.art.lengthSq()===0)
+ man.voice.art.setScalar(.5)
+ man.mesh.userData.muscles.setScalar(.5)
  // Restoring this session must clear temporary gaze and blink state.
  resetFamily()
  for(const g of guests){
    assert.equal(g.mesh.userData.gaze.value.lengthSq(),0)
    assert.equal(g.mesh.userData.convergence.value,0)
    assert.equal(g.blink.value,0)
+   assert.equal(g.voice.art.lengthSq(),0)
+   assert.equal(g.voice.seconds,0)
+   assert.equal(g.mesh.userData.muscles.lengthSq(),0)
  }
  console.log('Eye targeting, blink timing, bind frames and reset passed')
  return
