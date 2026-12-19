@@ -1381,6 +1381,7 @@ const wrap = (angle) => atan2(sin(angle), cos(angle))
 // Both adult scans have hair welded into the Head skin. Add local pivots to
 // the existing palette before its first upload. All three index streams
 // (near, distant and depth) already share these normalized byte weights.
+const bunIndex=10 // follows two five-joint face-framing locks
 function hairRig(mesh,head,bindHead,i){
   const skeleton=mesh.skeleton, scalp=skeleton.bones.indexOf(head)
   const first=skeleton.bones.length, locks=[]
@@ -1424,6 +1425,9 @@ function hairRig(mesh,head,bindHead,i){
       const jaw=lock(95*side,12,-62,side,-27,1,12.1*tempo,6.45,cheek)
       lock(96*side,-15,-61,-side,-31,-1,10.6*tempo,5.6,jaw)
     }
+    // Centre of the tie on the back of the scan. The compact bun swings
+    // as one mass, with a shorter, faster response than the loose ends.
+    lock(0,147,-194,0,12,-70,17.6,8.2)
   }else{
     lock(-76,107,-111,-42,11,25,21.6,10.5)
     lock(76,109,-110,43,13,24,23.8,11.4)
@@ -1455,6 +1459,21 @@ function hairRig(mesh,head,bindHead,i){
       const bone=first+(x<0?0:5)+row
       skinIndex.setXYZW(k,scalp,bone,bone+1,0)
       skinWeight.setXYZW(k,(255-total)/255,(total-blend)/255,blend/255,0)
+    }
+    // Blend through the tie, leaving the scalp, crown and nape pinned.
+    // The bun is welded to the skull. Equal bind coordinates must receive
+    // identical weights on either side of a texture seam.
+    const back=(base.z-mouthDepth[i])*1000, height=(base.y-mouthHeight[i])*1000
+    for(let k=0;k<position.count;k++){
+      const depth=-(position.getZ(k)*scale+back)
+      if(depth<166 || skinIndex.getX(k)!==scalp || skinWeight.getX(k)!==1)continue
+      const y=position.getY(k)*scale+height
+      const rise=sm(149,203,y)
+      const influence=sm(197-31*rise,245-40*rise,depth)*sm(97,133,y)
+      const byte=Math.round(255*influence)
+      if(!byte)continue
+      skinIndex.setXYZW(k,scalp,first+bunIndex,0,0)
+      skinWeight.setXYZW(k,(255-byte)/255,byte/255,0,0)
     }
   }else{
     for(let k=0;k<position.count;k++){
@@ -1512,7 +1531,7 @@ const windResponse=[-1,1,.57,-1.13,.84]
 const flexibility=[.103,.416,.91,1.09,1.2]
 // Limit strain where the two curls blend into the fixed hair at the temples.
 // Each value is the maximum absolute swing in radians, including overshoot.
-const lockSweep=[.081,.329,.819,1.036,1.218]
+const lockSweep=[.16,.55,1.04,1.24,1.39]
 const lockArc=new T.Quaternion(),priorArc=new T.Quaternion()
 const lockDelta=new T.Vector3(),strandEnd=new T.Vector3()
 function easeBend(value,knee,stiffness){
@@ -1520,39 +1539,44 @@ function easeBend(value,knee,stiffness){
   const excess=value-knee
   return knee+excess/(1+stiffness*excess)
 }
-function driveLock(h,j,wind,cross,lift,flutter){
+// Keep the mean breeze directional. Amplify the deviations around it
+// separately so sustained wind cannot hold a lock at its travel limit.
+const flow=new T.Vector3(),eddyForce=new T.Vector3()
+function driveLock(h,j,air,flutter){
   const side=j<5?-1:1, k=j%5, s=h.locks[j],target=s.target
-  const flex=flexibility[k], turn=spin
-  // Advection down the lock. The two faces of the head see different
-  // eddies even in the same gust. Inertial force comes from the animated
-  // bind probe (including step impacts, torso reach and angular motion).
-  const wave=flutter*side*(.23+.18*k)
-  hairForce.x+=1.22*wind+.72*wave
-  hairForce.y+=lift+wave
-  hairForce.z+=1.14*cross+.83*wave
-  hairForce.applyMatrix3(hairLocal)
-  const down=localDown.z
-  const weight=clamp(1+hairForce.y*.029,.78,1.35)
-  const windward=side*(hairForce.x*.063+localDown.x*.099-.094*turn.z)
-  // The cheek diverts air around the face instead of pinning the entire
-  // windward curl against it. Preserve the breeze when the head turns.
+  const flex=flexibility[k], response=2+2*h.exposure
+  const wave=h.exposure ? (.22+.17*k)*sin(air+side*1.17-.49*k) : 0
+  hairForce.applyMatrix3(hairLocal).multiplyScalar(response).add(flow).addScaledVector(eddyForce,wave)
+  const weight=clamp(1+hairForce.y*.015,.8,1.25)
+  const windward=side*(hairForce.x*.063+response*(localDown.x*.099-.094*spin.z))
+  // Redirect a headwind around each cheek and let the two tips lift
+  // independently. The shoulder and cheek cones are applied after the solve.
   const deflect=max(0,-windward)
-  const forward=(down*.15+hairForce.z*.061+.11*turn.x+.166*side*turn.y
-    +.47*deflect+.022*lift)*weight
-  // Double ordinary gestures, then progressively resist large deflections
-  // so the bangs still respond to gusts during a deep lean.
+  const forward=(response*(localDown.z*.15+.11*spin.x+.166*side*spin.y)
+    +hairForce.z*.061+.47*deflect+flutter)*weight
   const out=windward*weight+.48*max(0,forward)+.042*max(0,hairForce.y)
   const gain=flex*(side<0?1.043:.957)
-  const bow=easeBend(2.04*forward,.70,3.45)
-  const spread=easeBend(2*out,.27,4.3)
+  const bow=easeBend(2.04*forward,.62,3.65-1.65*h.exposure)
+  const spread=easeBend(2*out,.33,3.9-1.7*h.exposure)
   target.set(-max(-.15,bow)*gain,0,side*max(-.069,spread)*gain)
   if(k){
     const parent=h.locks[j-1].angle
-    // Let the tip trail rapid turns without introducing an independent
-    // oscillator. Angular drag is limited at the shoulder contact cone.
     target.lerp(parent,.12+.035*k)
-    target.x-=clamp(s.rate.x,-2,2)*(.0018*k)
+    target.x-=clamp(s.rate.x,-4,4)*(.0018*k)
   }
+}
+
+function driveBun(h,s){
+  // Angular acceleration of the tie and linear acceleration at the
+  // centre of mass both drive the spring. Limit the resulting torque so
+  // the outer coil can bob without pulling open the back of the hairstyle.
+  const response=2+2*h.exposure
+  hairForce.applyMatrix3(hairLocal).addScaledVector(localDown,.46)
+    .multiplyScalar(response).addScaledVector(flow,.53)
+  s.target.crossVectors(s.lever,hairForce).multiplyScalar(.013)
+    .addScaledVector(spin,-.046*response)
+  const length=s.target.length()
+  if(length>.124)s.target.multiplyScalar(easeBend(length,.124,11)/length)
 }
 
 // Sweep the strand down through the jaw and past the moving shoulder.
@@ -1619,7 +1643,7 @@ function springHair(g,dt,d){
     hairSpeed.copy(angle)
     angle.multiplyScalar(c+k*v).addScaledVector(rate,v).add(s.target)
     rate.multiplyScalar(c-k*v).addScaledVector(hairSpeed,-f*f*v)
-    if(g.i===1){
+    if(g.i===1 && j<bunIndex){
       poseLock(g,s,j,detail)
       continue
     }
@@ -1641,7 +1665,7 @@ function springHair(g,dt,d){
     const length=angle.length()
     s.bone.quaternion.copy(s.rest)
     if(length>1e-7){
-      const limit=j===4?.416:j===2?.196:j===3?.162:.233
+      const limit=j===bunIndex?.227:j===4?.416:j===2?.196:j===3?.162:.233
       torque.copy(angle).multiplyScalar(1/length)
       // Ease into the strain limit instead of flattening a gust at its peak.
       const bend=easeBend(length,.78*limit,1/(.22*limit))
@@ -1677,7 +1701,11 @@ function moveHair(g,dt,d){
   localDown.y+=9.81
   const outside=sm(-.2,.46,g.p.z)
   h.exposure=h.live?T.MathUtils.damp(h.exposure,outside,outside>h.exposure?6:4,dt):outside
-  let gust=0,crosswind=0,lift=0,flutter=0
+  let gust=0,crosswind=0,lift=0,flutter=0,phase=0,updraft=0
+  if(g.i===1){
+    flow.setScalar(0)
+    eddyForce.setScalar(0)
+  }
   if(h.exposure>.001){
     // Use the canopy's two phases at eye height and the +X/+Z cloud
     // drift. Smaller eddies travel downwind and lift the loose ends.
@@ -1690,6 +1718,16 @@ function moveHair(g,dt,d){
     crosswind=gust*(.275+.42*eddy+.31*sin(2.73*air+.85*wave))
     lift=gust*(.42+.31*pulse)
     flutter=gust*.35*sin(13.2*air+2.35*pulse+eddy)
+    if(g.i===1){
+      const e=h.exposure
+      phase=12.4*air+2.35*pulse+eddy
+      // Four times the gust variation around the prevailing airflow.
+      const mean=6.8*e
+      flow.set(max(.8*e,4*gust-3*mean),4*lift-3*.42*mean,4*crosswind-3*.275*mean)
+        .applyMatrix3(hairLocal)
+      eddyForce.set(3.4,4.8,5.6).multiplyScalar(e).applyMatrix3(hairLocal)
+      updraft=.022*lift+.07*flutter
+    }
   }
   const filter=1-Math.exp(-dt*19)
   for(let j=0;j<h.locks.length;j++){
@@ -1706,7 +1744,8 @@ function moveHair(g,dt,d){
     s.speed.lerp(hairSpeed,filter)
     hairForce.addScaledVector(s.speed,-1.36)
     if(g.i===1){
-      driveLock(h,j,gust,crosswind,lift,flutter)
+      if(j===bunIndex)driveBun(h,s)
+      else driveLock(h,j,phase,updraft)
       continue
     }
     // The two side waves catch opposite eddies. The crown deflects
