@@ -1,3 +1,4 @@
+import { lidContour, lidSkin, attachLashes } from './lashes.js'
 import {bangWeights} from './bang-weights.js'
 import {openLips, poseMouth, mouthMotion, mouthMaterial} from './mouth.js'
 import { christmasVisit, poseSanta } from './party.js'
@@ -86,43 +87,7 @@ if(detail>0. && abs(q.x)<.069 && q.y>-.088 && q.y<.113 && q.z>-.074){
   if(q.y>.031 && q.z>-.055){
     // Both lids are part of the continuous scan. Roll the skin over
     // the globe while the fragment aperture completes the closure.
-    vec2 eye=faceMM.xy-(q.x<0.?sockets.xy:sockets.zw);
-    float mask=(1.-smoothstep(.64,1.35,abs(eye.x)/lids.x))*smoothstep(-55.,-32.,faceMM.z)*detail;
-    float lid=mask*(1.-smoothstep(5.,13.,abs(eye.y)));
-    float shut=blink+(1.-blink)*expression.z;
-    if(lipLine.w>0.){
-      // Match the scan's curved lid margins, pinning both canthi.
-      float span=eye.x/lids.x;
-      float lidArc=max(0.,1.-span*span);
-      float upperLid=smoothstep(-4.,3.,eye.y-lids.w*span*sign(q.x));
-      float travel=lidArc*(mix(.063,.21,upperLid)*lidFollow
-        -.00033*shut*clamp(eye.y+1.55,-3.,5.));
-      faceDelta.y+=lid*travel;
-      // Convex corneal cap inside the original socket. Rotate the apex
-      // with each visual axis. The eyelids glide along the scleral arc.
-      vec2 pole=(gaze*1000.+vec2(-sign(q.x)*convergence,.43))*1.10;
-      vec2 radial=eye-pole;
-      float dome=max(0.,1.-dot(radial,radial)/60.);
-      faceDelta.z+=lid*(.00104*dome*dome*(1.-.43*shut)
-        -travel*(eye.y+500.*travel)*.057);
-    }else faceDelta.y+=lid*(.24*gaze.y-.00033*shut*clamp(eye.y+1.2,-3.,5.));
-    float arch=mask*(1.-smoothstep(4.,14.,abs(eye.y-17.)));
-    if(lipLine.w>0.){
-      // AU1/2 inner and outer brow lift, AU4 knit, AU6 cheek lift.
-      float outside=smoothstep(-11.,12.,sign(q.x)*eye.x);
-      float lift=brow+sign(q.x)*muscles.x*(.45+.55*outside);
-      float field=detail*smoothstep(-56.,-28.,faceMM.z)*(1.-smoothstep(.44,1.85,abs(eye.x)/lids.x));
-      float forehead=field*(1.-smoothstep(14.,29.,abs(eye.y-17.)));
-      faceDelta.y+=forehead*(.00066*lift+.00042*muscles.x*sign(q.x));
-      faceDelta.y+=field*(1.-smoothstep(3.,15.,abs(eye.y-17.)))*(.00148*lift-.00082*outside*brow);
-      faceDelta.x-=arch*q.x*.019*muscles.w*(1.-outside);
-      float lower=mask*(1.-smoothstep(4.,14.,abs(eye.y+9.)));
-      faceDelta.y+=lower*.00115*muscles.y;
-      faceDelta.z+=lower*.00067*muscles.y;
-    }else{
-      faceDelta.y+=arch*(brow+sign(q.x)*muscles.x)*(.0017-.00061*smoothstep(-5.,13.,sign(q.x)*eye.x));
-      faceDelta.x+=arch*q.x*.019*min(0.,brow);
-    }
+    ${lidSkin}
   }
   if(q.y<.056 && lipLine.w>0.){
     ${mouthMotion}
@@ -284,26 +249,7 @@ if(eyeDetail>0. && faceMM.z>-52. && faceMM.z<0. && abs(orbit.x)<lids.x*1.52 && a
   float fineEye=1.-smoothstep(.33,1.44,pixelWidth);
   float side=sign(faceMM.x);
   float x=side*orbit.x/lids.x;
-  float arch=max(0.,1.-x*x);
-  if(lipLine.w>0.)arch*=1.+.24*x*x;
-  float closeLid=mix(blink,1.,expression.z);
-  float rest=lids.w*x-.95*x*x;
-  // Follow vertical pursuit with a little more travel in the upper lid.
-  float pursuit=lipLine.w>0. ? lidFollow*1000.*arch : 0.;
-  float seam=rest-1.65*arch+.2*pursuit;
-  if(lipLine.w>0.){
-    // The inner corner closes a little later, with no gap at full blink.
-    closeLid+=blink*(1.-blink)*(.18*x+.068*side);
-    seam+=.92*x*x*arch-.26*arch;
-    // Inner and outer corners stay attached while the lids sweep.
-    rest+=arch*(.26*side*muscles.x-.38*x-.31*smoothstep(.3,.93,-x));
-    closeLid+=arch*(1.-blink)*side*.021*muscles.x;
-    // Shift the peak of the upper lid toward the rotating cornea.
-    rest+=arch*(1.-blink)*(.52*x*side*clamp(190.*gaze.x,-1.,1.)
-      +.41*muscles.y-.22*muscles.w);
-  }
-  float upper=mix(rest+(lids.y-(lipLine.w>0.?.39:0.))*arch*(1.+.16*x)+.38*pursuit,seam,closeLid);
-  float lower=mix(rest-lids.z*arch*(1.-.15*x)+.09*pursuit,seam,closeLid);
+  ${lidContour}
   float edge=min(upper-orbit.y,orbit.y-lower);
   float feather=lipLine.w>0.?.13+.59*pixelWidth:.34+.51*pixelWidth;
   float rim=1.-smoothstep(.91,1.10,abs(x));
@@ -348,6 +294,11 @@ if(eyeDetail>0. && faceMM.z>-52. && faceMM.z<0. && abs(orbit.x)<lids.x*1.52 && a
     covered=max(covered,tissue*lashBand*.94);
     material.diffuseColor=mix(material.diffuseColor,skin,max(.8*lidMask,covered));
     material.diffuseColor*=1.-.77*region*contact+.05*layer*ridge;
+    if(lids.x>17.){
+      // Thin occlusion where the pale lower follicles touch the skin.
+      float roots=1.-smoothstep(.10,.84+feather,abs(bottom-.49));
+      material.diffuseColor*=1.-.13*roots*region*fineEye*(1.-upperSide);
+    }
     material.diffuseColor*=vec3(1.)-vec3(.03,.14,.13)*waterline;
     material.roughness=mix(material.roughness,.57,.74*tissue);
     // Convex tear bead collecting at the inner canthus and lower rim.
@@ -551,6 +502,10 @@ function speechMaterial(mesh, i) {
   const pupilRadius=mesh.userData.pupilRadius={value:.38}
   const headAxes = mesh.userData.headAxes = new T.Matrix3()
   const convergence = mesh.userData.convergence = {value:0}
+  if(i===1){
+    const head=mesh.skeleton.bones.find(b=>b.name==='Head')
+    attachLashes(mesh,head,origin,sockets,lids,U)
+  }
   material.onBeforeCompile = shader => {
     shade(shader)
     Object.assign(shader.uniforms,{
@@ -723,7 +678,13 @@ function attentionPose(g,dt,t,watching,stairs,dialogueTarget) {
 function expressionPose(g,dt,d) {
   const data=g.mesh.userData, face=data.expression.value
   face.w=g.body.visible ? 1-sm(4.6,10.5,d) : 0
-  if(!face.w)return
+  if(!face.w){
+    if(data.lashes){
+      data.lashes.visible=false
+      data.lashes.material.uniforms.lag.value=0
+    }
+    return
+  }
   const adult=g.i<2
   const mood=moods[g.talking]
   const energy=g.voice.y
@@ -808,6 +769,13 @@ function expressionPose(g,dt,d) {
   const axes=data.headAxes.setFromMatrix4(eyeFrame.extractRotation(g.head.matrixWorld)).multiply(g.eyeBind)
   g.eyePosition.copy(g.localEyes).applyMatrix4(g.head.matrixWorld)
   g.eyeTime=clock
+  if(data.lashes){
+    // The shader has already integrated away all subpixel coverage
+    // beyond this range. Skip the draw on smaller viewports sooner.
+    const pixels=(U.res?.value.y||1080)*camera.projectionMatrix.elements[5]
+    const range=min(4,.00045*pixels/.14+.10)
+    data.lashes.visible=g.eyePosition.distanceToSquared(camera.position)<range*range
+  }
   let horizontal=.0043*g.lead, vertical=g.gait*.00036, vergence=0
   if(g.focusWeight>0){
     const ray=eyeRay.subVectors(g.lookPoint,g.eyePosition)
@@ -912,7 +880,18 @@ function expressionPose(g,dt,d) {
   // Quick descent and a slower, rounded opening. A partial blink
   // reverses immediately rather than holding an occluded eyelid.
   const release=adult ? (depth<1?.63:g.i?.60:.57) : .58
+  const previousBlink=g.blink.value
   g.blink.value=sm(0,release,blink)*(1-sm(adult && depth<1?.63:.67,1,blink))*depth
+  if(data.lashes){
+    // A tiny signed tip lag from actual blink velocity. No per-strand state.
+    const lag=data.lashes.material.uniforms.lag
+    if(!data.lashes.visible || dt>.09)lag.value=0
+    else if(previousBlink!==g.blink.value || lag.value){
+      const speed=(g.blink.value-previousBlink)/max(.001,dt)
+      lag.value=T.MathUtils.damp(lag.value,clamp(speed/20,-1,1),52,dt)
+      if(abs(lag.value)<.0001)lag.value=0
+    }
+  }
   if(g.blinkIn<=0){
     g.blinkDuration=(adult ? (g.i?.159:.183) : .174)+eyeRandom(g)*.074
     g.blinkPair=!g.blinkPair && eyeRandom(g)<.082
@@ -3078,6 +3057,7 @@ export function resetFamily(){
     g.mesh.userData.pupilRadius.value=.38
     g.mesh.userData.lidFollow.value=0
     g.blink.value=0
+    if(g.mesh.userData.lashes)g.mesh.userData.lashes.material.uniforms.lag.value=0
     g.mesh.userData.expression.value.set(0,0,0,1)
     if(g.mesh.userData.mouth)poseMouth(g.mesh,g.voice,null)
     return {...base,p:base.p.clone(),route:base.route.map(pt=>pt.clone()),
