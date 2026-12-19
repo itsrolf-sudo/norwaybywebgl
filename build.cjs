@@ -34,7 +34,7 @@ for (const n of [
   'hide.jpg',
   'twill.jpg',
   'check.jpg',
-  'room.jpg',
+  'room.webp',
   'bedroom-skier.jpg',
   'publishing.jpg',
   'lamps.gz','pepperkaker.gz','bites.gz',

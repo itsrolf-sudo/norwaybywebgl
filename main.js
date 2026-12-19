@@ -1,11 +1,6 @@
 import {guestUniforms, renderGuestShadows, loseGuestAtlas} from './guest-shadows.js'
-import {floorLight} from './floor-light.js'
-import {restoreBathLight} from './bath-light.js'
-import {clearTops} from "./clear-tops.js"
 import { evening, morning, sunrise, illuminate, sunDirection } from './evening.js'
 import { updateVision } from './wine-vision.js'
-import { restoreCounterLight } from './counter-light.js'
-import { restoreLoftLight } from './loft-light.js'
 import { counterDinner, dinnerAtlas } from './dinner.js'
 import {valleyFlock} from "./valley-flock.js"
 import { printMasks } from './gift-paper.js'
@@ -47,7 +42,7 @@ camera.rotation.order = 'YXZ'
 camera.rotation.x = 0.041
 camera.position.set(0, 2.45, 0)
 const sun = V(-0.52, 0.322, -1).normalize()
-const light = new T.OrthographicCamera(-43, 43, 26, -26, 3, 190)
+const light = new T.OrthographicCamera(-43, 43, 26, -26, 3, 156)
 light.position
   .copy(sun)
   .multiplyScalar(95)
@@ -60,7 +55,9 @@ function target(w, h, z = false, type = format) {
   return t
 }
 // Two rolling R8 + D16 tiles fit inside the original RGBA8 + D24/32
-// allocation. D16 over 187 m resolves 2.86 mm, well below the 6.7 mm comparison bias.
+// allocation. Retain the full sunward caster range, but end just past
+// the receivers (61 m / 24 m behind the anchor). D16 resolves 2.33 mm
+// on the landscape and 1.77 mm in the close projection.
 const shadowSize = Math.min(software ? 1536 : 3072, gl.capabilities.maxTextureSize >> 1)
 const shadows = new T.WebGLRenderTarget(shadowSize, 2*shadowSize, {
   format: T.RedFormat, depthTexture: new T.DepthTexture(shadowSize, 2*shadowSize, T.UnsignedShortType),
@@ -410,8 +407,8 @@ const nextCenter = V()
 let startPhase = 0, endPhase = 0, travelBlend = 1
 // The second tile is a local cascade only while the key is stationary.
 // During sunset and travel it belongs exclusively to temporal interpolation.
-const detailLight=new T.OrthographicCamera(-9,9,5,-5,3,190)
-const detailPoint=V(), focusRight=V(), focusUp=V()
+const detailLight=new T.OrthographicCamera(-9,9,5,-5,3,119)
+const detailPoint=V(), focusRight=V(), focusUp=V(), snappedCenter=V()
 let detailValid=false, detailDelay=.35, retiring=false
 function configureShadowLayers(){
   // Depth overrides bypass glass and material animation. Only register
@@ -543,8 +540,18 @@ function projectShadows() {
   castDirection(sun)
 }
 function castDirection(direction) {
-  light.position.copy(direction).multiplyScalar(95).add(shadowCenter)
-  light.lookAt(shadowCenter)
+  // Align the broad grid as well. Returning to a previous coverage band
+  // must land on the same texel phase, even after an exterior walk.
+  focusRight.set(direction.z,0,-direction.x).normalize()
+  focusUp.crossVectors(direction,focusRight)
+  const x=U.shadowStep.value,y=U.shadowRise.value
+  const a=shadowCenter.dot(focusRight),b=shadowCenter.dot(focusUp)
+  snappedCenter.copy(shadowCenter)
+  if(U.dusk.value===0 || U.dusk.value>=.56)snappedCenter
+    .addScaledVector(focusRight,Math.round(a/x)*x-a)
+    .addScaledVector(focusUp,Math.round(b/y)*y-b)
+  light.position.copy(direction).multiplyScalar(95).add(snappedCenter)
+  light.lookAt(snappedCenter)
   light.updateMatrixWorld()
   U.smat.value.multiplyMatrices(light.projectionMatrix, light.matrixWorldInverse)
   treeLOD.updateTrees(true, light)
@@ -610,7 +617,7 @@ async function init() {
     tex('twill.jpg', true),
     tex('hide.jpg', true),
     tex('check.jpg', true),
-    tex('room.jpg'),
+    tex('room.webp'),
     read('circuits.gz'),
     read('lamps.gz'),
     read('vinyl.gz'),
@@ -744,11 +751,6 @@ async function init() {
   sheet.width = 0
   roomMap.dispose()
   for (let i = 0; i < width * height; i++) pixels[4 * i + 3] = shares[i]
-  restoreLoftLight(pixels)
-  restoreCounterLight(pixels)
-  clearTops(pixels)
-  floorLight(pixels)
-  restoreBathLight(pixels)
   const circuits = shares.slice(width * height)
   const radiance = new T.DataTexture(new Uint8Array(pixels.buffer), width, height)
   radiance.magFilter = T.LinearFilter
@@ -834,7 +836,7 @@ async function init() {
   updateDrinks = juleglogg()
   configureShadowLayers()
   weatherEffects.spindrift(land.ground, geo.local)
-  updateShadow()
+  castDirection(sun)
   const captureTV = lodge.loftScreen(gl, new T.WebGLRenderTarget(512, 256, {
     type: format, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter,
   }))
@@ -855,7 +857,6 @@ async function init() {
     captureTV()
     captureDesk()
   }
-  treeLOD.updateTrees(true)
   updateFlock = valleyFlock(scene,U)
   explorer = await import('./explore.js')
   explorer.setupFloor()

@@ -5,10 +5,10 @@ uniform mat4 smat,priorMatrix;
 uniform highp sampler2DShadow shadowTex;
 uniform vec2 shadowPair;
 float sampleKey(vec3 uv,float tile){
- float border=max(abs(uv.x-.5),abs(uv.y-.5));
+ float border=max(max(abs(uv.x-.5),abs(uv.y-.5)),abs(uv.z-.5));
  if(border>=.495)return 1.;
  uv.y=(uv.y+tile)*.5;
- float vis=texture(shadowTex,uv-vec3(0,0,.000036));
+ float vis=texture(shadowTex,uv-vec3(0,0,.000020));
  return mix(vis,1.,smoothstep(.435,.495,border));
 }
 float projectedKey(mat4 projection,vec3 p,float tile){
@@ -56,9 +56,13 @@ float sunlit(vec3 p){
  return cloudTransmission(p.xz-p.y*cloudAxis.xz/cloudAxis.y);
 }
 uniform float shadowStep,shadowRise,focusShadow;
+// Project the geometric normal onto the two actual texel axes. A
+// comparison footprint spans a full texel either way at a cell boundary.
+// Only the component along the receiver normal needs a displacement.
 float receiverBias(vec3 n){
- float footprint=shadowStep*length(n.xz)+shadowRise*abs(n.y);
- return footprint*(.28+.72*length(cross(n,solar)));
+ vec2 stepSize=vec2(shadowStep,shadowRise);
+ vec2 projected=abs((mat3(smat)*n).xy);
+ return dot(projected,stepSize*stepSize)*(.5*float(textureSize(shadowTex,0).x));
 }
 // The close tile occupies the inactive half of the existing comparison
 // texture. Keep the two projections' receiver offsets independent.
@@ -70,31 +74,37 @@ float surfaceShadow(vec3 p,vec3 n){
  float weight=0.,fine=0.;
  if(focusShadow>0. && d2<256.){
    float cell=1./float(textureSize(shadowTex,0).x);
-   float bias=cell*(18.*length(n.xz)+10.*abs(n.y))*(.24+.79*length(tangent));
+   vec2 slope=(mat3(priorMatrix)*n).xy*vec2(9.,5.);
+   float bias=cell*dot(abs(slope),vec2(18.,10.));
    vec3 uv=(priorMatrix*vec4(p+n*bias,1.)).xyz*.5+.5;
    vec2 edge=abs(uv.xy-.5);
    weight=focusShadow*(1.-smoothstep(.33,.476,max(edge.x,edge.y)))
                      *(1.-smoothstep(100.,256.,d2));
    if(weight>0.){
      uv.y=(uv.y+1.-shadowPair.x)*.5;
-     uv.z-=.000018;
+     uv.z-=.000019;
      // Probe along the light ray above the surface. Nearby blockers keep
      // sharp contact. Use a wider footprint for branches and window mullions.
-     float blocker=1.-texture(shadowTex,uv-vec3(0.,0.,.00185));
-     float radius=cell*(.49+.46*blocker+.12*penumbra);
-     // Build an orthogonal frame even at normal incidence. Include the
-     // receiver-plane depth change in every comparison on sloping surfaces.
-     vec3 u=normalize(cross(n,abs(n.y)<.9?vec3(0,1,0):vec3(0,0,1)));
-     vec3 v=cross(n,u);
-     vec3 a=(priorMatrix*vec4(u*15.+v*7.,0.)).xyz*vec3(.5,.25,.5)*radius;
-     vec3 b=(priorMatrix*vec4(v*15.-u*7.,0.)).xyz*vec3(.5,.25,.5)*radius;
+     float blocker=1.-texture(shadowTex,uv-vec3(0.,0.,.00298));
+     float radius=cell*(.61+.35*blocker+.08*penumbra);
+     // Rotate an isotropic disk onto the geometric receiver plane in
+     // light space. This has no tangent-axis switch or singularity on
+     // upward-facing normals. Project its depth along with each tap.
+     float facing=dot(n,solar);
+     if(facing<0.)slope=-slope;
+     vec2 u=vec2(11.8,6.1),v=vec2(-6.1,11.8);
+     vec2 depth=vec2(dot(u,slope),dot(v,slope));
+     vec2 tilt=slope/(1.+abs(facing));
+     vec3 scale=radius*vec3(1./18.,1./20.,1./116.);
+     vec3 a=vec3(u-tilt*depth.x,depth.x)*scale;
+     vec3 b=vec3(v-tilt*depth.y,depth.y)*scale;
      fine=.25*(texture(shadowTex,uv+a)+texture(shadowTex,uv-a)
               +texture(shadowTex,uv+b)+texture(shadowTex,uv-b));
      if(weight>=1.)return fine;
    }
  }
  vec3 base=p+n*receiverBias(n);
- float close=(1.-smoothstep(16.,81.,d2))*(1.-weight);
+ float close=1.-smoothstep(16.,81.,d2);
  float fade=max(close,penumbra*(1.-smoothstep(81.,196.,d2)));
  vec3 offset=(tangent+.43*cross(tangent,n))*(shadowStep*(.54+.17*penumbra)*fade);
  float broad=fade<=0.?lightAt(base):.5*(lightAt(base+offset)+lightAt(base-offset));

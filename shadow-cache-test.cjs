@@ -3,7 +3,7 @@ const main=fs.readFileSync('main.js','utf8')
 const cycle=fs.readFileSync('evening.js','utf8').replaceAll('export ','')
 const run=new Function('T','assert','shadowSize',cycle+'\n'+`
 const V=(...v)=>new T.Vector3(...v),sun=V(-.52,.322,-1).normalize()
-const light=new T.OrthographicCamera(-43,43,26,-26,3,190)
+${main.match(/const light = new T\.OrthographicCamera[^\n]*/)[0]}
 const camera={position:V()},treeLOD={updateTrees(){}}
 const U={focusShadow:{value:0},solar:{value:sun},shadowPair:{value:new T.Vector2(0,1)},shadowStep:{value:86/shadowSize},shadowRise:{value:52/shadowSize}}
 for(const k of ['skyRatio','diskDir','moonDir','sunTint','zenith','horizonLight','afterglow'])U[k]={value:V()}
@@ -22,6 +22,15 @@ leaf.layers.enable(1)
 near.add(wall,glass,hinge)
 hinge.add(leaf)
 configureShadowLayers()
+assert((light.far-light.near)/65535 < .0024)
+assert((detailLight.far-detailLight.near)/65535 < .0018)
+function aligned(matrix){
+  const point=V().applyMatrix4(matrix)
+  for(const c of [point.x,point.y]){
+    const x=c*shadowSize*.5
+    assert(Math.abs(x-Math.round(x))<1e-5)
+  }
+}
 for(const camera of [light,detailLight]){
   assert(camera.layers.test(wall.layers))
   assert(!camera.layers.test(glass.layers))
@@ -51,6 +60,8 @@ for(let cycle=0;cycle<3;cycle++){
   assert.equal((light.top-light.bottom)/light.zoom,20)
   // Small movements keep the close tile stationary. The moving sun
   // must reclaim it before a second projection is blended into the key.
+  aligned(U.smat.value)
+  aligned(U.priorMatrix.value)
   const held=U.priorMatrix.value.clone()
   for(let i=0;i<90;i++){
     camera.position.x=cabinFocus.x+.15*Math.sin(i)

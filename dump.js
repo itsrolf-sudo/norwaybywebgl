@@ -9,6 +9,29 @@ let g = near.children.find(m=>m.geometry?.attributes.baked?.count===light.length
 let P = g.attributes.position.array,
   N = g.attributes.normal.array,
   I = g.index.array
+// UV allocation precedes the final cuts and rotations in lodge(). Reconstruct
+// the physical basis from those final vertices, keeping the packed atlas IDs.
+const addresses = new Map()
+for (let k=0;k<boxes.length;k+=16) addresses.set(boxes[k]+2048*boxes[k+1],k)
+for (let j=0;j<light.length;j+=3) {
+  if (light[j+2]>=0) continue
+  const x=Math.floor(light[j]*2048), y=Math.floor(light[j+1]*2848)
+  const k=addresses.get(x+2048*y)
+  if(k===undefined) continue
+  const u=light[j+3]>light[j]?3:6
+  const basis=new Float32Array(12)
+  for(let d=0;d<3;d++){
+    basis[d]=P[j+d]
+    basis[3+d]=P[j+u+d]-P[j+d]
+    basis[6+d]=P[j+9-u+d]-P[j+d]
+    basis[9+d]=N[j+d]
+  }
+  // Preserve the unquantized basis for charts without modelling changes.
+  if(basis.some((v,i)=>Math.abs(v-Math.fround(boxes[k+4+i]))>1e-5))
+    boxes.splice(k+4,12,...basis)
+  addresses.delete(x+2048*y)
+}
+if(addresses.size) throw Error('Incomplete lightmap chart bindings')
 let index = []
 // Emitting surfaces and translucent pendant skins transmit the light inside.
 for (let i = 0; i < I.length; i += 3) {

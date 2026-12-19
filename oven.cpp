@@ -42,26 +42,30 @@ V world(V p){return {6.32f+.924909f*p.x-.380188f*p.z,p.y,-19.6f+.380188f*p.x+.92
 struct Pixel{unsigned char warm,fire,sky,shares;};
 unsigned char enc(float a){return min(255.f,sqrtf(max(0.f,a))*255+.5f);}
 int quality;
-// The exposed stair panels are close to the eye and lit at grazing angles.
-bool stairPanel(V p,V u,V v){
- V c=p+(u+v)*.5f;
- float x=c.x-6.32f,z=c.z+19.6f;
- float a=x*.924909f+z*.380188f,b=z*.924909f-x*.380188f;
- return abs(a+4.011f)<.56f && b>-6.55f && b< -1.93f && c.y>0 && c.y<3.13f;
+// Progressive low-discrepancy samples in emitter and receiver space.
+// Vary the scramble per receiver so a chart never repeats a shadow stencil.
+V hemi[64],disk[128],offsets[128];
+unsigned hash32(unsigned v){
+ v^=v>>16;v*=0x7feb352du;v^=v>>15;v*=0x846ca68bu;return v^(v>>16);
 }
-V hemi[64],disk[32];
-Pixel bake(V p,V n,int id,bool vertex,bool stair=false){
+float radical(int i,int base){
+ float v=0,w=1.f/base;
+ while(i){v+=w*(i%base);i/=base;w/=base;}
+ return v;
+}
+Pixel bake(V p,V n,int id,bool vertex,V du={},V dv={}){
  p=p+n*.004f;
  V t=V{.23f,.84f,.461f}.cross(n).norm(),b=n.cross(t);
- int k=stair?64:quality?(vertex?32:24):6;
+ int k=quality?64:16;
  float ao=0;
- unsigned seed=unsigned(vertex?int(p.x*3821+p.y*9503+p.z*832):id)*2654435761u;
+ unsigned seed=hash32(vertex?unsigned(int(p.x*3821+p.y*9503+p.z*832)):unsigned(id));
  float angle=seed*(6.2831853f/4294967296.f);
  V tangent=t*cosf(angle)+b*sinf(angle),bitan=n.cross(tangent);
  for(int i=0;i<k;i++){
   V r=hemi[i*64/k];
   V dir=tangent*r.x+bitan*r.z+n*r.y;
-  ao+=lit(p,dir,.048f+.79f*(((i*11)%k+.5f)/k));
+  auto off=offsets[i^(seed&63)];
+  ao+=lit(p+du*off.x+dv*off.y,dir,.048f+.79f*radical(i+1,3));
  }
  ao/=k;
  float warm=0,fire=0,living=0,kitchen=0;
@@ -79,14 +83,29 @@ Pixel bake(V p,V n,int id,bool vertex,bool stair=false){
   if(downlight)att=.045f+2.35f*powf(max(0.f,delta.y*inv),reading?12.f:7.f);
   float w=att*l.k*(.041f+.959f*nl)/((flame?.23f:.073f)+d2);
   if(w<.007f)continue;
-  int count=stair?32:quality?(w>.11f?10:4):2;
+  int count=!quality?8:w>.11f?128:w>.035f?64:w>.014f?32:16;
+  if(vertex)count=min(count,64);
   float r=j>=spots?.048f:flame?.218f:j<11?.052f:j<17?.114f:.16f;
   if(downlight) r=.036f;
   if(j>=14 && j<=16) r=.32f; // living room trio
+  unsigned scramble=hash32(seed+j);
   float seen=0;
   for(int i=0;i<count;i++){
-   V d=delta+disk[(i*13+(seed>>27))&31]*r;
-   seen+=lit(p,d,.997f);
+   // Integrate the physical footprint of the texel, without extending
+   // the kernel onto an adjacent board or across a depth discontinuity.
+   auto uv=offsets[i^(scramble&(count-1))];
+   V offset=du*uv.x+dv*uv.y;
+   V q=disk[i^((scramble>>12)&(count-1))];
+   V d=delta+q*r-offset;
+   // Wall sconces emit through two slots, not through the solid back.
+   if(j>=8 && j<=10){
+     float side=q.y>0?1.f:-1.f;
+     V slot=V{.924909f,0,.380188f}*(.071f*q.x)
+          +V{-.380188f,0,.924909f}*(.064f*q.z-.241f)
+          +V{0,side*.185f,0};
+     if(i%4!=0)d=delta+slot-offset;
+   }
+   seen+=lit(p+offset,d,.9995f);
   }
   w*=seen/count;
   if(flame)fire+=w;else warm+=w;
@@ -99,11 +118,15 @@ Pixel bake(V p,V n,int id,bool vertex,bool stair=false){
  return{enc(warm/6),enc(fire/9),enc(ao),static_cast<unsigned char>(16*a+kitchenShare)};
 }
 int main(int argc,char**argv){
- quality=argc>1;
+ quality=argc>1 && string(argv[1])=="full";
  for(int i=0;i<64;i++){
   float u=(i+.5f)/64,a=i*2.3999632f;
   hemi[i]={cosf(a)*sqrtf(u),sqrtf(1-u),sinf(a)*sqrtf(u)};
-  if(i<32){float y=4*u-1,r=sqrtf(1-y*y);disk[i]={cosf(a)*r,y,sinf(a)*r};}
+ }
+ for(int i=0;i<128;i++){
+  float a=6.2831853f*radical(i+1,3),y=2*radical(i+1,2)-1,r=sqrtf(1-y*y);
+  disk[i]={cosf(a)*r,y,sinf(a)*r};
+  offsets[i]={radical(i+1,5)-.5f,radical(i+1,7)-.5f,0};
  }
  ifstream f("room.bin",ios::binary);
  auto read=[&](void*p,int size){f.read((char*)p,size);};
@@ -150,22 +173,13 @@ int main(int argc,char**argv){
  #pragma omp parallel for schedule(dynamic,1)
  for(int k=0;k<np;k++){
   auto [x,y,w,h,p,u,v,n]=panel[k];
-  bool detail=stairPanel(p,u,v);
+  V du=u*(1.f/(w-1)),dv=v*(1.f/(h-1));
   for(int j=0;j<h;j++)for(int i=0;i<w;i++){
     int id=(y+j)*2048+x+i;
-    V pt=p+u*((i+.08f)/(w-.84f))+v*((j+.08f)/(h-.84f));
-    if(!detail)map[id]=bake(pt,n,id,false);
-    else {
-      // Integrate across the texel, keeping circuit weights per source.
-      int r=0,g=0,b=0,l=0,k=0;
-      for(int s=0;s<4;s++){
-        V offset=u*(((s&1) ? .22f : -.22f)/w)+v*(((s&2) ? .22f : -.22f)/h);
-        auto sample=bake(pt+offset,n,id+7919*s,false,true);
-        r+=sample.warm;g+=sample.fire;b+=sample.sky;l+=sample.shares>>4;k+=sample.shares&15;
-      }
-      int left=(l+2)/4,right=min(15-left,(k+2)/4);
-      map[id]=Pixel{(unsigned char)((r+2)/4),(unsigned char)((g+2)/4),(unsigned char)((b+2)/4),(unsigned char)(left*16+right)};
-    }
+    // The UVs run from the centres of the first and last texels.
+    // Clip the quadrature footprint to the physical panel.
+    V pt=p+du*(i+(i==0?.25f:i==w-1?-.25f:0))+dv*(j+(j==0?.25f:j==h-1?-.25f:0));
+    map[id]=bake(pt,n,id,false,du*((!i||i==w-1)?.5f:1.f),dv*((!j||j==h-1)?.5f:1.f));
   }
   for(int j=-1;j<=h;j++)for(int i=-1;i<=w;i++)if(i<0||i==w||j<0||j==h)
    map[(y+j)*2048+x+i]=map[(y+clamp(j,0,int(h)-1))*2048+x+clamp(i,0,int(w)-1)];

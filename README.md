@@ -73,12 +73,14 @@ node -e "require('sharp')(require('fs').readFileSync('n2.raw'),{raw:{width:1024,
 
 The release includes all prepared assets. The extra tools in this section are optional for anyone changing the model.
 
-The fixed opaque geometry casts shadows in an offline ray visibility pass. The three channels in room.jpg store square-root encoded lamp response, fire response and local ambient visibility on flat surfaces. lamps.gz stores the corresponding values for vertices on curved objects and small details. circuits.gz records each lamp circuit’s fraction of that response, with four bits each for the living room and kitchen. Panel weights occupy the unused lightmap alpha channel and mesh weights use one byte per vertex. The shader decodes panel weights before interpolation to preserve light spill. lightmap.js builds the same secondary UVs at runtime. The shader modulates firelight with the two live fire controls. The sunlight shadow map and cloud transmittance stay dynamic. Room reflections combine an environment lookup, approximated window visibility and highlights from local lights.
+The fixed opaque geometry casts shadows in an offline ray visibility pass. The offline pass integrates the area emitters across each receiver footprint after final mesh transforms. pack-light.cjs reconstructs linear light and circuit energies within each chart and replicates its gutters. The three lossless channels in room.webp store square-root encoded lamp response, fire response and local ambient visibility on flat surfaces. lamps.gz stores the corresponding values for vertices on curved objects and small details. circuits.gz records each lamp circuit’s fraction of that response, with four bits each for the living room and kitchen. Panel weights occupy the unused lightmap alpha channel and mesh weights use one byte per vertex. The shader decodes panel weights before interpolation to preserve light spill. lightmap.js builds the same secondary UVs at runtime. The shader modulates firelight with the two live fire controls. The sunlight shadow map and cloud transmittance stay dynamic. Room reflections combine an environment lookup, approximated window visibility and highlights from local lights.
 
 After changing cabin geometry, emitters or object order, regenerate all three lighting files together. Run the following on Linux with GCC, OpenMP, gzip and the Embree 4 runtime installed as libembree4.so.4. Use bash bake.sh without the argument for a quick test. The offline copy of the scene in dump.js uses the same procedural seed as the browser. Changes to random number consumption before cabin construction must be mirrored in dummy.js.
 
 ```sh
 bash bake.sh full
+node lightmap-test.cjs
+node shadow-cache-test.cjs
 node build.cjs release
 ```
 
