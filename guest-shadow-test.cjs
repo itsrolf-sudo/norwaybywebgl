@@ -59,7 +59,7 @@ async function rig(i) {
   assert.ok(depthMesh.index.count<48000)
   const ids=new Set(depthMesh.index.array)
   const bonesByIndex=mesh.skeleton.bones
-  if(i===0){
+  if(i<2){
     // A successful GLB decode can still leave unbound fingers or a stale
     // motion clip. Check both retargeted clips against the loaded skeleton.
     const names=new Set(bonesByIndex.map(b=>b.name))
@@ -71,13 +71,20 @@ async function rig(i) {
       for(const bone of names)assert.ok(targets.has(bone+'.quaternion'),name+' missing '+bone)
       assert.ok(targets.has('Hips.position'))
     }
-    const {skinWeight,skinIndex}=high.attributes
+    const {skinWeight,skinIndex,position}=high.attributes
+    const hipsIndex=bonesByIndex.findIndex(b=>b.name==='Hips')
     const weights=new T.Vector4(),ids=new T.Vector4()
     for(let k=0;k<skinWeight.count;k++){
       weights.fromBufferAttribute(skinWeight,k)
       ids.fromBufferAttribute(skinIndex,k)
       assert.ok(Math.abs(weights.manhattanLength()-1)<1e-5)
       assert.ok(Math.max(ids.x,ids.y,ids.z,ids.w)<bonesByIndex.length)
+      // Stray pelvis weights in the supplied blonde hair pull strands
+      // away from the skull as the seated guest turns to speak.
+      if(i===1 && position.getY(k)*mesh.scale.y+mesh.position.y>1.60){
+        for(let j=0;j<4;j++)if(weights.getComponent(j)>0)
+          assert.notEqual(ids.getComponent(j),hipsIndex,'hair bound to hips')
+      }
     }
   }
   const pos=high.attributes.position

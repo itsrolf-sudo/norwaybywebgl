@@ -42,9 +42,8 @@ const distance = (a, b) => hypot(a.x - b.x, a.z - b.z)
 const point = (x, z, y = 0) => new T.Vector3(x, y, z)
 // The scans have a single continuous face, no eye or jaw joints. Work in
 // metres in the original bind pose. Skinning then carries the entire result.
-const mouthHeight = [1.692,1.685,1.656]
-const mouthDepth = [.122,.134,.112]
-const mouthX = [0,.00445,0]
+const mouthHeight = [1.692,1.6805,1.656]
+const mouthDepth = [.122,.114,.112]
 // Reconcile split normals on skin at coincident UV boundaries before
 // the first upload. Both LODs share these attributes. Exclude the hair,
 // ears and collar, and never weld the UVs, indices or weights.
@@ -61,7 +60,7 @@ function smoothFacialNormals(mesh,i){
     if(y<-.044 || y>.108)continue
     const z=p.getZ(k)*scale-z0
     if(z<-.058)continue
-    const x=abs(p.getX(k)*scale+mesh.position.x-mouthX[i])
+    const x=abs(p.getX(k)*scale+mesh.position.x)
     if(x>.061 || x>.05 && y>.07)continue
     const key=p.getX(k)+65536*(p.getY(k)+65536*p.getZ(k))
     const first=columns.get(key)
@@ -334,23 +333,23 @@ function speechMaterial(mesh, i) {
   voice.seconds = 0
   const muscles=mesh.userData.muscles=new T.Vector4(0,0,0,0)
   // Centre height, Cupid's bow, corner drop and adult half-width, in mm.
-  const lipLine=[new T.Vector4(-.5,.23,-1.42,32),new T.Vector4(1.7,.85,-4.17,27),
+  const lipLine=[new T.Vector4(-.5,.23,-1.42,32),new T.Vector4(-.19,.37,3.9,32),
     new T.Vector4(0,0,1.8,0)][i]
   const gaze = mesh.userData.gaze = { value: new T.Vector2() }
   const blink = mesh.userData.blink = { value: 0 }
   const expression = mesh.userData.expression = { value: new T.Vector4(0,0,0,1) }
   const material = mesh.material
   const shade = material.onBeforeCompile
-  const origin = new T.Vector3(mouthX[i],mouthHeight[i],mouthDepth[i]).sub(mesh.position)
+  const origin = new T.Vector3(0,mouthHeight[i],mouthDepth[i]).sub(mesh.position)
   // Half width, hinge elevation, setback, maximum opening in radians.
-  const rig = [new T.Vector4(.032,.033,.099,.076),new T.Vector4(.027,.028,.088,.069),
+  const rig = [new T.Vector4(.032,.033,.099,.076),new T.Vector4(.032,.029,.091,.073),
     new T.Vector4(.023,.026,.083,.074)][i]
-  const sockets = [new T.Vector4(-36.6,67.9,36.2,68.6),new T.Vector4(-34.05,68.9,34.05,69.3),
+  const sockets = [new T.Vector4(-36.6,67.9,36.2,68.6),new T.Vector4(-36.5,66.6,37.1,67.1),
     new T.Vector4(-42,81.4,42,81.3)][i]
   // Half-width, upper and lower excursion, canthus slope.
-  const lids = [new T.Vector4(16.1,5.05,4.7,-.55),new T.Vector4(14.0,4.05,3.43,.48),
+  const lids = [new T.Vector4(16.1,5.05,4.7,-.55),new T.Vector4(17.8,6.1,5.35,1.36),
     new T.Vector4(17.65,5.15,4.62,1.1)][i]
-  const iris = [new T.Vector4(.047,.039,.031,6.76),new T.Vector4(.057,.03,.017,6.33),
+  const iris = [new T.Vector4(.047,.039,.031,6.76),new T.Vector4(.047,.118,.183,6.83),
     new T.Vector4(.043,.027,.018,7.69)][i]
   const headAxes = mesh.userData.headAxes = new T.Matrix3()
   const convergence = mesh.userData.convergence = {value:0}
@@ -775,13 +774,13 @@ async function prepare() {
       const side = place?.side
       const seat = place ? point(-6.948+side*(i ? .888 : .892), -5.128+place.row*.941, .48) : point(-.98,-9.11,3.6)
       const target = place ? point(i ? -6.34 : -7.55,seat.z+.827) : point(-.96,-8.64,3.13)
-      const lipPoint = new T.Vector3(mouthX[i],mouthHeight[i],mouthDepth[i])
+      const lipPoint = new T.Vector3(0,mouthHeight[i],mouthDepth[i])
         .sub(mesh.position).divide(mesh.scale).applyMatrix4(mesh.bindMatrix)
         .applyMatrix4(mesh.skeleton.boneInverses[mesh.skeleton.bones.indexOf(head)])
       const bindHead=new T.Matrix4().multiplyMatrices(
         mesh.skeleton.boneInverses[mesh.skeleton.bones.indexOf(head)],mesh.bindMatrix)
-      const localEyes=new T.Vector3([-.0002,.00445,0][i],mouthHeight[i]+[.06825,.0691,.08135][i],
-        mouthDepth[i]-[.024,.018,.025][i]).sub(mesh.position).divide(mesh.scale).applyMatrix4(bindHead)
+      const localEyes=new T.Vector3([-.0002,.0003,0][i],mouthHeight[i]+[.06825,.06685,.08135][i],
+        mouthDepth[i]-[.024,.0133,.025][i]).sub(mesh.position).divide(mesh.scale).applyMatrix4(bindHead)
       people.push({
         localEyes,eyePosition:new T.Vector3(),lookPoint:new T.Vector3(),
         eyeBind:new T.Matrix3().setFromMatrix4(new T.Matrix4().extractRotation(bindHead)),
