@@ -44,45 +44,8 @@ const point = (x, z, y = 0) => new T.Vector3(x, y, z)
 // metres in the original bind pose. Skinning then carries the entire result.
 const mouthHeight = [1.692,1.6805,1.656]
 const mouthDepth = [.122,.114,.112]
-// Reconcile split normals on skin at coincident UV boundaries before
-// the first upload. Both LODs share these attributes. Exclude the hair,
-// ears and collar, and never weld the UVs, indices or weights.
-function smoothFacialNormals(mesh,i){
-  const {position:p,normal:n}=mesh.geometry.attributes
-  const scale=mesh.scale.x
-  const columns=new Map()
-  const y0=mouthHeight[i]-mesh.position.y
-  const z0=mouthDepth[i]-mesh.position.z
-  // The shipped GLBs use unnormalized 16-bit positions. The packed
-  // coordinate fits exactly in a JS number, including all three axes.
-  for(let k=0;k<p.count;k++){
-    const y=p.getY(k)*scale-y0
-    if(y<-.044 || y>.108)continue
-    const z=p.getZ(k)*scale-z0
-    if(z<-.058)continue
-    const x=abs(p.getX(k)*scale+mesh.position.x)
-    if(x>.061 || x>.05 && y>.07)continue
-    const key=p.getX(k)+65536*(p.getY(k)+65536*p.getZ(k))
-    const first=columns.get(key)
-    if(first===undefined)columns.set(key,k)
-    else if(typeof first==='number')columns.set(key,[first,k])
-    else first.push(k)
-  }
-  const mean=new T.Vector3(),axis=new T.Vector3()
-  for(const group of columns.values()){
-    if(typeof group==='number')continue
-    mean.setScalar(0)
-    for(const k of group)mean.add(axis.fromBufferAttribute(n,k))
-    if(mean.lengthSq()<.1*group.length*group.length)continue
-    mean.normalize()
-    for(const k of group){
-      axis.fromBufferAttribute(n,k)
-      const w=sm(-.24,.37,axis.dot(mean))
-      axis.lerp(mean,w).normalize()
-      n.setXYZ(k,axis.x,axis.y,axis.z)
-    }
-  }
-}
+// Adult lid contours and normals across skin and hair UV seams are baked
+// into the shared bind pose. Keep the blink and gaze in those coordinates.
 const faceUniforms = `
 uniform vec4 speech, faceRig, expression;
 uniform vec3 lips;
@@ -242,10 +205,11 @@ const eyeMaterial = `
 vec2 orbit=faceMM.xy-(faceMM.x<0.?sockets.xy:sockets.zw);
 float eyeDetail=expression.w;
 float pixelWidth=clamp(fwidth(faceMM.y),.18,2.4);
-if(eyeDetail>0. && faceMM.z>-52. && faceMM.z<0. && abs(orbit.x)<lids.x*1.35 && abs(orbit.y)<14.){
+if(eyeDetail>0. && faceMM.z>-52. && faceMM.z<0. && abs(orbit.x)<lids.x*1.52 && abs(orbit.y)<20.){
   float side=sign(faceMM.x);
   float x=side*orbit.x/lids.x;
   float arch=max(0.,1.-x*x);
+  if(lipLine.w>0.)arch*=1.+.18*x*x;
   float closeLid=mix(blink,1.,expression.z);
   float rest=lids.w*x-.95*x*x;
   // Follow vertical pursuit with a little more travel in the upper lid.
@@ -256,23 +220,58 @@ if(eyeDetail>0. && faceMM.z>-52. && faceMM.z<0. && abs(orbit.x)<lids.x*1.35 && a
   float edge=min(upper-orbit.y,orbit.y-lower);
   float feather=.34+.51*pixelWidth;
   float rim=1.-smoothstep(.91,1.10,abs(x));
-  float region=eyeDetail*rim*smoothstep(-52.,-33.,faceMM.z)*(1.-smoothstep(-8.,0.,faceMM.z));
+  vec2 depth=lipLine.w>0.?vec2(-41.,-5.):vec2(-33.,-8.);
+  float region=eyeDetail*rim*smoothstep(-52.,depth.x,faceMM.z)*(1.-smoothstep(depth.y,0.,faceMM.z));
   if(lipLine.w>0.){
-    // Smooth the specular break along the scanned lid folds. Use the same
-    // head-space curvature through the blink, including the lower lid.
-    float fold=(1.-smoothstep(.84,1.35,abs(x)))*(1.-smoothstep(6.,14.,abs(orbit.y)));
-    float blendLid=fold*eyeDetail*smoothstep(-52.,-34.,faceMM.z);
-    vec3 lidNormal=mat3(viewMatrix)*headAxes*vec3(orbit.x*.027,orbit.y*.021,1.);
-    normal=normalize(mix(normal,lidNormal,.76*blendLid));
+    // Distances in the undeformed scan. Roll a narrow lid margin into a
+    // much broader orbital fold. Its crest follows the moving lash line.
+    float top=orbit.y-upper, bottom=lower-orbit.y;
+    float margin=max(top,bottom);
+    float upperSide=smoothstep(-1.4,1.4,top-bottom);
+    float tissue=eyeDetail*(1.-smoothstep(.89,1.52,abs(x)))
+      *(1.-smoothstep(11.,20.,abs(orbit.y)))*smoothstep(-52.,-33.,faceMM.z)
+      *(1.-smoothstep(-6.,0.,faceMM.z));
+    float fold=margin-mix(3.9,3.1,upperSide)-2.6*closeLid*upperSide;
+    float roll=clamp((margin-.92)*.45,-.34,.36)*(1.-smoothstep(1.1,3.2,margin));
+    float furrow=(1.-smoothstep(.0,1.75,abs(fold)))*upperSide;
+    float slope=(lids.w-1.9*x-2.*x*mix(mix(-lids.z,lids.y,upperSide),-1.65,closeLid))*side/lids.x;
+    float bend=(roll-.13*furrow)*mix(-1.,1.,upperSide)*rim;
+    vec3 curve=vec3(orbit.x*.037+side*.093-slope*bend,orbit.y*.018+bend,1.);
+    vec3 lidNormal=normalize(mat3(viewMatrix)*headAxes*curve);
+    // Suppress split tangent highlights on the scanned lash fringe without
+    // removing the normal-map grain from the surrounding skin.
+    normal=normalize(mix(normal,lidNormal,tissue*.93));
+    // The photographed lash pigment stays on the same UVs even when
+    // the eye closes. Anchor the correction to the open socket so it
+    // cannot reappear above a moving lid or pulse during a blink.
+    float footprint=min(rest+lids.y*arch-orbit.y,orbit.y-rest+lids.z*arch);
+    float lidMask=tissue*smoothstep(-10.,-2.,footprint);
+    float inner=1.-smoothstep(.0,.32,abs(x+.91));
+    float waterline=(1.-smoothstep(.05,.72+feather,abs(bottom-.28)))
+      *(1.-upperSide)*region*(1.-closeLid);
+    float ridge=1.-smoothstep(.25,1.57,abs(margin-1.1));
+    float layer=(1.-smoothstep(.5,4.,margin))*region;
+    float contact=1.-smoothstep(.08,.68+feather,abs(top));
+    vec3 skin=lids.x>17.?vec3(.35,.195,.154):vec3(.408,.213,.133);
+    skin*=vec3(1.,.94,.94)+.054*ridge-.115*furrow-.065*inner;
+    // Reconstruct only covered skin. Keep the original under-eye colour,
+    // crease and brow detail outside the footprint of the scanned eye.
+    float covered=region*smoothstep(-4.2,-.32,footprint);
+    float lashBand=smoothstep(0.,5.,orbit.y)*(1.-smoothstep(6.,15.,orbit.y+5.*x*x));
+    covered=max(covered,tissue*lashBand*.94);
+    material.diffuseColor=mix(material.diffuseColor,skin,max(.8*lidMask,covered));
+    material.diffuseColor*=1.-.67*region*contact+.05*layer*ridge;
+    material.diffuseColor*=vec3(1.)-vec3(.03,.14,.13)*waterline;
+    material.roughness=mix(material.roughness,.57,.74*tissue);
+    material.roughness=mix(material.roughness,.31,waterline);
+  }else{
+    float cover=smoothstep(-1.8,.5,min(rest+lids.y*arch-orbit.y,orbit.y-rest+lids.z*arch));
+    float lash=1.-smoothstep(.12,.82+feather,abs(orbit.y-upper));
+    vec3 lidHue=vec3(.34,.151,.095)*(.81+.19*smoothstep(seam,upper+2.,orbit.y));
+    material.diffuseColor=mix(material.diffuseColor,lidHue,region*cover*closeLid*.92);
+    material.diffuseColor*=1.-.66*region*lash;
   }
   float wet=region*smoothstep(-feather,feather,edge)*(1.-smoothstep(.76,.99,closeLid));
-  // Recover lid colour over the part of the original iris covered by a
-  // blink. Keep the original lash line, skin relief and brows outside it.
-  float cover=smoothstep(-1.8,.5,min(rest+lids.y*arch-orbit.y,orbit.y-rest+lids.z*arch));
-  float lash=1.-smoothstep(.12,.82+feather,abs(orbit.y-upper));
-  vec3 lidHue=vec3(.34,.151,.095)*(.81+.19*smoothstep(seam,upper+2.,orbit.y));
-  material.diffuseColor=mix(material.diffuseColor,lidHue,region*cover*closeLid*.92);
-  material.diffuseColor*=1.-.66*region*lash;
   if(wet>.001){
     mat3 basis=mat3(viewMatrix)*headAxes;
     vec3 view=normalize(vViewPosition)*basis;
@@ -294,6 +293,11 @@ if(eyeDetail>0. && faceMM.z>-52. && faceMM.z<0. && abs(orbit.x)<lids.x*1.35 && a
     float pupil=.495-.133*smoothstep(.18,1.7,lightLevel);
     pigment=mix(vec3(.004,.003,.003),pigment,smoothstep(pupil-aa,pupil+aa,r));
     vec3 white=mix(vec3(.395,.345,.319),vec3(.22,.093,.074),smoothstep(.38,1.,abs(x)));
+    if(lipLine.w>0.){
+      float duct=1.-smoothstep(.015,.17,abs(x+.915));
+      white=mix(white,vec3(.39,.14,.115),duct);
+      pigment*=1.-.16*smoothstep(.1,.95,r);
+    }
     vec3 albedo=mix(pigment,white,smoothstep(.99-aa,1.+aa,r));
     // Soft occlusion from the upper lid and corners, in linear light.
     float shadow=(.33+.67*smoothstep(.0,5.,upper-orbit.y))*(.49+.51*smoothstep(.0,2.25,edge));
@@ -323,7 +327,6 @@ if(eyeDetail>0. && faceMM.z>-52. && faceMM.z<0. && abs(orbit.x)<lids.x*1.35 && a
 }
 `
 function speechMaterial(mesh, i) {
-  if(i<2)smoothFacialNormals(mesh,i)
   // Both LODs of each guest are closed surfaces. Cull the inner faces
   // before the skin shader runs and keep a single shared shader variant.
   mesh.material.side=T.FrontSide
