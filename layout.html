@@ -44,6 +44,8 @@ canvas{display:block;width:100vw;height:100dvh}
 button,button:focus{outline:none;-webkit-tap-highlight-color:transparent}
 @media(forced-colors:active){button:focus-visible{outline:2px solid ButtonText}}
 #eyelids,.sleeping #checklist,.sleeping #game> :is(nav,#action,#hint,#pad,#sip){display:none}
+#aimDot{position:fixed;left:50%;top:50dvh;transform:translate(-50%,-50%);width:4px;height:4px;border-radius:50%;background:#fff;box-shadow:0 0 2px 1px #0007;pointer-events:none}
+#game[inert] #aimDot,.sleeping #aimDot,.guide #aimDot,#tasks[open]~#aimDot{display:none}
 .sleeping #eyelids{display:block;position:fixed;inset:0;overflow:hidden;z-index:30;cursor:none;touch-action:none}
 #eyelids i{position:absolute;inset:0 0 auto;height:75%;background:radial-gradient(ellipse 82% 44% at 50% 132%,transparent 83%,#0009 92%,#000f 96%,black 99%);transform:translateY(-100%)}
 #eyelids i+i{top:auto;bottom:0;height:51%;transform:translateY(100%);background:radial-gradient(ellipse 80% 50% at 50% -37%,transparent 83%,#0009 92%,#000f 96%,black 99%)}
@@ -101,6 +103,7 @@ section .list button:hover{color:#ffcf96}
 <button hidden id="checklist" title="Christmas dinner checklist · Q" aria-haspopup="dialog"></button>
 <dialog id="tasks" aria-label="Christmas dinner checklist"><div class="sheet"><button aria-label="Minimize checklist">×</button></div><ol></ol></dialog>
 <div class="sceneShade" aria-hidden="true"></div>
+<div id="aimDot" aria-hidden="true"></div>
 <img id="readyNote" hidden src="READY_ART" alt="Ready for Christmas" role="status">
 <nav>
 <button id="sound" aria-label="Enable sound" title="Sound · M"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path id="mute" d="m16 10 5 5m0-5-5 5"/><path id="loud" d="M16 8q4 4 0 8m3-11q7 7 0 14"/></svg></button>
