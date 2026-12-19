@@ -48,6 +48,19 @@ const { chromium } = require('playwright-core')
         const lights = U.roomLights.value.clone()
         drawEvening(phase, i * .15)
         if (phase !== U.dusk.value || !U.roomLights.value.equals(lights)) throw Error('Light state changed')
+        const sky = U.skyHistory.value
+        const ray = V(.7, -.45, -1)
+        const projected = ray.clone().applyMatrix3(U.viewRay.value).applyMatrix3(sky)
+        if (!(projected.distanceTo(ray) < 1e-6)) throw Error('Sky projection drift')
+        if (i === 0) {
+          const stored = sky.clone()
+          camera.rotation.y += .00001
+          draw(.016)
+          if (!sky.equals(stored)) throw Error('Lost subpixel sky cache')
+          camera.rotation.y += .05
+          draw(.032)
+          if (sky.equals(stored)) throw Error('Reused stale sky after pan')
+        }
         if (i === 1 && !(U.shadowPair.value.y > 0 && U.shadowPair.value.y < 1))
           throw Error('Expected a shadow interpolation')
         const before = sample()

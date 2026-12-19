@@ -61,7 +61,7 @@ export function restartDay(){
     s.rocker.rotation.x=-.14
   }
   U.roomLights.value.set(1,1)
-  U.fire1.value=U.fire2.value=U.expGain.value=U.exterior.value=1
+  U.fire1.value=U.fire2.value=U.expGain.value=U.gradeExterior.value=U.exterior.value=1
   U.focusPoint.value.w=0
   U.wineVision.value.setScalar(0)
   U.wineOptics.value.setScalar(0)

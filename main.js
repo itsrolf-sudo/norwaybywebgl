@@ -104,6 +104,7 @@ add({
   catJoints: Array.from({ length: 6 }, () => V(0, -100, 0)),
   inv: new T.Matrix4(),
   viewRay: new T.Matrix3(),
+  skyHistory: new T.Matrix3(),
   eye: camera.position,
   res: new T.Vector2(),
   noise3: null,
@@ -133,6 +134,7 @@ add({
   passID: 0,
   expGain: 1,
   exterior: 1,
+  gradeExterior: 1,
 })
 illuminate(U,0)
 export function mat(vert, frag, extra = {}) {
@@ -163,6 +165,7 @@ let weatherDirty = false
 let scale = 1,
   ratio = 1,
   cacheTime = -1,
+  cachePhase = -1,
   pendingSize = true,
   viewportWidth = 0, viewportHeight = 0,
   cacheRotation = new T.Quaternion(),
@@ -187,7 +190,7 @@ const prepareSize = () => {
   atmo.setSize(Math.ceil(x * s), Math.ceil(y * s))
   mist.setSize(Math.ceil(x * 0.5), Math.ceil(y * 0.5))
   U.skySteps.value = scale < 0.76 ? 28 : 52
-  U.fogSteps.value = scale < 0.76 ? 22 : 42
+  U.fogSteps.value = scale < 0.76 ? 19 : 36
   for (let m of [glow, glow2]) m.setSize(Math.ceil(x * 0.25), Math.ceil(y * 0.25))
 }
 // Changing canvas.width (even to itself) destroys the browser's front image.
@@ -320,15 +323,20 @@ function draw(t, previewPhase = false) {
   gl.setRenderTarget(img)
   lodge.bedroomVisibility(camera.position)
   lodge.renderCabin(gl, camera, t, pet)
-  // Reuse radiance for a few frames only when the projected view is unchanged.
+  // Reproject short-lived cloud radiance for subpixel rotations only.
+  // Larger changes risk uncovering a pixel skipped by the sky depth test.
+  const maxTurn = .9 * lens[5] / (atmo.height * (1 + lens[0]**2 + lens[5]**2))
   if (
     t - cacheTime > 0.068 ||
     t < cacheTime ||
     cacheTime < 0 ||
-    cacheRotation.angleTo(camera.quaternion) > 0.00005 ||
+    Math.abs(U.dusk.value - cachePhase) > .001 ||
+    cacheRotation.angleTo(camera.quaternion) > maxTurn ||
     camera.position.distanceToSquared(cachePos) > 0.000002
   ) {
     screen(sk, atmo)
+    U.skyHistory.value.copy(U.viewRay.value).invert()
+    cachePhase = U.dusk.value
     cacheTime = t
     cacheRotation.copy(camera.quaternion)
     cachePos.copy(camera.position)

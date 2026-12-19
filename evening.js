@@ -63,7 +63,9 @@ export function illuminate(U,x) {
   key.y=Math.max(.09,key.y)
   key.normalize().lerp(moon,fade(.36,.56,x)).normalize()
   const direct=1-fade(.066,.36,x), lunar=fade(.56,.99,x)
-  U.sunTint.value.set(1,.425-.252*fade(0,.35,x),.187-.142*fade(0,.35,x))
+  // Shorter wavelengths attenuate faster along the low winter sun's path.
+  const path=fade(0,.35,x)
+  U.sunTint.value.set(1,.465*Math.exp(-.99*path),.221*Math.exp(-1.59*path))
     .multiplyScalar(direct)
   U.sunTint.value.x+=.021*lunar
   U.sunTint.value.y+=.034*lunar

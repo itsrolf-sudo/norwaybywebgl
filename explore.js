@@ -619,6 +619,7 @@ export function advance(dt, t, cat) {
     camera.rotation.set(pitch + 0.00181 * sin(bob * 2) * blend, yaw, 0.0032 * sin(bob) * blend, 'YXZ')
   }
   U.exterior.value = indoor ? 0 : 1
+  U.gradeExterior.value += (U.exterior.value-U.gradeExterior.value)*(1-Math.exp(-dt*4.5))
   U.expGain.value += ((indoor ? 1.079 : 1) - U.expGain.value) * (1 - Math.exp(-dt * 1.98))
   interact = -1
   for (let i = 0; i < 2; i++) {
