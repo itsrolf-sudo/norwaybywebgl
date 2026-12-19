@@ -149,7 +149,7 @@ const { chromium } = require('playwright-core')
       if (
         wineState.placed.some(Boolean) ||
         wineState.levels.some((ml) => ml !== 0) ||
-        wineState.remaining.join() !== "125,750"
+        wineState.remaining.join() !== "125,750,0,0,0"
       )
         throw Error('restore')
       console.log('Levels reset')

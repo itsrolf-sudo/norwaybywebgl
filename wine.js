@@ -5,7 +5,8 @@ import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import {cabinFrame} from './geo.js'
 import {near,U,scene} from './main.js'
 
-export const bottleNames = ['Lukas', 'Utne']
+export const bottleNames = ['Lukas', 'Utne', 'Aga', 'Lofoten', 'Jølster']
+export const eveningWine = [125,750,0,0,0]
 export const bottles=[]
 // Millimetres from the stair lining. Local +Z faces the dining table.
 export function wineRack(){
@@ -31,10 +32,9 @@ export function wineRack(){
       for(const a of [.3,1.871])add(new T.BoxGeometry(6,1.35,.55).rotateZ(a).translate(x,y,12.45),0x37291e,.7)
     }
   }
-  for(let i=0;i<5;i++){
+  for(let i=0;i<bottleNames.length;i++){
     const y=220-i*110, z=55
-    // Keep all five rack supports, but only stock the first two.
-    if(i<bottleNames.length){
+    {
       function turn(profile,c,r,row=-1){
         const label=row>=0
         const g=new T.LatheGeometry(profile.map(([x,radius])=>new T.Vector2(radius,x)),label?18:32,label?-1.04:0,label?2.08:Math.PI*2)
@@ -145,6 +145,7 @@ export function wineRack(){
     bottle.name='Wine bottle '+(i+1)
     bottle.position.set(0,220-i*110,55).applyMatrix4(mesh.matrix)
     bottle.quaternion.copy(mesh.quaternion).multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),-Math.PI/2))
+    bottle.visible=eveningWine[i]>0
     bottles.push(bottle)
     scene.add(bottle)
   })

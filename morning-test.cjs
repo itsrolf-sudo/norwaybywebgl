@@ -14,7 +14,7 @@ ${source('evening').replaceAll('keys','skyKeys')}
 const U={}
 for(const key of 'zenith horizonLight skyRatio afterglow diskDir moonDir solar sunTint sunPower dusk penumbra'.split(' ')) U[key]={value:new Vector3()}
 let weatherDirty=false,cacheTime=20,yaw,pitch,feet,height,keys,birdsPending=true
-const events=[],nightVisitor={endNight:()=>events.push('night')},refreshLighting=()=>events.push('light')
+const events=[],stockMorningWine=()=>events.push('rack'),nightVisitor={endNight:()=>events.push('night')},refreshLighting=()=>events.push('light')
 const endVisit=()=>events.push('visit'),stopGuestVoices=()=>events.push('voices'),finishFlybys=()=>events.push('birds')
 let weatherStart=0,time=600
 const listen=inside=>assert(inside&&morning)
@@ -46,7 +46,7 @@ for(let t=0;t<20&&resting;t+=dt){
 }
 assert(openInBed&&!resting)
 assert(camera.position.distanceTo(original)<1e-6&&camera.quaternion.angleTo(rotation)<1e-6)
-assert.deepEqual(events,['visit','voices','birds','night','light'])
+assert.deepEqual(events,['visit','voices','birds','rack','night','light'])
 assert.deepEqual(volumes,[true,false])
 advanceEvening({active:true},{},.05)
 assert(morning&&evening===0)

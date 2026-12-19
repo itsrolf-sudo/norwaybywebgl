@@ -17,7 +17,7 @@ import { restartDay } from './replay.js'
 import { switches } from './switches.js'
 import { doorOffset, stove } from './sauna.js'
 import { chassis } from './matrix.js'
-import { fillDinnerGlasses, servingGuide, wineFocus } from './wine-service.js'
+import { stockMorningWine, fillDinnerGlasses, servingGuide, wineFocus } from './wine-service.js'
 import { mealFocus } from './dinner.js'
 import { groceryGuide, pantryFocus } from './pantry.js'
 import {tableSound} from './sound.js'
@@ -570,6 +570,7 @@ export function advance(dt, t, cat) {
       stopGuestVoices()
       finishFlybys()
       birdsPending=false
+      stockMorningWine()
       morningLight()
       listen(true,t)
       return

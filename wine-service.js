@@ -12,7 +12,7 @@ import { complete } from './checklist.js'
 import * as T from 'three'
 import { camera, scene, U, V } from './main.js'
 import { world, cabinFrame, C, S } from './geo.js'
-import { bottles, bottleNames } from './wine.js'
+import { bottles, bottleNames, eveningWine } from './wine.js'
 import { bin } from './bin.js'
 import { binSound, wineSplash, bottleShake } from './sound.js'
 import { common } from './shaders.js'
@@ -22,8 +22,7 @@ const glasses = [],
   homes = [],
   spots = [],
   levels = Array(places.length).fill(0),
-  initialWine = bottleNames.map((_, i) => i === 0 ? 125 : 750),
-  remaining = initialWine.slice()
+  remaining = eveningWine.slice()
 let served = false
 function checkService(){
   if(served || !wineReady(levels,capacity))return
@@ -577,26 +576,36 @@ function interaction(dt,p,available,atBin,onDiscard,otherAction){
   }
 }
 
-export function resetWine(){
+// Sleep is only available with empty hands. Reuse the rack meshes and
+// clear their previous surface contacts without touching glass contents.
+export function stockMorningWine(){
+  if(!liquid)init()
+  remaining.fill(750)
+  restoreRack()
+}
+function restoreRack(){
   bottleBases.length=0
-  served=false
   held=-1
   action=motion=null
   age=sound=0
-  levels.fill(0)
-  initialWine.forEach((ml,i)=>remaining[i]=ml)
   residue.fill(0)
   drops.count=7
   placed.fill(false)
   flow.visible=drops.visible=false
   bottles.forEach((b,i)=>{
-    b.visible=true
+    b.visible=remaining[i]>0
     b.position.copy(homes[i].p)
     b.quaternion.copy(homes[i].q)
     b.scale.setScalar(1)
-    hide(bottles[i])
+    hide(b)
     fillBottle(i)
   })
+}
+export function resetWine(){
+  served=false
+  levels.fill(0)
+  eveningWine.forEach((ml,i)=>remaining[i]=ml)
+  restoreRack()
   liquid.reset()
   resetGlasses()
 }
