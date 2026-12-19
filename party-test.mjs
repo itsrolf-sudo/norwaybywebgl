@@ -83,6 +83,11 @@ const exchange=(people,id,valid)=>{
    assert(guests.slice(0,2).every(g=>g.leaving && g.p.z<0))
    assert(clock-events.at(-1)[0]-2.77<=dt+.0001)
  }
+ if(id===38){
+   assert.deepEqual(people,[guests[0]])
+   assert(guests[0].leaving && guests[0].p.z>0 && guests[1].talking==null)
+   assert(events.at(-1)[1]===36 && abs(clock-events.at(-1)[0]-11.076)<3*dt)
+ }
  if(id===36){
    assert(guests[1].leaving && guests[1].p.z>=.42)
    assert.deepEqual(people.map(g=>g.i),[1])
@@ -96,7 +101,7 @@ const exchange=(people,id,valid)=>{
  if(outOfWine){
    assert(!finishLine)
    people[0].talking=id
-   const end=clock+(id===36?11.076:id===37?3.239:[4.83,3.79,2.77,2.77,3.97][id-27])
+   const end=clock+(id===38?4.284:id===36?11.076:id===37?3.239:[4.83,3.79,2.77,2.77,3.97][id-27])
    return new Promise(resolve=>{finishLine=()=>{
      if(clock>=end){people[0].talking=null;finishLine=null;resolve(people.length>1?exchange(people.slice(1),id+1):undefined)}
    }})
@@ -1182,9 +1187,17 @@ if(scenario.duration>24){
 if(scenario.duration===38){
  outOfWine=true
  const peak=[0,0]
+ let startled=false,turned=false,resumed=false
  camera.lookAt(world(0,1,-10))
  for(let k=0;k<3000;k++){
    finishLine?.()
+   const man=guests[0]
+   if(man.talking===38){
+     man.voice.seconds=clock-events.at(-1)[0]
+     startled ||= guests[1].social.shock>.35
+     turned ||= man.social.retort>.5 && man.playerFocus>.7
+     resumed ||= man.voice.seconds>3 && man.playerFocus<.1 && man.speed>0
+   }
    if(k===180)player.set(0,0,0)
    if(k===1050)player.set(-2.7,0,-.65)
    if(k===900){
@@ -1207,7 +1220,8 @@ if(scenario.duration===38){
  }
  if(!guests.every(g=>g.gone))console.log(events.slice(-5),guests.map(g=>[g.p.toArray(),g.route.length,g.watch,g.wait,g.inside]))
  for(const speed of peak)assert(speed>1.26*1.15 && speed<=1.26*1.17+.0001)
- assert.deepEqual(events.slice(-7).map(e=>e[1]),[27,28,29,30,31,37,36])
+ assert(startled && turned && resumed,String([startled,turned,resumed]))
+ assert.deepEqual(events.slice(-8).map(e=>e[1]),[27,28,29,30,31,37,36,38])
  assert(guests.every(g=>g.gone))
  assert(guests[0].anger>.65 && guests[1].social.upset>.4)
 }

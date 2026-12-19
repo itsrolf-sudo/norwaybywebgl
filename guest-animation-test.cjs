@@ -9,7 +9,7 @@ const {sample,sampleDelivery,sampleJaw,sampleSpeech} = new Function(sound.slice(
 const {speech,delivery} = new Function(fs.readFileSync('speech.js','utf8').replaceAll('export const','const')+
   '\nreturn {speech,delivery}')()
 const tracks=speech.map(track=>Buffer.from(track,'base64'))
-assert.equal(tracks.length,38)
+assert.equal(tracks.length,39)
 assert.equal(delivery.length,tracks.length)
 const T=require('three')
 const mouthSource=fs.readFileSync('mouth.js','utf8')

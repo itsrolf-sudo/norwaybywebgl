@@ -716,9 +716,9 @@ async function line(guest, index, delay) {
   const source = ctx.createBufferSource(),
     pan = ctx.createPanner()
   source.buffer = clip.audio
-  const departureAir = index === 22 ? ctx.createBiquadFilter() : null
-  pan.refDistance = departureAir ? 1.85 : 2.5
-  pan.rolloffFactor = departureAir ? .9 : .52
+  const departureAir = (index === 22 || index === 38) ? ctx.createBiquadFilter() : null
+  pan.refDistance = index===38 ? 4 : departureAir ? 1.85 : 2.5
+  pan.rolloffFactor = index===38 ? .56 : departureAir ? .9 : .52
   pan.panningModel = 'HRTF'
   const callGain = index === 34 ? ctx.createGain() : null
   if (departureAir) {

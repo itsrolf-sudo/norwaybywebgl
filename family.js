@@ -632,7 +632,7 @@ const moods = [
   [.71,.41],[.54,.44],[.69,.39],[-.19,.47],[.21,.37],[.54,.42],[.6,.36],[.29,.28],
   [-.26,.91],[-.15,.4],null,null,[-.17,.92],[.83,.76],null,[-.38,.73],[.78,.61],
   [.24,.38],[.15,.44],[-.91,-.84],[-.87,-.88],[-.44,.31],[-.9,-.78],[-.64,-.53],
-  [.56,.27],[-.22,.43],[.31,.57],[-.87,-.72],[-.18,.39],[.79,.63]
+  [.56,.27],[-.22,.43],[.31,.57],[-.87,-.72],[-.18,.39],[.79,.63],[-.98,-.95]
 ]
 // Personal timing is independent of the random sequence used for food,
 // navigation and scripted events. A new session starts fresh.
@@ -724,9 +724,16 @@ function argument(g,man,dt){
     if(s.upset<.0001)s.upset=s.shock=s.seek=s.accent=s.trail=s.gesture=0
     return
   }
-  const startled=id===27 ? sm(.04,.32,sec)*(1-sm(.5,1.09,sec)) : 0
+  // Follow the audio clock through the stressed opening and final shout.
+  const shout=id===38
+  const emphasis=shout ? sm(0,.18,sec)*(1-sm(3.65,4.18,sec)) : 0
+  if(shout || s.retort){
+    s.retort=T.MathUtils.damp(s.retort||0,emphasis*(.66+.34*man.voice.art.w),12,dt)
+    if(!shout && s.retort<.001)s.retort=0
+  }
+  const startled=shout && g.i ? sm(.05,.23,sec)*(1-sm(.38,1.08,sec)) : id===27 ? sm(.04,.32,sec)*(1-sm(.5,1.09,sec)) : 0
   const weight=man.voice.art.w
-  const protest=id===27 ? sm(.67,1.13,sec)*(.48+.26*sm(2.87,3.46,sec)) :
+  const protest=shout ? .99 : id===27 ? sm(.67,1.13,sec)*(.48+.26*sm(2.87,3.46,sec)) :
     id===28 ? .8+.12*sm(1.78,2.38,sec) : id===30 ? .91 : .58
   // Her intake of breath follows his outburst. Concern lingers through
   // the walk, then softens for the apology before the final reprimand.
@@ -756,6 +763,29 @@ function argument(g,man,dt){
 function argumentPose(g,stairs){
   const s=g.social,load=s.upset
   const still=stairs?.23:1
+  if(s.retort){
+    const force=s.retort*still
+    const other=guests[1-g.i].p
+    const angle=wrap(atan2(other.x-g.p.x,other.z-g.p.z)-g.yaw)
+    const side=clamp(angle,-.88,.88)*(1-sm(2.18,PI,abs(angle)))
+    if(g.i){
+      g.head.rotateY(.56*force*side)
+      g.chest.rotateY(.24*force*side)
+      g.spine.rotateX(-.085*force)
+    }else{
+      g.chest.rotateY(.27*force*side*(1-sm(1.48,2.5,g.voice.seconds)))
+      g.head.rotateX(.13*force+.22*(s.accent-s.trail))
+      g.spine.rotateX(.081*force)
+    }
+    for(let j=0;j<2;j++){
+      const arm=g.performArms[j],sign=j?-1:1
+      const lift=force*(g.i?.42+.4*s.shock:j?.58:1)
+      arm[0].parent.rotateZ(sign*.18*force)
+      arm[0].rotateZ(sign*.21*lift)
+      arm[1].rotateZ(sign*.82*lift)
+      if(g.i)articulateHand(g,j,lift,.18,.7)
+    }
+  }
   const breath=sin(clock*2.73+.31*sin(clock*1.17))
   if(g.i){
     const recoil=still*(.084*s.shock+.03*load)
@@ -915,6 +945,9 @@ function attentionPose(g,dt,t,watching,stairs,dialogueTarget) {
     target.copy(instrument)
     if(party.stoppedByMan)target.lerp(faceTarget(playerView,partner),sm(.45,.79,clock-g.stopAt))
     follow=.86
+  } else if(i===1 && g.social.retort && g.farewell){
+    faceTarget(target,partner)
+    weight=g.social.retort
   } else if(dialogueTarget){
     target.copy(dialogueTarget)
   } else if(g.watch!=='return' && id===24){
@@ -2149,6 +2182,8 @@ function departure(){
   if(dialogueStage===18 && boy.goodbyeDone && woman.leaving && woman.p.z>=.42){
     dialogueStage=19
     Promise.resolve(exchange([woman],36)).then(()=>{
+      if(guests[0]===man && dialogueStage===19)return exchange([man],38)
+    }).then(()=>{
       if(guests[0]===man)dialogueStage=20
     })
   }
@@ -3103,7 +3138,7 @@ function update(g, dt, player, h, slide, cat, robot) {
   const strike=p.z>6 ? plantCrossing(travelBefore,g.travel) : -1
   g.castVisible=body.visible || shadowInView(g,frustum)
   g.shadowTime=clock
-  if (strike<0 && !g.castVisible && g.talking !== 36 && g.talking !== 37 && g.talking !== 35 && g.talking !== 34 && g.talking !== 11 && g.talking !== 14 && g.talking !== 15 && g.talking !== 16 && g.talking !== 17 && !refill && (g.talking === 27 || g.watch || !g.meal || g.meal.done || g.meal.paused)) return
+  if (strike<0 && !g.castVisible && g.talking !== 38 && g.talking !== 36 && g.talking !== 37 && g.talking !== 35 && g.talking !== 34 && g.talking !== 11 && g.talking !== 14 && g.talking !== 15 && g.talking !== 16 && g.talking !== 17 && !refill && (g.talking === 27 || g.watch || !g.meal || g.meal.done || g.meal.paused)) return
   const handling = d < 4 && g.meal && !g.meal.done && g.meal.t >= 0
   // Keep slow listener poses on the seated cadence. Reserve full-rate
   // updates for short startle, blink, speech and contact movements.
@@ -3300,7 +3335,7 @@ function update(g, dt, player, h, slide, cat, robot) {
   else g.plateTime = 0
   const glanceDown = asking && g.plateTime < .85
   const addressing = i===2 ? g.talking===37 && g.goodbyeTime<1.45 : (g.talking === 14 && g.farewellTime < 1.55) ||
-    g.talking === 11 || asking || (g.talking >= 25 && g.talking!==35)
+    g.talking === 11 || asking || (g.talking >= 25 && g.talking!==35 && (g.talking!==38 || g.voice.seconds<1.82))
   let dialogueTarget=null
   if (addressing || g.playerFocus > 0) {
     const focus = T.MathUtils.damp(g.playerFocus || 0, addressing ? 1 : 0, 6, step)

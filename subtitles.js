@@ -41,6 +41,7 @@ export const english = [
    [3.15,'He’s like a little kid after just two glasses of wine!',5.96],
    [6.12,'Tobias! No, I mean Mathias!'],[8.67,'You and I are going to have a talk about this tomorrow morning.']],
   [[0,'Merry Christmas!'],[1.26,'And thanks for the gingerbread cookies!']],
+  [[0,'You know the liquor store won’t reopen'],[1.96,'until a week from Monday!']],
 ]
 
 let current, frame, output, toggle
