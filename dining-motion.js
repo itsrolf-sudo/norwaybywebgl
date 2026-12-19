@@ -255,7 +255,12 @@ export function dine(g, dt, plant) {
   g.chest.rotateX(0.10 * lean + 0.012 * jaw)
   g.chest.rotateY((sip ? 0.32 : 0.032) * reach * (1 - raise))
   const pitch = (sip ? 0.34 : 0.4) * reach - lean - (sip ? 0.37 : 0.07) * raise - 0.058 * swallow
-  m.neck.rotateX(0.45 * pitch + .026 * swallow)
+  // Anticipate the reach, then let the head level as the glass or fork
+  // reaches the mouth. Solve the grip from the resulting lip position.
+  const prepare = ramp(.02,.61) * (1-raise) * (1-ramp(4.96,5.85))
+  m.neck.rotateY((sip ? -.19 : .027)*prepare)
+  g.head.rotateY((sip ? -.22 : .012)*prepare)
+  m.neck.rotateX(0.45 * pitch + .026 * swallow + .037*prepare)
   m.neck.rotateZ((i ? -.011 : .012) * jaw)
   const angle = sip ? (0.86 + 0.15 * m.wine) * windowed(2.49, 3.07 + .45 * m.rhythm, 3.28, 3.65) : 0
   g.head.rotateX(0.55 * pitch - 0.012 * jaw - 0.13 * angle + .019 * swallow)
@@ -279,6 +284,10 @@ export function dine(g, dt, plant) {
     pos.y += lift * 0.105 + .016 * Math.sin(raise * Math.PI)
     pos.lerp(lip.clone().sub(V(0, 0.22, -0.038).applyQuaternion(q)), raise)
     pos.x -= (0.037 + m.offset) * Math.sin(Math.PI * raise)
+    if(g.talking==null){
+      g.lookPoint.copy(pos).addScaledVector(up,.126).applyMatrix4(frame)
+      g.focusWeight=prepare
+    }
     const matrix = relative(frame, inv, base, pos, q)
     if (lift || (prev < 4.95 && t >= 4.95)) {
       moveGuestGlass(place, matrix)
@@ -321,6 +330,12 @@ export function dine(g, dt, plant) {
         pos.lerp(lip.clone().addScaledVector(aim, -len), raise)
         pos.z += 0.045 * Math.sin(raise * Math.PI)
         pos.y += (0.039 + m.offset * .65) * Math.sin(raise * Math.PI)
+        if(g.talking==null){
+          g.lookPoint.set(x,.839,(i?.589:.593)+z)
+          if(t>2.35 && t<3.53)g.lookPoint.copy(pos).addScaledVector(aim,len)
+          g.lookPoint.applyMatrix4(frame)
+          g.focusWeight=prepare
+        }
         m.morsel.visible = t > 2.35 && t < 3.53
         if (m.morsel.visible) {
           const size = 0.013 * ramp(2.35, 2.53) * (1 - consume)

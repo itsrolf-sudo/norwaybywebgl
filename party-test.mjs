@@ -120,6 +120,51 @@ function assertGuestPose(g) {
    assert(abs(bone.quaternion.lengthSq()-1)<.00025, 'Invalid joint '+g.i+' '+bone.name)
  }
 }
+if(scenario.eyes){
+ // Use the real head bind transforms and clips, with all actors forced into
+ // the frustum to check the two floors in one simulation.
+ camera.position.copy(world(-4.86,1.5,-2))
+ television.position=world(.05,4.53,-7.562)
+ frustum.intersectsSphere=()=>true
+ const player=point(10,3), firstBlinks=new Set(), maxima=[0,0,0]
+ const prev=guests.map(()=>new T.Vector2())
+ const dt=scenario.dt
+ guests[0].talking=0
+ for(const g of guests){
+   g.yaw=g.i===2?.43:-g.side*PI/2
+   g.playerCheck=Infinity
+ }
+ for(let j=0;j<660;j++){
+   clock+=dt
+   for(const g of guests){
+     update(g,dt,player,0,1)
+     assertGuestPose(g)
+     const u=g.mesh.userData
+     if(!g.eyeTime)continue
+     assert(abs(u.headAxes.determinant()-1)<.0001)
+     assert(abs(u.gaze.value.x)<.0053 && abs(u.gaze.value.y)<.0035)
+     assert(u.convergence.value>=0 && u.convergence.value<=.69)
+     if(j>20)assert(u.gaze.value.distanceTo(prev[g.i])<.003)
+     prev[g.i].copy(u.gaze.value)
+     if(maxima[g.i]<.88 && g.blink.value>=.88)firstBlinks.add(j)
+     maxima[g.i]=max(maxima[g.i],g.blink.value)
+     if(j>20){
+       const expected=g.i===2 ? television.position : guests[1-g.i].eyePosition
+       assert(g.lookPoint.distanceTo(expected)<.035,'Eye target '+g.i)
+     }
+   }
+ }
+ assert.equal(firstBlinks.size,3)
+ // Restoring this session must clear temporary gaze and blink state.
+ resetFamily()
+ for(const g of guests){
+   assert.equal(g.mesh.userData.gaze.value.lengthSq(),0)
+   assert.equal(g.mesh.userData.convergence.value,0)
+   assert.equal(g.blink.value,0)
+ }
+ console.log('Eye targeting, blink timing, bind frames and reset passed')
+ return
+}
 const dt=scenario.dt,player=point(-2.7,-.65)
 camera.position.copy(world(player.x,1.65,player.z))
 camera.lookAt(world(1,1,-1))
@@ -244,6 +289,7 @@ assert.equal(party.state,'WAITING_FOR_TROLL')
 `,
 )
 for (const scenario of [
+  {dt:1/60,eyes:true},
   {dt:1/30,on:true,sleep:true},
   { dt: 1 / 30, on: true, duration: 1 },
   { dt: 1 / 30, on: true, duration: 6 },

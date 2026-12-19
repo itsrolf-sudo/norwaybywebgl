@@ -46,7 +46,9 @@ const mouthHeight = [1.709,1.685,1.656]
 const mouthDepth = [.139,.134,.112]
 const faceUniforms = `
 uniform vec4 speech, faceRig, expression;
-uniform vec3 lips, eyeRig;
+uniform vec3 lips;
+uniform vec4 sockets, lids;
+varying vec3 faceMM;
 uniform vec2 gaze;
 uniform float unitScale, blink, press;
 varying float crease;
@@ -55,25 +57,24 @@ const faceMotion = `
 vec3 faceDelta=vec3(0.);
 crease=0.;
 vec3 q=position*unitScale-lips;
+faceMM=q*1000.;
 float detail=expression.w;
 if(detail>0. && abs(q.x)<.069 && q.y>-.088 && q.y<.113 && q.z>-.074){
   float x=abs(q.x);
   float front=smoothstep(-.074,-.024,q.z)*(1.-smoothstep(.038,.069,x))*detail;
   float smile=expression.x;
   float brow=expression.y;
-  if(q.y>.026){
-    // Both lids approach one another, with more travel in the upper lid.
-    // The tiny gaze offset is limited to the eye aperture, not the brows.
-    vec2 eye=vec2(x-eyeRig.x,q.y-eyeRig.y);
-    float mask=front*(1.-smoothstep(.010,.021,abs(eye.x)));
-    float lid=mask*(1.-smoothstep(.006,.016,abs(eye.y)));
+  if(q.y>.031 && q.z>-.055){
+    // Move the actual lids a fraction of their travel. The aperture below
+    // accounts for the rest without folding the continuous scan inside out.
+    vec2 eye=faceMM.xy-(q.x<0.?sockets.xy:sockets.zw);
+    float mask=(1.-smoothstep(.64,1.35,abs(eye.x)/lids.x))*smoothstep(-55.,-32.,faceMM.z)*detail;
+    float lid=mask*(1.-smoothstep(5.,13.,abs(eye.y)));
     float shut=blink+(1.-blink)*expression.z;
-    float iris=lid*(1.-smoothstep(.002,.006,abs(eye.y)));
-    faceDelta.xy+=gaze*iris*(1.-shut);
-    faceDelta.y-=lid*shut*.63*clamp(eye.y+.001,-.004,.005);
-    float arch=mask*(1.-smoothstep(.004,.017,abs(q.y-eyeRig.z)));
-    faceDelta.y+=arch*brow*(.00185-.00062*smoothstep(.0,.015,eye.x));
-    faceDelta.x+=arch*q.x*.024*min(0.,brow);
+    faceDelta.y+=lid*(.24*gaze.y-.00033*shut*clamp(eye.y+1.2,-3.,5.));
+    float arch=mask*(1.-smoothstep(4.,14.,abs(eye.y-17.)));
+    faceDelta.y+=arch*brow*(.0017-.00061*smoothstep(-5.,13.,sign(q.x)*eye.x));
+    faceDelta.x+=arch*q.x*.019*min(0.,brow);
   }
   if(q.y<.056){
     float width=x/faceRig.x;
@@ -107,6 +108,76 @@ if(detail>0. && abs(q.x)<.069 && q.y>-.088 && q.y<.113 && q.z>-.074){
   }
 }
 `
+// The cornea and iris share the original skinned surface and the two
+// incident light directions of visitorSkin. Distances are bind-space mm.
+// Each eye has its own centre, including the asymmetry in the woman's scan.
+const eyeUniforms = `
+varying vec3 faceMM;
+uniform vec4 sockets, lids, irisTint, expression;
+uniform mat3 headAxes;
+uniform vec2 gaze;
+uniform float blink, convergence;
+`
+const eyeMaterial = `
+vec2 orbit=faceMM.xy-(faceMM.x<0.?sockets.xy:sockets.zw);
+float eyeDetail=expression.w;
+float pixelWidth=clamp(fwidth(faceMM.y),.18,2.4);
+if(eyeDetail>0. && faceMM.z>-52. && faceMM.z<0. && abs(orbit.x)<lids.x*1.15 && abs(orbit.y)<12.){
+  float side=sign(faceMM.x);
+  float x=side*orbit.x/lids.x;
+  float arch=max(0.,1.-x*x);
+  float closeLid=mix(blink,1.,expression.z);
+  float rest=lids.w*x-.95*x*x;
+  float seam=rest-1.65*arch;
+  float upper=mix(rest+lids.y*arch*(1.+.16*x),seam,closeLid);
+  float lower=mix(rest-lids.z*arch*(1.-.15*x),seam,closeLid);
+  float edge=min(upper-orbit.y,orbit.y-lower);
+  float feather=.34+.51*pixelWidth;
+  float rim=1.-smoothstep(.91,1.10,abs(x));
+  float region=eyeDetail*rim*smoothstep(-52.,-33.,faceMM.z)*(1.-smoothstep(-8.,0.,faceMM.z));
+  float wet=region*smoothstep(-feather,feather,edge)*(1.-smoothstep(.76,.99,closeLid));
+  // Recover lid colour over the part of the original iris covered by a
+  // blink. Keep the original lash line, skin relief and brows outside it.
+  float cover=smoothstep(-1.8,.5,min(rest+lids.y*arch-orbit.y,orbit.y-rest+lids.z*arch));
+  float lash=1.-smoothstep(.12,.82+feather,abs(orbit.y-upper));
+  vec3 lidHue=vec3(.34,.151,.095)*(.81+.19*smoothstep(seam,upper+2.,orbit.y));
+  material.diffuseColor=mix(material.diffuseColor,lidHue,region*cover*closeLid*.92);
+  material.diffuseColor*=1.-.66*region*lash;
+  if(wet>.001){
+    mat3 basis=mat3(viewMatrix)*headAxes;
+    vec3 view=normalize(vViewPosition)*basis;
+    vec2 aim=gaze*1000.-vec2(side*convergence,-.56);
+    // Small parallax between the curved tear film and the recessed iris.
+    vec2 iris=orbit-aim+view.xy*1.05;
+    float r=length(iris)/irisTint.a;
+    float aa=feather/irisTint.a;
+    float angle=atan(iris.y,iris.x+.0001);
+    float fibres=sin(39.*angle+sin(11.*angle+3.*r))*sin(19.*angle-1.8*r)+.58*sin(13.*angle+4.*r);
+    float ring=exp(-65.*(r-.57)*(r-.57));
+    vec3 pigment=irisTint.rgb*(1.+.29*fibres*(1.-smoothstep(.25,1.1,pixelWidth))+.42*ring);
+    pigment*=1.-.68*smoothstep(.74,.98,r);
+    float lightLevel=dot(actorAmbient+.33*actorRadiance+.55*sunTint,vec3(.2126,.7152,.0722));
+    float pupil=.495-.133*smoothstep(.18,1.7,lightLevel);
+    pigment=mix(vec3(.004,.003,.003),pigment,smoothstep(pupil-aa,pupil+aa,r));
+    vec3 white=mix(vec3(.395,.345,.319),vec3(.22,.093,.074),smoothstep(.38,1.,abs(x)));
+    vec3 albedo=mix(pigment,white,smoothstep(.99-aa,1.+aa,r));
+    // Soft occlusion from the upper lid and corners, in linear light.
+    float shadow=(.33+.67*smoothstep(.0,5.,upper-orbit.y))*(.49+.51*smoothstep(.0,2.25,edge));
+    material.diffuseColor=mix(material.diffuseColor,albedo*shadow,wet);
+    vec2 curve=orbit/14.6+iris*(.074*(1.-smoothstep(.48,1.26,r)));
+    vec3 cornea=normalize(basis*vec3(curve,sqrt(max(.13,1.-dot(curve,curve)))));
+    normal=normalize(mix(normal,cornea,wet));
+    // Tear-film Fresnel F0 and a footprint-filtered microfacet highlight.
+    material.specularColor=mix(material.specularColor,vec3(.021)*(.63+.37*shadow),wet);
+    material.roughness=mix(material.roughness,.225+.087*pixelWidth,wet);
+    // Low-frequency sky and room reflection. Use the guest's incident
+    // irradiance and the reflected elevation, including dim rooms.
+    vec3 reflection=reflect(-normalize(vViewPosition),cornea);
+    float sky=smoothstep(-.15,.8,dot(reflection,viewMatrix[1].xyz));
+    reflectedLight.indirectSpecular+=actorAmbient*(wet*shadow*(.0012+.0076*sky));
+  }
+}
+`
 function speechMaterial(mesh, i) {
   const voice = new T.Vector4(0,0,0,0)
   voice.press = { value: 0 }
@@ -119,18 +190,28 @@ function speechMaterial(mesh, i) {
   // Half width, hinge elevation, setback, maximum opening in radians.
   const rig = [new T.Vector4(.026,.031,.097,.079),new T.Vector4(.023,.028,.088,.069),
     new T.Vector4(.023,.026,.083,.074)][i]
-  const eyes = [new T.Vector3(.032,.056,.075),new T.Vector3(.031,.060,.078),
-    new T.Vector3(.030,.062,.081)][i]
+  const sockets = [new T.Vector4(-32,58.4,32,58.4),new T.Vector4(-29.6,68.9,38.5,69.3),
+    new T.Vector4(-42,81.4,42,81.3)][i]
+  // Half-width, upper and lower excursion, canthus slope.
+  const lids = [new T.Vector4(14.2,3.5,2.97,-1.15),new T.Vector4(14.0,4.05,3.43,.48),
+    new T.Vector4(17.65,5.15,4.62,1.1)][i]
+  const iris = [new T.Vector4(.033,.049,.051,6.12),new T.Vector4(.057,.03,.017,6.33),
+    new T.Vector4(.043,.027,.018,7.69)][i]
+  const headAxes = mesh.userData.headAxes = new T.Matrix3()
+  const convergence = mesh.userData.convergence = {value:0}
   material.onBeforeCompile = shader => {
     shade(shader)
     Object.assign(shader.uniforms,{
       speech:{value:voice}, press:voice.press, expression, gaze, blink,
-      lips:{value:origin}, unitScale:{value:mesh.scale.x}, faceRig:{value:rig}, eyeRig:{value:eyes}
+      lips:{value:origin}, unitScale:{value:mesh.scale.x}, faceRig:{value:rig},
+      sockets:{value:sockets}, lids:{value:lids}, irisTint:{value:iris},headAxes:{value:headAxes},convergence
     })
     shader.vertexShader = faceUniforms + shader.vertexShader
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n'+faceMotion)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed+=faceDelta/unitScale;')
-    shader.fragmentShader = 'varying float crease;\n'+shader.fragmentShader.replace(
+    shader.fragmentShader = eyeUniforms+'varying float crease;\n'+shader.fragmentShader
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n'+eyeMaterial)
+      .replace(
       '#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse*=1.-crease;')
   }
   return voice
@@ -145,35 +226,154 @@ const moods = [
   [.24,.38],[.15,.44],[-.91,-.84],[-.87,-.88],[-.44,.31],[-.9,-.78],[-.64,-.53],
   [.56,.27],[-.22,.43],[.31,.57],[-.87,-.72],[-.18,.39],[.79,.63]
 ]
+// Personal timing is independent of the random sequence used for food,
+// navigation and scripted events. A new session starts fresh.
+function eyeRandom(g) {
+  g.eyeSeed=(Math.imul(g.eyeSeed,1664525)+1013904223)>>>0
+  return g.eyeSeed/4294967296
+}
+const eyeFrame=new T.Matrix4(),eyeRay=new T.Vector3()
+const instrument=world(3.92,1.21,-.86)
+function faceTarget(out,other){
+  if(other.eyeTime!=null && clock-other.eyeTime<.14)return out.copy(other.eyePosition)
+  out.copy(other.p).applyMatrix4(cabinFrame)
+  const isBoy=other.i===2
+  out.y+=other.santa ? (other.action===2?.87:1.53) :
+    (isBoy?1.21:other.i?1.52:1.61)-(other.settle||0)*(isBoy?.14:.32)
+  return out
+}
+
+// Select one subject per pose. The slower head turn is additive only when
+// the scripted turns and meal IK do not already own the neck and shoulders.
+function attentionPose(g,dt,t,watching,stairs,dialogueTarget) {
+  const i=g.i, id=g.talking, target=g.lookPoint, m=g.meal
+  const partner=i<2?guests[1-i]:null
+  const santa=company?.[3]
+  const dining=m && !m.departed && !m.done && !m.paused && m.t>=0
+  const inChair=t>.84 && !g.rising
+  const conversing=partner && (id!=null || partner.talking!=null || m?.conversing)
+  let follow=0, weight=1, pitch=0, yaw=0
+  if (g.tap || (g.watch==='speaker' && !g.route.length)) {
+    target.copy(instrument)
+  } else if(dialogueTarget){
+    target.copy(dialogueTarget)
+  } else if(g.watch!=='return' && id===24){
+    faceTarget(target,guests[2])
+  } else if(santa && (watching || id===23 || id===20 || id===21)){
+    faceTarget(target,santa)
+    follow=watching?.52:.15
+  } else if(i===2 && (id===7 || id===34)){
+    target.copy(camera.position)
+  } else if(i===2 && inChair && clock<(g.playerUntil||0)){
+    target.copy(camera.position)
+    follow=.67
+  } else if(i===2 && inChair && television.position && television.on){
+    target.copy(television.position)
+    follow=.46
+  } else if(dining){
+    // The fork and glass will supply their moving targets after hand IK.
+    weight=0
+  } else if(conversing && !g.watch && abs(partner.p.y-g.p.y)<.8 && distance(partner.p,g.p)<3.7){
+    faceTarget(target,partner)
+    follow=g.patio || g.playerFocus>.1 ? 0 : inChair?.48:.21
+  } else if(inChair && !g.watch && clock<(g.playerUntil||0)){
+    target.copy(camera.position)
+    follow=.65
+  } else if(inChair && partner && (!g.lounge || g.glance>.52)){
+    faceTarget(target,partner)
+    weight=g.lounge?g.glance:.32+.65*g.glance
+    follow=g.lounge?.18:.42
+  } else {
+    weight=0
+  }
+  if(inChair && !g.watch && !dining && !conversing && clock>=(g.playerCheck||0)){
+    g.playerCheck=clock+4.6+eyeRandom(g)*5.3
+    const v=g.body.worldToLocal(playerView.copy(camera.position))
+    if(v.z>.32 && abs(v.x)<1.44*v.z && v.lengthSq()<8 && abs(v.y-1.2)<.85)
+      g.playerUntil=clock+.64+eyeRandom(g)*.69
+  }
+  if(follow){
+    const v=g.body.worldToLocal(playerView.copy(target))
+    const angle=atan2(v.x,v.z)
+    const gain=follow*weight*(1-sm(1.3,1.96,abs(angle)))
+    yaw=clamp(angle,-.96,.96)*gain
+    pitch=clamp(atan2(v.y-(i===2?1.2-.13*t:1.61-.34*t),max(.36,hypot(v.x,v.z))),-.48,.48)*gain
+  }
+  g.focusWeight=weight
+  g.scanYaw=T.MathUtils.damp(g.scanYaw,yaw,i===2?6.1:4.9,dt)
+  g.scanPitch=T.MathUtils.damp(g.scanPitch,pitch,5.6,dt)
+  if(abs(g.scanYaw)+abs(g.scanPitch)>.0005){
+    g.neck.rotateY(.31*g.scanYaw)
+    g.head.rotateY(.69*g.scanYaw)
+    g.head.rotateX(-.79*g.scanPitch)
+    g.neck.rotateX(-.21*g.scanPitch)
+  }
+  g.treadFocus=T.MathUtils.damp(g.treadFocus||0,stairs && !weight ? g.gait : 0,7,dt)
+  if(g.treadFocus>.001)g.head.rotateX(.095*g.treadFocus)
+}
+
 function expressionPose(g,dt,d) {
-  const face=g.mesh.userData.expression.value
+  const data=g.mesh.userData, face=data.expression.value
   face.w=g.body.visible ? 1-sm(4.6,10.5,d) : 0
   if(!face.w)return
   const mood=moods[g.talking]
   const energy=g.voice.y
   const emphasis=mood ? sm(0,.28,energy)*(.51+.49*energy) : 0
-  const smile=mood ? mood[0]*emphasis : 0
-  const brow=mood ? mood[1]*emphasis : 0
+  const reaction=g.watch==='watch'?.23:g.glance*.091
+  const smile=mood ? mood[0]*emphasis : reaction
+  const brow=mood ? mood[1]*emphasis : reaction+.07*sin(clock*1.07+g.i)
   const ease=1-Math.exp(-dt*9)
   face.x+=(smile-face.x)*ease
   face.y+=(brow-face.y)*ease
-  face.z=.17*Math.max(0,face.x)+.21*Math.max(0,-face.y)
-  g.blinkIn-=dt
-  // Faster closing stroke and softer reopening. One clock across all poses.
-  g.blink.value=sm(0,.108,g.blinkIn)*(1-sm(.108,.17,g.blinkIn))
-  if(g.blinkIn<0)g.blinkIn=2.2+Math.random()*3.75
-  // Short saccade followed by a held fixation. Scripted gazes take priority.
-  if(clock>=(g.fixUntil||0)){
-    g.fixUntil=clock+.58+Math.random()*1.89
-    g.fixX=(Math.random()-.5)*.00126
-    g.fixY=(Math.random()-.5)*.00062
+
+  // Work in the animated head frame after final neck and dining poses.
+  // This also keeps the optical normals aligned through yaw, pitch and roll.
+  g.head.updateWorldMatrix(true,false)
+  const axes=data.headAxes.setFromMatrix4(eyeFrame.extractRotation(g.head.matrixWorld)).multiply(g.eyeBind)
+  g.eyePosition.copy(g.localEyes).applyMatrix4(g.head.matrixWorld)
+  g.eyeTime=clock
+  let horizontal=.0043*g.lead, vertical=g.gait*.00036, vergence=0
+  if(g.focusWeight>0){
+    const ray=eyeRay.subVectors(g.lookPoint,g.eyePosition)
+    const dist=ray.length()
+    // Dot with each axis of the orthonormal frame, without inverting it.
+    const e=axes.elements
+    const x=e[0]*ray.x+e[1]*ray.y+e[2]*ray.z
+    const y=e[3]*ray.x+e[4]*ray.y+e[5]*ray.z
+    const z=e[6]*ray.x+e[7]*ray.y+e[8]*ray.z
+    const w=g.focusWeight*sm(-.05,.41,z)*sm(.14,.38,dist)
+    const lever=(g.i===2?.014:.0118)/max(.21,dist)
+    horizontal+=(clamp(x*lever,-.0041,.0041)-horizontal)*w
+    vertical+=(clamp(y*lever,-.00265,.00245)-vertical)*w
+    vergence=min(.69,lever*30)*w
   }
-  const glance=g.mesh.userData.gaze.value
-  const direct=abs(glance.x)+abs(glance.y)>.00001
-  const rate=1-Math.exp(-dt*(direct?13:27))
-  g.gazeX=(g.gazeX||0)+( (direct?glance.x:g.fixX)-(g.gazeX||0) )*rate
-  g.gazeY=(g.gazeY||0)+( (direct?glance.y:g.fixY)-(g.gazeY||0) )*rate
-  glance.set(g.gazeX,g.gazeY)
+  // Brief fixation shifts, tiny corrections between them and occasional
+  // double blinks. No timers survive a reset or run while out of view.
+  if(clock>=g.fixUntil){
+    g.fixUntil=clock+.47+eyeRandom(g)*1.61
+    const range=g.focusWeight>.7?.00077:.00186
+    g.fixX=(eyeRandom(g)-.5)*range
+    g.fixY=(eyeRandom(g)-.5)*range*.52
+  }
+  if(clock>=g.microUntil){
+    g.microUntil=clock+.14+eyeRandom(g)*.36
+    g.microX=(eyeRandom(g)-.5)*.00023
+    g.microY=(eyeRandom(g)-.5)*.00015
+  }
+  const saccade=1-Math.exp(-min(.05,dt)*29)
+  const iris=data.gaze.value
+  iris.x+=(horizontal+g.fixX+g.microX-iris.x)*saccade
+  iris.y+=(vertical+g.fixY+g.microY-iris.y)*saccade
+  data.convergence.value+=(vergence-data.convergence.value)*saccade
+  face.z=.15*max(0,face.x)+.17*max(0,-face.y)+.14*sm(.0003,.0027,-iris.y)
+  g.blinkIn-=dt
+  const blink=g.blinkIn/g.blinkDuration
+  g.blink.value=sm(0,.58,blink)*(1-sm(.67,1,blink))
+  if(g.blinkIn<=0){
+    g.blinkDuration=.174+eyeRandom(g)*.074
+    g.blinkPair=!g.blinkPair && eyeRandom(g)<.082
+    g.blinkIn=g.blinkDuration+(g.blinkPair?.15:1.77+eyeRandom(g)*3.68)
+  }
 }
 
 // Meet halfway across the loop seam without changing the length of a stride.
@@ -358,7 +558,15 @@ async function prepare() {
       const lipPoint = new T.Vector3(0,mouthHeight[i],mouthDepth[i])
         .sub(mesh.position).divide(mesh.scale).applyMatrix4(mesh.bindMatrix)
         .applyMatrix4(mesh.skeleton.boneInverses[mesh.skeleton.bones.indexOf(head)])
+      const bindHead=new T.Matrix4().multiplyMatrices(
+        mesh.skeleton.boneInverses[mesh.skeleton.bones.indexOf(head)],mesh.bindMatrix)
+      const localEyes=new T.Vector3(i===1?.00445:0,mouthHeight[i]+[.0584,.0691,.08135][i],
+        mouthDepth[i]-[.025,.018,.025][i]).sub(mesh.position).divide(mesh.scale).applyMatrix4(bindHead)
       people.push({
+        localEyes,eyePosition:new T.Vector3(),lookPoint:new T.Vector3(),
+        eyeBind:new T.Matrix3().setFromMatrix4(new T.Matrix4().extractRotation(bindHead)),
+        eyeSeed:19733+38131*i,fixUntil:0,microUntil:0,playerCheck:3+i*1.73,
+        scanYaw:0,scanPitch:0,blinkDuration:.202+i*.009,
         lipPoint, breathe: guestBreath(scene,U.skyRatio),
         i,
         legs, toes:[model.getObjectByName("LeftToeBase"),model.getObjectByName("RightToeBase")],
@@ -748,7 +956,7 @@ function plant([hip,knee,foot], target, forward, a, b, c, orientation) {
   parent.premultiply(ikTurn.copy(hip.quaternion).invert())
   from.copy(foot.position).applyQuaternion(knee.quaternion).normalize()
   knee.quaternion.premultiply(ikTurn.setFromUnitVectors(from,lower.applyQuaternion(parent).normalize()))
-  foot.quaternion.copy(knee.quaternion).invert().multiply(parent).multiply(orientation)
+  foot.quaternion.copy(ikTurn.copy(knee.quaternion).invert().multiply(parent).multiply(orientation))
 }
 // Two short side steps into the gap, then hold both boots in cabin space
 // while the hips move back. Offsets are measured from the cushion center.
@@ -1098,7 +1306,7 @@ function update(g, dt, player, h, slide, cat, robot) {
   g.shadowTime=clock
   if (strike<0 && !g.castVisible && g.talking !== 36 && g.talking !== 37 && g.talking !== 35 && g.talking !== 34 && g.talking !== 11 && g.talking !== 14 && g.talking !== 15 && g.talking !== 16 && g.talking !== 17 && !refill && (g.talking === 27 || g.watch || !g.meal || g.meal.done || g.meal.paused)) return
   const handling = d < 4 && g.meal && !g.meal.done && g.meal.t >= 0
-  const closeAction=d<5.5 && (speaking || handling || g.blinkIn<.23)
+  const closeAction=d<5.5 && (speaking || handling || g.blinkIn<.29)
   const interval = !body.visible ? .095 : d>14 ? .05 : d>9 || (phase===1 && !closeAction) ? .032 : 0
   if (strike<0 && g.elapsed < interval) return
   const step = Math.min(.14,g.elapsed)
@@ -1113,10 +1321,10 @@ function update(g, dt, player, h, slide, cat, robot) {
   g.walk.weight = 1 - t
   g.sit.weight = t
   g.sit.time = (clock + i * 0.21) % g.sit.getClip().duration
-  for (const { bone, rotation } of g.pose) bone.quaternion.copy(rotation)
+  // Skip unchanged mixer channels, especially the fingers between grips.
+  for (const { bone, rotation } of g.pose) if(!bone.quaternion.equals(rotation))bone.quaternion.copy(rotation)
   g.mixer.update(0)
   for (const { bone, rotation } of g.pose) rotation.copy(bone.quaternion)
-  g.mesh.userData.gaze.value.set(0,0)
   g.model.position.x=0
   g.model.position.z = 0.22 * t * g.scale
   g.model.position.y = t * (seat.y - p.y - 0.51 * g.scale)
@@ -1147,6 +1355,18 @@ function update(g, dt, player, h, slide, cat, robot) {
     g.chest.rotateX(.16*lean)
     g.head.rotateX(-.19*lean + .055*t)
   }
+  // Distribute weight through the pelvis before the leg solve. Hands and
+  // boots are constrained afterwards, including when reversing out of a seat.
+  const inhale=sin(2*PI*breathing)
+  const shiftTime=clock*(i===0?.69:i===1?.77:.92)+i*2.27
+  const balance=sin(shiftTime+.52*sin(shiftTime*.47))*g.rest*(1-t)
+  if(g.rest>.001){
+    g.model.position.x+=.018*balance
+    g.hipsBone.rotateZ(.021*balance)
+    g.spine.rotateZ(-.034*balance)
+    g.neck.rotateZ(.011*balance)
+    g.chest.rotateX(.012*inhale*g.rest)
+  }
   const moving = 1 - sm(0, 0.31, phase)
   g.head.rotateY(0.52 * g.lead * moving)
   g.chest.rotateY(0.23 * g.lead * moving)
@@ -1159,18 +1379,22 @@ function update(g, dt, player, h, slide, cat, robot) {
     g.hipsBone.rotateZ(-.016*support)
     g.spine.rotateZ(.012*support)
     g.neck.rotateY(-.014*support)
-    g.neck.rotateX(-.009*gait*sin(4*PI*cycle))
-    g.chest.rotateY(.028*support)
-    g.chest.rotateX(.032*gait)
+    const drop=(i===2?.018:.011)*gait*sin(4*PI*cycle-.71)
+    g.neck.rotateX(-.009*gait*sin(4*PI*cycle)-.75*drop)
+    g.chest.rotateY(.028*support-.014*g.turnRate*gait)
+    g.chest.rotateX(.032*gait+drop)
     g.head.rotateX(-.024*gait)
     g.head.rotateZ(.014*g.turnRate*gait)
-    const swing=.041*sin(2*PI*cycle-.28)*gait
+    // Counter-rotation trails the heel strike; the boy takes lighter strides.
+    const swing=(i===0?.044:i===1?.035:.051)*sin(2*PI*cycle-(i===2?.35:.25))*gait
     g.swingArms[0].rotateX(swing)
     g.swingArms[1].rotateX(-swing)
     if(g.rest>.001){
       const weight=g.rest*moving
       g.swingArms[0].quaternion.slerp(g.restArms[0],weight)
       g.swingArms[1].quaternion.slerp(g.restArms[1],weight)
+      g.swingArms[0].rotateZ(.023*balance)
+      g.swingArms[1].rotateZ(.019*balance)
     }
   }
   if(!adult && phase>0){
@@ -1188,16 +1412,37 @@ function update(g, dt, player, h, slide, cat, robot) {
   else if (!phase && d < 10) groundStride(g,d)
   if(strike>=0)printBoot(g,strike,toCabin,U.tm.value)
   const u = clock + i * 2
-  const glancing=i<2 && !speaking && !g.meal?.conversing ? sm(.44,.91,sin(u*(i ? .79 : .68))) : 0
+  if (t>.7 && clock>=(g.nextGlance||0)){
+    g.glanceEnd=clock+.8+eyeRandom(g)*1.44
+    g.nextGlance=g.glanceEnd+1.33+eyeRandom(g)*3.25
+  }
+  const glancing=i<2 && !speaking && !g.meal?.conversing && clock<g.glanceEnd ? 1 : 0
   const glance=g.glance=T.MathUtils.damp(g.glance || 0,glancing,8,step)
   if (t>0) {
     const shift=t*sm(.59,.98,sin(u*.48))*sin(u*.24)
     g.spine.rotateZ(.022*shift)
     g.neck.rotateZ(-.015*shift)
   }
-  g.head.rotateY((.13 - .115*glance) * sin(u * .71) * t)
+  // Let the seated clip carry the pose. Add small, asynchronous changes
+  // of support at the shoulders and a responsive nod from the listener.
+  if(t>0){
+    const listening=adult && guests[1-i].talking!=null && !speaking && !g.watch && !g.lounge
+    const receive=g.listen=T.MathUtils.damp(g.listen||0,listening?1:0,5.5,step)
+    const nod=receive*sm(.68,.99,sin(shiftTime*2.17))*t
+    if(receive>.001){
+      g.neck.rotateX(.046*nod)
+      g.head.rotateZ(.017*receive*sin(shiftTime)*t)
+    }
+    g.chest.rotateY(.014*t*sin(shiftTime*.59))
+    if(!adult){
+      const fidget=.038*t*sm(.18,.86,sin(shiftTime*.68))
+      g.legs[0][1].rotateX(fidget*sin(u*2.91))
+      g.legs[1][1].rotateX(-fidget*sin(u*2.91+.58))
+    }
+  }
+  g.head.rotateY(((adult?.11:.054) - (adult?.091:0)*glance) * sin(u * .71) * t)
   g.head.rotateX(-.026 * glance * t)
-  g.chest.rotateX(.015 * sin(u * (i ? 1.63 : 1.45)) * t)
+  g.chest.rotateX(.007 * (sin(u * (i ? 1.63 : 1.45))-inhale) * t)
   g.chest.rotateZ(.009 * sin(u*.83) * t)
   if (t>0 || g.attention>.001) {
     const reacting = i === 2 && (g.talking === 7 || g.talking === 34)
@@ -1234,6 +1479,7 @@ function update(g, dt, player, h, slide, cat, robot) {
   const glanceDown = asking && g.plateTime < .85
   const addressing = i===2 ? g.talking===37 && g.goodbyeTime<1.45 : (g.talking === 14 && g.farewellTime < 1.55) ||
     g.talking === 11 || asking || g.talking >= 25
+  let dialogueTarget=null
   if (addressing || g.playerFocus > 0) {
     const focus = T.MathUtils.damp(g.playerFocus || 0, addressing ? 1 : 0, 6, step)
     g.playerFocus = focus < .001 ? 0 : focus
@@ -1242,6 +1488,12 @@ function update(g, dt, player, h, slide, cat, robot) {
     const view = body.worldToLocal(other ? playerView.copy(other.p).applyMatrix4(cabinFrame) : playerView.copy(camera.position))
     if(other)view.y=1.6
     if(glanceDown)view.set(0,.79,.48)
+    if(addressing){
+      dialogueTarget=g.lookPoint
+      if(glanceDown)dialogueTarget.copy(view).applyMatrix4(body.matrixWorld)
+      else if(other)faceTarget(dialogueTarget,other)
+      else dialogueTarget.copy(camera.position)
+    }
     const range = hypot(view.x,view.z)
     // Retain the previous side when the player crosses directly behind.
     let yaw = atan2(view.x,view.z)
@@ -1257,8 +1509,6 @@ function update(g, dt, player, h, slide, cat, robot) {
     g.head.rotateY((.8*g.playerYaw-.13*sin(u*.71)*t)*focus)
     g.head.rotateX((-.78*g.playerPitch+.022*sin(u*3.1))*focus)
     g.head.rotateZ(.026*sin(u*1.8)*focus)
-    g.mesh.userData.gaze.value.set(.0013*clamp(yaw-g.playerYaw*.8,-1,1),
-      .0022*g.playerPitch).multiplyScalar(g.playerFocus)
   }
   if ((g.talking === 27 || g.watch || !g.meal || g.meal.done || g.meal.paused) && g.voice?.y) {
     const emphasis = g.voice.y
@@ -1284,12 +1534,12 @@ function update(g, dt, player, h, slide, cat, robot) {
     g.head.rotateY(.74*focus)
     g.chest.rotateY(.26*focus)
     g.head.rotateZ(.037*focus*sin(u*2.1))
-    g.mesh.userData.gaze.value.x=.00085*focus
     const chill=sm(.75,1,sin(u*.48))*t
     g.chest.rotateX(t*.013*sin(2*PI*breathing)+.062*chill)
     g.head.rotateX(.037*chill)
     g.chest.rotateY(.025*t*sin(u*.37))
   }
+  attentionPose(g,step,t,watchingNow,stair||porch,dialogueTarget)
   if (g.lounge && phase) sofaPose(g,phase)
   // Follow actual playback, not the time the exchange entered the queue.
   const speakingAtLanding = g.watch !== 'return' && (g.talking === 23 || g.talking === 24)
@@ -1307,7 +1557,6 @@ function update(g, dt, player, h, slide, cat, robot) {
     g.chest.rotateY(.32*focus)
     g.head.rotateY(.68*focus)
     g.head.rotateX(g.landingPitch)
-    g.mesh.userData.gaze.value.x=.00085*focus
   }
   if(g.tap){
     const reach=sm(0,.67,g.tap)*(1-sm(.76,1.34,g.tap))
@@ -1325,8 +1574,8 @@ function update(g, dt, player, h, slide, cat, robot) {
     plant(arm,c.clone().lerp(wrist,reach),pole,a,b,c,q.slerp(palm,reach))
   }
   if(watchingNow){
-    g.head.rotateY(.09*sin(u*.89)*g.rest)
-    g.head.rotateX((.08+.045*sin(u*2.5))*g.rest)
+    g.head.rotateY(.053*sin(u*.89)*g.rest)
+    g.head.rotateX((.033+.024*sin(u*2.5))*g.rest)
     g.chest.rotateX(.022*sin(u*1.75)*g.rest)
     g.chest.rotateZ(.028*sin(u*.83)*g.rest)
   }
@@ -1337,9 +1586,9 @@ function update(g, dt, player, h, slide, cat, robot) {
     g.neck.rotateX(.027*accent*sin(4.1*u))
     g.neck.rotateZ(.019*accent*cos(2.7*u))
   }
-  expressionPose(g,step,d)
   const returningFromParty = party.replying || (party.state==='LEAVING' && !party.exited)
   if (!g.watch && g.meal && !g.meal.departed && !returningFromParty) dine(g,step,plant)
+  expressionPose(g,step,d)
 }
 export function bottleDiscarded() {
   if (requested) queueDisposal(guests?.[0], performance.now()/1000)
@@ -1558,6 +1807,7 @@ export function resetFamily(){
     g.voice.press.value=0
     g.voice.setScalar(0)
     g.mesh.userData.gaze.value.set(0,0)
+    g.mesh.userData.convergence.value=0
     g.blink.value=0
     g.mesh.userData.expression.value.set(0,0,0,1)
     return {...base,p:base.p.clone(),route:base.route.map(pt=>pt.clone()),
