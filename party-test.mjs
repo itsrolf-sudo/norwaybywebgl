@@ -60,7 +60,8 @@ const local=(x,y,z)=>new T.Vector3(x,y,z).applyMatrix4(cabinFrame.clone().invert
 const cabinFrame=new T.Matrix4().makeRotationY(-.39).setPosition(6.32,0,-19.6)
 const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),sm=(a,b,x)=>clamp((x-a)/(b-a))**2*(3-2*clamp((x-a)/(b-a)))
 const navigation=(()=>{${nav};return navigation})()
-const guestBreath=()=>noop,cabinSkin=noop,walkSound=noop,voicePose=()=>0,advanceEvening=noop,playDisposal=noop,dine=()=>{assert(!party.replying)},servingDialogue=()=>noop,guestGlassEmpty=()=>outOfWine,wineExhausted=()=>outOfWine
+let mealDriver
+const guestBreath=()=>noop,cabinSkin=noop,walkSound=noop,voicePose=()=>0,advanceEvening=noop,playDisposal=noop,dine=(...args)=>{assert(!party.replying);mealDriver?.(...args)},servingDialogue=()=>noop,guestGlassEmpty=()=>outOfWine,wineExhausted=()=>outOfWine
 let speakerOn=scenario.on,speakerStops=0,starts=0
 const toggleSpeaker=()=>{
  if(speakerOn){speakerOn=false;speakerStops++;return}
@@ -121,6 +122,82 @@ function assertGuestPose(g) {
  for(const {bone} of g.pose){
    assert(abs(bone.quaternion.lengthSq()-1)<.00025, 'Invalid joint '+g.i+' '+bone.name)
  }
+}
+if(scenario.dining){
+ // Exercise the production meal solver on both GLBs. One measured point per
+ // batch is enough to check the actual render transforms and return to rest.
+ const V=(...p)=>new T.Vector3(...p),diners=[],portions=new T.Vector2()
+ const placeParts=[],glass=new T.Matrix4(),tableSound=noop,wineCaster=()=>new T.BufferGeometry()
+ let ml
+ const moveGuestGlass=(i,pose)=>glass.copy(pose)
+ const drink=(i,amount)=>{assert(amount<=ml+1e-6);ml=amount}
+ function tool(pt){
+   const rest=pt.toArray()
+   return [rest,[0,1,0]].map(v=>({attr:new T.BufferAttribute(new Float32Array(v),3),first:0,rest:v}))
+ }
+ const {startDining,dine:motion}=(()=>{
+   const {sipAngle,servingML}=(()=>{${read('wine-bowl')};return {sipAngle,servingML}})()
+   ${read('dining-motion')}
+   return {startDining,dine}
+ })()
+ mealDriver=motion
+ const player=point(3,-2),p=V(),lip=V()
+ frustum.intersectsSphere=()=>true
+ for(const g of guests.slice(0,2)){
+   const {i,side}=g
+   const at=(x,y,z)=>world(-6.948+side*x,y,-4.187+side*z)
+   const fork=tool(at(.2065,.801,.198)),knife=tool(at(.193,.801,-.19))
+   placeParts[i]={fork,knife}
+   const rim=at(.166+.03725,1.006,-.211)
+   camera.position.copy(world(-6.95,1.2,-3.3))
+   g.yaw=-side*PI/2
+   g.p.y=g.anchor.y=.021
+   g.meal=null
+   startDining(g)
+   const m=g.meal,mesh=g.mesh,ids=[]
+   const index=g.high.attributes.skinIndex
+   for(let k=0;k<index.count;k++)
+     if(/Hand|ForeArm/.test(mesh.skeleton.bones[index.getX(k)].name))ids.push(k)
+   for(const sip of [false,true]){
+     Object.assign(m,{sip,t:0,speed:1,food:0,wine:sip?2:0,offset:0,rhythm:0,paused:false})
+     ml=.5
+     for(let k=1;k<=184;k++){
+       clock+=1/30
+       update(g,1/30,player,0,1)
+       assertGuestPose(g)
+       const t=k/30
+       if(sip && t>=2.92 && t<=3.47){
+         lip.copy(g.lipPoint).applyMatrix4(g.head.matrixWorld)
+         assert(p.copy(rim).applyMatrix4(glass).distanceTo(lip)<.004)
+         assert(g.voice.z>.45)
+       }
+       if(!sip && t>=3.26 && t<=3.53){
+         lip.copy(g.lipPoint).applyMatrix4(g.head.matrixWorld)
+         assert(p.fromBufferAttribute(fork[0].attr,0).distanceTo(lip)<.011)
+         assert(m.morsel.visible)
+       }
+       if(!sip && t>3.8 && t<4.75)assert(g.voice.press.value>.82)
+       if(k%3===0){
+         scene.updateMatrixWorld(true)
+         for(const id of ids){
+           mesh.getVertexPosition(id,p).applyMatrix4(mesh.matrixWorld).applyMatrix4(toCabin)
+           if(p.y>.683 && p.y<.786 && abs(p.x+6.943)<.5475 && abs(p.z+5.178)<1.484)
+             assert.fail('Hand through table '+[i,sip,k,id,...p.toArray()])
+         }
+       }
+     }
+     if(sip){
+       assert.equal(ml,0)
+       assert(p.copy(rim).applyMatrix4(glass).distanceTo(rim)<1e-6)
+     }else{
+       assert.equal(portions.getComponent(i),.875)
+       for(const part of [fork,knife])assert(p.fromBufferAttribute(part[0].attr,0).distanceTo(V(...part[0].rest))<1e-5)
+     }
+     assert(!m.held && !m.morsel.visible)
+   }
+ }
+ console.log('Dining hand clearance, lip targets, chewing, portions, sip volume and release passed')
+ return
 }
 if(scenario.hair){
  assert.equal(guests[2].hair,null)
@@ -462,6 +539,7 @@ assert.equal(party.state,'WAITING_FOR_TROLL')
 `,
 )
 for (const scenario of [
+  {dining:true},
   {hair:true},
   {seats:true},
   {dt:1/60,eyes:true},

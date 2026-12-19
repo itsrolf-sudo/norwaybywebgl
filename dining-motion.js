@@ -2,7 +2,7 @@ import {sipAngle,servingML} from './wine-bowl.js'
 import {segment} from './contacts.js'
 import * as T from 'three'
 import { V, scene, U } from './main.js'
-import { placeParts, sm, world } from './geo.js'
+import { placeParts, sm, world, cabinFrame } from './geo.js'
 import { portions, diners } from './dinner.js'
 import { moveGuestGlass } from './glass-carry.js'
 import { guestSeats, places } from './seating.js'
@@ -83,11 +83,11 @@ export function startDining(g) {
         const grip = (angles, opposition) => new T.Quaternion().setFromEuler(
           new T.Euler(angles[digit][j - 1], 0, thumb ? mirror * opposition : 0),
         )
-        fingers.push([joint, grip(toolGrip, 0.12), grip(bowlGrip, -0.24)])
+        fingers.push([joint, grip(toolGrip, 0.12), grip(bowlGrip, -0.38)])
       }
     for (const b of [joints[0].parent, ...joints, ...fingers.map(([b]) => b)])
       if (!g.pose.some((p) => p.bone === b)) g.pose.push({ bone: b, rotation: b.quaternion.clone() })
-    return { joints, fingers, length: bone(side + 'HandMiddle1').position.y * g.scale }
+    return { joints, fingers }
   })
   const morsel = new T.Mesh(biteGeo, new T.MeshStandardMaterial({ roughness: 0.57 }))
   morsel.visible = false
@@ -100,7 +100,12 @@ export function startDining(g) {
     proxy.frustumCulled=false
     return proxy
   }
+  // The rug raises the guest by 21 mm. Reference crockery to the table,
+  // independent of root height, chair travel and residual body yaw.
+  const frame = new T.Matrix4().makeRotationY(-g.side*Math.PI/2)
+    .setPosition(g.seat.x,0,g.seat.z).premultiply(cabinFrame)
   const m = (g.meal = {
+    frame,inverse:frame.clone().invert(),rotation:new T.Quaternion().setFromRotationMatrix(frame),
     tools:[shadowMesh(parts.fork.caster),shadowMesh(parts.knife.caster)],
     glass:[shadowMesh(wineCaster(place))],
     seat: g.i,
@@ -131,80 +136,93 @@ const toolGrip = {
   Thumb: [0.12, 0.19, 0.21],
 }
 const bowlGrip = {
-  Index: [0.43, 0.46, 0.38],
-  Middle: [0.53, 0.51, 0.4],
+  Index: [.41,.45,.31],
+  Middle: [.46,.46,.35],
   Ring: [0.65, 0.58, 0.45],
   Pinky: [0.64, 0.75, 0.61],
-  Thumb: [0.75, 0.32, 0.22],
+  Thumb: [1.15, .51, .18],
 }
-function solve(g, side, grip, weight, curl, roll, plant, glass) {
-  const { joints, fingers, length } = g.meal.arms[side]
+// Shared working set. The IK solver consumes the targets synchronously.
+const wrist=new T.Vector3(), target=new T.Vector3(), pole=new T.Vector3(), gripAxis=new T.Vector3()
+const a=new T.Vector3(), b=new T.Vector3(), c=new T.Vector3()
+const palm=new T.Quaternion(), orientation=new T.Quaternion(), handPose=new T.Quaternion()
+const angles=new T.Euler(), wrapBowl=new T.Quaternion(.5,.5,.5,.5)
+const xAxis=new T.Vector3(1,0,0), turn=new T.Quaternion()
+function solve(g, side, grip, weight, curl, roll, plant, glass, lift, flex) {
+  const m=g.meal, { joints, fingers } = m.arms[side]
   const [shoulder, elbow, hand] = joints
   const sign = side ? -1 : 1
-  // Protract the clavicle toward the far glass before the elbow extends.
-  if (glass) {
-    const clavicle = shoulder.parent
-    const axis = up.clone().applyQuaternion(clavicle.parent.getWorldQuaternion(new T.Quaternion()).invert())
-    const advance = (g.i ? 0.47 : 0.13) * sm(0, 0.78, weight) * (1 - roll)
-    clavicle.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(axis, advance))
-  }
-  const q = hand.getWorldQuaternion(new T.Quaternion())
-  const a = V().setFromMatrixPosition(shoulder.matrixWorld),
-    b = V().setFromMatrixPosition(elbow.matrixWorld),
-    c = V().setFromMatrixPosition(hand.matrixWorld)
-  const frame = g.body.matrixWorld
-  let wrist, orientation
-  if (glass) {
-    // Hand +X runs from pinky to index, +Y along fingers, +Z into the palm.
-    // Keep the wrist and finger bases in the same rotating frame as the bowl.
-    const basis = glass.clone().multiply(new T.Quaternion().setFromAxisAngle(up, -0.31 + 1.35 * roll))
-    wrist = V(-0.059 - 0.028 * (1 - curl), 0.116, 0.019 - length)
-      .applyQuaternion(basis)
-      .add(grip)
-    orientation = g.body
-      .getWorldQuaternion(new T.Quaternion())
-      .multiply(basis)
-      .multiply(new T.Quaternion(0.5, 0.5, 0.5, 0.5))
-  } else {
-    const dir = V(-sign * (0.34 + roll * 0.72), -0.16 + roll * 0.74, 1).normalize()
-    wrist = grip.clone().addScaledVector(dir, g.i ? -0.127 : -0.148)
-    // Offset the handle along the palm normal even as the fork turns upward.
-    wrist.addScaledVector(up.clone().addScaledVector(dir, -dir.y).normalize(), 0.024)
-    const y = dir.transformDirection(frame)
-    const x = V().crossVectors(up, y).normalize()
-    const z = V().crossVectors(x, y)
-    orientation = new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x, y, z))
-  }
-  // Clear the table edge on approach and release without straightening the arm.
   const arc = Math.sin(weight * Math.PI)
-  wrist.y += 0.125 * arc
-  wrist.z -= 0.11 * arc
-  const target = c.clone().lerp(wrist.applyMatrix4(frame), weight)
-  const pole = b.clone().sub(a).normalize().lerp(
-    V(sign * (0.76 - 0.21 * roll + 0.07 * Math.sin(Math.PI * roll)), -0.88, -0.21).transformDirection(frame), sm(0, 0.72, weight))
-  plant(joints, target, pole, a, b, c, q.slerp(orientation, weight))
+  const clavicle=shoulder.parent
+  const advance = glass ? (g.i ? .47 : .13)*(1-roll) : -sign*(.066+.024*flex)*(1-.6*roll)
+  gripAxis.copy(up).applyQuaternion(clavicle.parent.getWorldQuaternion(turn).invert())
+  clavicle.quaternion.premultiply(turn.setFromAxisAngle(gripAxis,advance*sm(0,.78,weight)))
+  hand.getWorldQuaternion(handPose)
+  a.setFromMatrixPosition(shoulder.matrixWorld)
+  b.setFromMatrixPosition(elbow.matrixWorld)
+  c.setFromMatrixPosition(hand.matrixWorld)
+  if (glass) {
+    // Measured from the skin, in bowl space. Keep thumb opposition and
+    // the three finger pads tangent while the wrist turns with the rim.
+    palm.copy(glass).multiply(turn.setFromAxisAngle(up,-.31+(.99+.04*g.i)*roll))
+    const open=1-curl
+    if(g.i)wrist.set(-.0645,.116,-.117)
+    else wrist.set(-.063,.132,-.1344)
+    wrist.x-=.081*open+.055*sm(0,.21,arc)
+    wrist.z-=.016*open
+    wrist.applyQuaternion(palm).add(grip)
+    palm.multiply(wrapBowl)
+  } else {
+    // Roll the fork from an overhand cut to the side of the hand for
+    // delivery. The knife hand stays low, with the index along the spine.
+    const pronation = sign*(.18+.46*roll+.05*flex)*lift
+    angles.set(.028-.171*lift-.36*roll,-sign*(.24+.26*lift+.69*roll),pronation,'YXZ')
+    palm.setFromEuler(angles).multiply(turn.setFromAxisAngle(xAxis,Math.PI/2))
+    wrist.set(sign*.004,g.i?.117:.142,.048-(g.i?.011:.014)*lift)
+      .applyQuaternion(palm).negate().add(grip)
+  }
+  orientation.copy(m.rotation).multiply(palm)
+  // The palm must rise above the near table edge before reaching forward.
+  wrist.y += .16 * arc
+  wrist.z -= .105 * arc
+  target.copy(c).lerp(wrist.applyMatrix4(m.frame),weight)
+  target.y+=.158*arc*(1-weight)
+  target.addScaledVector(gripAxis.set(0,0,1).transformDirection(m.frame),-.124*arc*(1-weight))
+  pole.set(sign*(.76-.21*roll+.055*Math.sin(Math.PI*roll)+.04*flex),glass?-.74:-.88,-.21)
+    .transformDirection(m.frame)
+  gripAxis.subVectors(b,a).normalize().lerp(pole,sm(0,.72,weight))
+  plant(joints,target,gripAxis,a,b,c,handPose.slerp(orientation,weight))
   // Share pronation with the forearm, keeping the solved palm in world space.
-  const twist = 0.72 * hand.quaternion.y * hand.quaternion.w * weight
+  const twist = .72 * hand.quaternion.y * hand.quaternion.w * weight
   elbow.rotateY(twist)
-  hand.quaternion.premultiply(q.setFromAxisAngle(up, -twist))
-  // Close the proximal joints first and release the fingertips first.
-  for (let j = 0; j < fingers.length; j++) {
-    const [joint, tool, bowl] = fingers[j]
-    const delay = (j % 3) * .055 + (j >= 12 ? .07 : 0)
-    joint.quaternion.slerp(glass ? bowl : tool, sm(delay, 1, curl))
+  hand.quaternion.premultiply(turn.setFromAxisAngle(up,-twist))
+  // Keep wrists, tools and liquid simulation active at the skeleton LOD
+  // cadence even when the fingers are culled with both shadow and body.
+  if(!g.castVisible || !curl)return
+  for(let j=0;j<fingers.length;j++){
+    const [joint,tool,bowl]=fingers[j]
+    const delay=(j%3)*.052+(j>=12?.055:0)
+    joint.quaternion.slerp(glass?bowl:tool,sm(delay,1,curl))
+    if(glass && g.i && j===9)joint.rotateX(-.14*curl)
+    if(!glass && lift){
+      if(j<3)joint.rotateX(lift*(side?.09:.16)+flex*.044)
+      else if(j>=12)joint.rotateX(lift*.05)
+      else if(flex)joint.rotateX(flex*.021)
+    }
   }
 }
 
-function relative(frame, inv, from, to, q) {
-  return new T.Matrix4()
-    .makeRotationFromQuaternion(q)
-    .setPosition(to.clone().sub(from.clone().applyQuaternion(q)))
-    .premultiply(frame)
-    .multiply(inv)
+const matrix=new T.Matrix4(), origin=new T.Vector3(), pos=new T.Vector3()
+const aim=new T.Vector3(), lip=new T.Vector3(), end=new T.Vector3()
+const q=new T.Quaternion(), facing=new T.Vector3()
+function relative(m,from,to) {
+  gripAxis.copy(from).applyQuaternion(q).negate().add(to)
+  return matrix.makeRotationFromQuaternion(q).setPosition(gripAxis).premultiply(m.frame).multiply(m.inverse)
 }
 
 export function dine(g, dt, plant) {
   const m = g.meal
+  m.taste = m.cheek = m.pressure = 0
   // An already plated refill stays visible until the request finishes.
   if (g.commentPending && m.done) return
   if (g.talking === 12 || g.talking === 13 || g.talking >= 25) return
@@ -234,16 +252,22 @@ export function dine(g, dt, plant) {
     place = guestSeats[i], parts = placeParts[place]
   const ramp = (a, b) => sm(a, b, t)
   const windowed = (a, b, c, d) => ramp(a, b) * (1 - ramp(c, d))
-  const hold = windowed(0, 1, 5, 6.1),
-    curl = windowed(0.72, 1, 4.95, 5.24)
+  const hold = windowed(0,.86,5.22,gestureDuration),
+    curl = windowed(.39,.93,5.15,5.69)
   const lift = windowed(1, 1.6, 4.35, 4.95)
   m.held=lift>0 ? (sip?m.glass:m.tools) : null
   const raise = sip ? windowed(1.32, 2.49, 3.85, 4.65) : windowed(2.38 + m.rhythm, 3.26, 3.59, 4.49)
   const swallow = sip ? windowed(3.1, 3.39, 3.48, 3.91) : windowed(5.04, 5.29, 5.38, 5.84)
   const cut = windowed(1.53, 1.74, 2.19, 2.38)
   const consume = ramp(3.25, 3.53)
-  const chew = windowed(3.54, 3.8, 4.48 + m.rhythm, 5.16)
-  const jaw = chew * (0.5 + 0.5 * Math.sin(t * (i ? 12 : 13) + 0.46 * Math.sin(t * 5 + m.rhythm * 8) + m.food))
+  const chew = sip ? 0 : windowed(3.54, 3.8, 4.48 + m.rhythm, 5.16)
+  const chewPhase=(t-3.55)*(i?10.2:10.9)+.32*Math.sin(t*4+m.rhythm*8)+.14*m.food
+  const jaw=chew*(.5-.5*Math.cos(chewPhase))
+  const load=sip?0:windowed(1.54,1.85,2.31,2.59)
+  const release=sip?0:windowed(4.15,4.71,5.39,6.08)
+  m.taste=release
+  m.cheek=chew*Math.sin(chewPhase)*(m.food%3===1?-1:1)
+  m.pressure=chew*(.34+.61*jaw)
   // Lead with the trunk. Keep the pelvis planted and the knife within reach.
   const reach = windowed(0, 0.83, 5.15, 6.1)
   const lean = reach * (sip
@@ -252,7 +276,9 @@ export function dine(g, dt, plant) {
   const shift = reach * (sip ? -0.074 : 0.021 + m.offset) * (1 - raise)
   m.spine.rotateX(0.71 * lean)
   m.middle.rotateX(0.19 * lean)
-  m.middle.rotateZ(-shift)
+  m.middle.rotateZ(-shift+.017*load-.014*release)
+  m.spine.rotateY((i?-.036:.044)*load+.019*release)
+  g.chest.rotateZ(.012*m.cheek + (i?.014:-.018)*swallow)
   g.chest.rotateX(0.10 * lean + 0.012 * jaw)
   g.chest.rotateY((sip ? 0.32 : 0.032) * reach * (1 - raise))
   const pitch = (sip ? 0.34 : 0.4) * reach - lean - (sip ? 0.37 : 0.07) * raise - 0.058 * swallow
@@ -271,94 +297,106 @@ export function dine(g, dt, plant) {
   g.head.rotateX(0.55 * pitch - 0.012 * jaw - 0.13 * angle + .019 * swallow)
   g.head.rotateY(m.offset * 2 * hold * (1 - raise))
   if (!speaking && g.talking == null) {
-    g.voice.x = sip ? 0.16 * raise : 0.79 * windowed(2.99, 3.24, 3.38, 3.64) + 0.19 * jaw
+    g.voice.x = sip ? 0.16 * raise : 0.83 * windowed(2.88, 3.21, 3.35, 3.59) + 0.235 * jaw
     g.voice.z = sip ? 0.56 * raise : 0.09 * swallow
-    g.voice.w = sip ? 0 : 0.12 * chew
+    g.voice.w = sip ? 0 : .08*release
+    g.voice.press.value=sip ? .22*contact : .87*windowed(3.37,3.57,4.88,5.31)
   }
   g.head.updateWorldMatrix(true, false)
-  const frame = g.body.matrixWorld,
-    inv = frame.clone().invert()
-  const lip = m.lips.clone().applyMatrix4(g.head.matrixWorld).applyMatrix4(inv)
+  const frame=m.frame
+  lip.copy(m.lips).applyMatrix4(g.head.matrixWorld).applyMatrix4(m.inverse)
+  facing.setFromMatrix3Column(g.eyeBind,2).transformDirection(g.head.matrixWorld).transformDirection(m.inverse)
   const event = (at, kind) => {
     if (prev < at && t >= at) tableSound(g.head.getWorldPosition(V()), kind)
   }
   if (sip) {
-    const base = V(-0.211, 0.792, i ? 0.722 : 0.726)
-    const q = new T.Quaternion().setFromAxisAngle(V(1, 0, 0), -angle)
-    const pos = base.clone()
+    const base=origin.set(-.211,.786,i?.722:.726)
+    const yaw=Math.atan2(facing.x,facing.z)*raise
+    q.setFromAxisAngle(up,yaw).multiply(turn.setFromAxisAngle(xAxis,-angle))
+    pos.copy(base)
     pos.y += lift * 0.105 + .016 * Math.sin(raise * Math.PI)
-    pos.lerp(lip.clone().sub(V(0, 0.22, -0.038).applyQuaternion(q)), raise)
+    // The low point of the rolled rim, with room for the pursed lower lip.
+    end.copy(lip).addScaledVector(facing,.0026)
+    end.y-=.002
+    pos.lerp(end.sub(aim.set(0,.22,-.03725).applyQuaternion(q)),raise)
     pos.x -= (0.037 + m.offset) * Math.sin(Math.PI * raise)
-    if(g.talking==null){
+    if(g.talking==null && t<4.95){
       g.lookPoint.copy(pos).addScaledVector(up,.126).applyMatrix4(frame)
       g.focusWeight=prepare
     }
-    const matrix = relative(frame, inv, base, pos, q)
     if (lift || (prev < 4.95 && t >= 4.95)) {
-      moveGuestGlass(place, matrix, contact)
+      moveGuestGlass(place, relative(m,base,pos), contact)
       drink(place, remainingWine)
     }
-    solve(g, 1, pos, hold, curl, raise, plant, q)
+    solve(g,1,pos,hold,curl,raise,plant,q,lift,0)
     event(3, 'sip')
     event(4.94, 'glass')
   } else {
     const portion = portionSize(m)
-    const transfer = portion === 4 ? ramp(2.35, 3.53) : consume
-    const remaining = Math.max(0, 1 - (m.food + transfer * portion) / foodUnits)
-    const [x, z, color] = menu[m.food]
-    portions.setComponent(i, remaining)
-    for (let side = 0; side < 2; side++) {
-      const origin = V(side ? -0.19 : 0.198, 0.801, (i ? 0.589 : 0.593) - 0.051)
-      const aim = V(side ? 0.59 : -0.61, -0.44, 1).normalize()
-      const len = side ? 0.146 : 0.133
-      const tip = V(
-        x + m.offset * 0.3 + (side ? -0.025 : 0.003),
-        0.839,
-        (i ? 0.589 : 0.593) + z + (side ? 0.014 * Math.sin((t - 1.65) * 13 + m.rhythm) * cut : 0),
-      )
-      const pos = origin.clone().lerp(tip.addScaledVector(aim, -len), lift)
-      pos.y += 0.043 * Math.sin(lift * Math.PI)
-      // Keep the knife tip at the cut while the wrist rocks over the blade.
-      if (side && cut) {
-        const pivot = aim.clone().multiplyScalar(len)
-        aim.y += .07 * cut * Math.cos((t - 1.65) * 13 + m.rhythm)
-        aim.normalize()
-        pos.add(pivot).addScaledVector(aim, -len)
+    const transfer=ramp(2.28+m.rhythm,portion===4?3.52:2.78)
+    portions.setComponent(i,Math.max(0,1-(m.food+transfer*portion)/foodUnits))
+    const [x,z,color]=menu[m.food]
+    const center=i?.589:.593
+    const saw=(t-1.65)*(i ? 12.6 : 13.4)+m.rhythm
+    const scoop=windowed(2.04+m.rhythm,2.39+m.rhythm,2.55,2.94)
+    const cutX=x+m.offset*.32
+    for(let side=0;side<2;side++){
+      const knife=side===1
+      const len=knife?.157:.1435
+      origin.set(knife?-.19:.198,.801,center-.051)
+      // Pin the working end rather than the wrist. The blade rocks about
+      // its edge while the tines hold the selected piece against the plate.
+      const park=knife?windowed(2.23,2.97,4.2,4.59):0
+      const yaw=knife?.43+.086*cut*Math.cos(saw):-.54-.12*scoop
+      const pitch=knife?.37+.059*cut*Math.cos(saw):.40+.084*load-.16*scoop
+      const turnUp=knife?0:raise
+      angles.set((pitch*(1-turnUp)-.235*turnUp)*lift,
+        (yaw*(1-turnUp)+(-2.68+m.offset*2)*turnUp)*lift,
+        (knife?1.23:.11-.24*scoop-.18*raise)*lift,'YXZ')
+      q.setFromEuler(angles)
+      aim.set(0,0,len).applyQuaternion(q)
+      end.set(cutX+(knife?-.039:.004)+.008*scoop,
+        (knife?.828:.821)+.024*(1-load)+.012*scoop,
+        center+z+(knife?.016*Math.sin(saw)*cut:-.011*scoop))
+      if(knife){
+        end.x-=.057*park
+        end.z-=.056*park
+        end.y+=.032*park
+      }else{
+        // Withdraw along the same arc only after lip closure. The morsel
+        // sits just ahead of the tines, which stop outside the lip seam.
+        const arc=Math.sin(raise*Math.PI)
+        const gap=.007-.002*consume+.013*ramp(3.48,3.72)
+        end.lerp(vertex.copy(lip).addScaledVector(facing,gap),raise)
+        end.y+=.049*arc-.003*raise
+        end.z+=(.104+.65*m.offset)*arc
+        end.x+=(.057+m.offset)*arc
       }
-      if (side) {
-        const rest = windowed(2.23, 2.97, 4.2, 4.59)
-        pos.x -= 0.069 * rest
-        pos.z -= 0.063 * rest
-        pos.y += 0.024 * rest
-      } else {
-        aim.lerp(V(-0.72, 0.32, -0.62).normalize(), raise).normalize()
-        pos.lerp(lip.clone().addScaledVector(aim, -len), raise)
-        pos.z += 0.045 * Math.sin(raise * Math.PI)
-        pos.y += (0.039 + m.offset * .65) * Math.sin(raise * Math.PI)
-        if(g.talking==null){
-          g.lookPoint.set(x,.839,(i?.589:.593)+z)
-          if(t>2.35 && t<3.53)g.lookPoint.copy(pos).addScaledVector(aim,len)
-          g.lookPoint.applyMatrix4(frame)
+      pos.copy(origin).lerp(end.sub(aim),lift)
+      pos.y+=.051*Math.sin(lift*Math.PI)
+      if(!knife){
+        end.copy(pos).add(aim)
+        if(g.talking==null && t<4.95){
+          g.lookPoint.copy(end).applyMatrix4(frame)
           g.focusWeight=prepare
         }
-        m.morsel.visible = t > 2.35 && t < 3.53
-        if (m.morsel.visible) {
-          const size = 0.013 * ramp(2.35, 2.53) * (1 - consume)
-          m.morsel.scale.set(size, size * 0.81, size * 1.16)
-          m.morsel.position.copy(pos).addScaledVector(aim, len).applyMatrix4(frame)
-          m.morsel.material.color.setHex(color).multiplyScalar(0.54 + 0.46 * U.roomLights.value.y)
+        m.morsel.visible=t>2.32+m.rhythm && t<3.53
+        if(m.morsel.visible){
+          const size=(.011+.00064*portion+m.offset*.049)*ramp(2.32+m.rhythm,2.53+m.rhythm)*(1-consume)
+          m.morsel.scale.set(size,size*.735,size*1.15)
+          m.morsel.position.copy(end).addScaledVector(aim,-.033*(1-raise)).applyMatrix4(frame)
+          m.morsel.quaternion.copy(m.rotation).multiply(q)
+          m.morsel.material.color.setHex(color).multiplyScalar(.54+.46*U.roomLights.value.y)
         }
       }
-      const q = new T.Quaternion().setFromUnitVectors(V(0, 0, 1), aim)
-      q.slerp(new T.Quaternion(), 1 - lift)
-      if (lift || (prev < 4.95 && t >= 4.95))
-        move(side ? parts.knife : parts.fork, relative(frame, inv, origin, pos, q))
-      solve(g, side, pos, hold, curl, side ? 0 : raise, plant)
+      if(lift || (prev<4.95 && t>=4.95))
+        move(knife?parts.knife:parts.fork,relative(m,origin,pos))
+      solve(g,side,pos,hold,curl,knife?0:raise,plant,null,lift,knife?cut:load)
     }
     event(1.65, 'cut')
     event(2.14, 'cut')
-    event(3.8, 'chew')
-    event(4.35, 'chew')
+    event(3.84+.3*m.rhythm, 'chew')
+    event(4.43+.4*m.rhythm, 'chew')
     event(4.96, 'cut')
   }
   if (t >= gestureDuration) {

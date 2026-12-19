@@ -135,7 +135,7 @@ if(detail>0. && abs(q.x)<.069 && q.y>-.088 && q.y<.113 && q.z>-.074){
       float lift=muscles.y+.16*muscles.x*sign(q.x);
       shift.y+=cheek*.00115*lift+corner*.0009*(smile+.35*lift);
       shift.x+=corner*q.x*(.036*smile-.012*muscles.w);
-      shift.z+=cheek*.00088*lift;
+      shift.z+=cheek*(.00088*lift+.00067*sign(q.x)*muscles.z*press);
       // Independent upper lip elevation and lower-lip contact on F/V.
       shift.y+=lip*(.00096*upper*(spread+speech.x)+.00072*(1.-upper)*articulation.y);
       shift.z-=lip*(1.-upper)*articulation.y*.00092;
@@ -416,7 +416,7 @@ function attentionPose(g,dt,t,watching,stairs,dialogueTarget) {
   const i=g.i, id=g.talking, target=g.lookPoint, m=g.meal
   const partner=i<2?guests[1-i]:null
   const santa=company?.[3]
-  const dining=m && !m.departed && !m.done && !m.paused && m.t>=0
+  const dining=m && !m.departed && !m.done && !m.paused && m.t>=0 && m.t<4.95
   const inChair=t>.84 && !g.rising
   const conversing=partner && (id!=null || partner.talking!=null || m?.conversing)
   let follow=0, weight=1, pitch=0, yaw=0
@@ -549,12 +549,16 @@ function expressionPose(g,dt,d) {
       smile+=max(-.17,response[0]*.34)*attending
       brow+=.25*attending+.095*max(0,-response[0])
     }
-    const chewing=!mood && g.meal && !g.meal.done && !g.meal.paused && !g.meal.sip && g.meal.t>3.5
-    const excursion=chewing ? .5*sin(g.meal.t*(g.i?12:13)+g.meal.food) :
+    const eating=!mood && !g.watch && g.meal && !g.meal.departed && !g.meal.paused && !g.meal.done
+    const taste=eating ? g.meal.taste||0 : 0
+    const bite=eating ? g.meal.pressure||0 : 0
+    smile+=taste*(g.i?.31:.19)
+    brow+=taste*(g.i?.14:.086)
+    const excursion=bite ? .58*side*g.meal.cheek :
       energy*(.37*side+.43*pitch+.26*sin(clock*4.11+side))*(1-g.voice.press.value)
     const asym=side*(.06*breath+(.22+.14*side)*pitch+.21*accent+.22*attending)
     m.x+=(asym+.24*alarm-.17*anger+.18*joy-m.x)*ease
-    m.y+=((.69*spokenLaugh+.34*max(0,smile)+.17*tension+.29*joy+.14*laugh)-m.y)*(1-Math.exp(-dt*6.1))
+    m.y+=((.26*bite+.69*spokenLaugh+.34*max(0,smile)+.17*tension+.29*joy+.14*laugh)-m.y)*(1-Math.exp(-dt*6.1))
     m.z+=(excursion-m.z)*(1-Math.exp(-dt*14))
     m.w+=(tension-m.w)*ease
     smile+=.025*breath
