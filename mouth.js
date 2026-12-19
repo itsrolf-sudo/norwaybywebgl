@@ -147,7 +147,10 @@ export function poseMouth(mesh,voice,meal){
   const seal=1-T.MathUtils.smoothstep(press,.48,.8)
   const grind=meal?.grind||0,load=meal?.pressure||0,swallow=meal?.swallow||0
   const volume=Math.min(1.06,(jaw+part)*(1+.085*accent-.115*frown))
-  const breadth=stretch*(1-.48*round)
+  // Relax the corners into a rounded vowel or labial closure. Retain
+  // cheek lift during a smiling line without stretching the dental seal.
+  const freeCorner=(1-press)*(1-.76*fv)*(1-.84*round)
+  const breadth=stretch*(1-.48*round)*(1-.59*press)
   // Vowels recruit the upper lip before the inertial mandible peaks.
   // At F/V the inner lower lip meets the incisors, not the upper lip.
   const speech=voice.mandible>=0
@@ -159,9 +162,11 @@ export function poseMouth(mesh,voice,meal){
   const raise=seal*Math.max(0,lift+1.33*lead-.33*round*volume)
   const drop=seal*dental*Math.max(0,(female?10:10.6)*volume+1.13*round+2.55*breadth+
     .64*tongue-.62*fv-1.33*lead)
-  const radius=24.1+3.55*breadth+1.6*smile-10.8*round-2.3*fv
+  const radius=24.1+3.55*breadth+1.6*smile*freeCorner-10.8*round-2.3*fv
+  // Keep the chin moving through M/B/P but decouple the closed lips
+  // from any residual jaw momentum on a stressed syllable.
   aperture.set(raise,drop,radius,tongue)
-  const drive=speech?.31*volume+.69*voice.mandible*(1-.18*fv):volume
+  const drive=speech?.31*volume+.69*voice.mandible*(1-.18*fv-.37*press):volume
   hinge.set((female?.108:.114)*drive+.012*load,
     1.19*lateral+1.63*grind,.76*press+.98*volume+.86*load+.44*round-.51*swallow,swallow)
   // Draw the lining and internal surfaces only when they can be seen.

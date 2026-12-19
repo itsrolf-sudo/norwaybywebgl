@@ -17,12 +17,19 @@ export function servingDialogue(exchange) {
     if (asked[i] || !available(guests[i])) {
       i = 1 - next
       if (asked[i] || !available(guests[i])) {
-        if (clock < due) return
+        if (clock < due-.49) return
         i = available(guests[next]) ? next : 1 - next
         if (!available(guests[i])) return
       }
     }
     const speaker = guests[i]
+    // Look down during the lead-in without moving the audio deadline.
+    // A first request must still interrupt the shared reminder clock.
+    if(asked[i] && clock<due){
+      speaker.meal.checkItem='plate'
+      speaker.meal.checkUntil=due
+      return
+    }
     pending = true
     Promise.resolve(exchange([speaker], 12 + i, () => {
       if (!available(speaker)) return false
@@ -57,7 +64,12 @@ export function wineDialogue(exchange, empty, exhausted, onReaction) {
           first &= ~bit
           continue
         }
-        if (pending || clock<pauseUntil || !quiet(guest) || !idle(guest,false)) continue
+        if (pending || !quiet(guest) || !idle(guest,false)) continue
+        if(clock<pauseUntil){
+          guest.meal.checkItem='glass'
+          guest.meal.checkUntil=pauseUntil
+          continue
+        }
         pending=true
         let played=false
         const line=exchange([guest],25+i,()=>{
@@ -91,9 +103,14 @@ export function wineDialogue(exchange, empty, exhausted, onReaction) {
       return
     }
     due ??= clock + 10
-    if (pending || (!last && clock < due) || !quiet(man) || !quiet(woman)) return
+    if (pending || (!last && clock < due-.47) || !quiet(man) || !quiet(woman)) return
     const i = last ? 0 : empty(next) ? next : 1-next
     if (!idle(guests[i],last)) return
+    if(!last && clock<due){
+      guests[i].meal.checkItem='glass'
+      guests[i].meal.checkUntil=due
+      return
+    }
     pending = true
     Promise.resolve(exchange([guests[i]], last ? 27 : 25+i, () => {
       if (!seated(man) || !seated(woman) || !quiet(man) || !quiet(woman) ||

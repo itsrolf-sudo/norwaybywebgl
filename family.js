@@ -658,6 +658,8 @@ function faceTarget(out,other){
 function socialState(i){
   return {seed:381752+i*51799, object:new T.Vector3(), check:0, near:false,
     notice:0, objectUntil:0, until:0, cooldown:0, curiosity:0,
+    table:{line:null,gestureLag:0,food:0,wine:0,pours:0,plated:false,ackPending:false,served:-10,thankedFor:null,
+      subject:null,checked:null,checkedAt:-10,thanks:0,strain:0,offer:0,lift:0,delight:0},
     heard:null, peak:0, responseAt:-10, nextResponse:0, answer:0, warmth:0,
     asideAt:-10, nextAside:0, aside:0, direction:1, quiet:0, phrase:0,
     nextIdle:0, idleAt:-10, idle:0, reaction:0, mirth:0, arch:0, halfSmile:0,
@@ -897,12 +899,144 @@ function socialPose(g,partner,dt,t,stairs,d){
   s.reaction=nod
 }
 
+// Record service before dine() consumes the refill flags, including off
+// camera. Only a line that reached the audio source counts as a request.
+// A glass restored on returning from the patio is not a fresh pour.
+function dinnerEvents(g){
+  const m=g.meal, a=g.social.table, id=g.talking
+  if(a.line!==id){
+    a.line=id
+    if(id!=null)a.gestureLag=(g.i?.075:0)+.12*socialRand(g.social)
+    if(id===12 || id===13)a.food++
+    if(id===25 || id===26)a.wine++
+  }
+  if(!m)return
+  const poured=m.pours||0
+  const food=m.newFood && !a.plated
+  if(food || poured!==a.pours){
+    if(food){a.food=0;a.plated=true}
+    if(poured!==a.pours){a.wine=0;a.pours=poured}
+    if(!m.departed && !g.watch && !g.rising && g.settle===1){
+      a.ackPending=true
+      a.thankedFor=food?'plate':'glass'
+    }
+  }
+  if(a.ackPending){
+    // Finish the mouth contact first. A pour can complete during a bite.
+    if(g.rising || m.departed || g.watch)a.ackPending=false
+    else if(!m.held && (m.done || m.t>=4.95 || m.t<.16)){
+      a.ackPending=false
+      a.served=clock
+    }
+  }
+}
+
+// One gaze owner per beat. Eyes acquire a subject before the damped spine
+// and neck turn. Reuse the same table frame as the cutlery and wine IK.
+function dinnerPose(g,other,dt,d){
+  const s=g.social,a=s.table,m=g.meal,id=g.talking
+  a.subject=null
+  const seated=g.settle>.77 && !g.lounge && !g.rising && !g.farewell &&
+    (!g.watch || g.watch==='return') && !m?.departed && !s.upset
+  if(!seated){
+    a.thanks=a.strain=a.offer=a.lift=a.delight=0
+    return
+  }
+  const line=id??other.talking
+  const asking=id===12 || id===13, wine=id===25 || id===26
+  const age=clock-a.served
+  // The last cutlery return and chair approach can lead the first line.
+  const lastBite=m && !m.secondPlate && m.food===4 && !m.sip && m.t>=5.13 && !m.paused
+  const reseating=m?.wineOnly && g.settle<1 && guestGlassEmpty(g.i) && !wineExhausted()
+  if(line==null && age>=1.87 && !lastBite && !reseating && !(clock<m?.checkUntil) &&
+     a.food<2 && a.wine<2 && a.strain+a.offer+a.lift+a.delight<.001){
+    a.thanks=a.strain=a.offer=a.lift=a.delight=0
+    return
+  }
+  const free=!m || m.done || m.paused || m.t<0
+  const available=free && !m?.held
+  const speaker=id!=null, listener=!speaker && line!=null
+  const voice=speaker?g.voice:other.voice
+  const sec=voice.seconds
+  const stress=line!=null?max(voice.art.w,.72*voice.y):0
+  const side=g.i?1:-1
+  const thanks=sm(.035,.31,age)*(1-sm(.82,1.87,age))
+  a.thanks=thanks
+  const waiting=max(a.food,a.wine)
+  const pressure=clamp(((asking?a.food:wine?a.wine:waiting)-1)*.36)
+  const tension=pressure*(asking||wine?.68+.32*stress:available && line==null?.35:0)
+  a.strain=T.MathUtils.damp(a.strain,tension*(1-thanks),thanks?9:3.7,dt)
+  // Follow the phrasing of the recordings. Let the listener catch the
+  // punchline a little later, and hold their smile into the next turn.
+  const phrase=sec-(listener?(g.i?.19:.24):0)
+  const savor=line===2?sm(1.52,1.97,phrase):
+    line===5 || line===13?1-sm(1.43,1.94,phrase):
+    line===8?sm(.22,.73,phrase):line===9?1-sm(1.96,2.61,phrase):
+    line===10?sm(4.12,4.66,phrase):line===25?sm(2.44,2.93,phrase):0
+  const pleasure=savor*(listener?.67:.48)*(.38+.62*stress)*(1-pressure)
+  a.delight=T.MathUtils.damp(a.delight,pleasure,pleasure>a.delight?7:2.65,dt)
+  const question=line===8 || line===12 || line===25 || line===26 ||
+    (line===13 && sec>1.72) || (line===6 && sec>1.69) || (line===9 && sec>2.28)
+  const lift=(question?.48:line===3?.36:.12)*(stress+.39*max(0,voice.art.z))
+  a.lift=T.MathUtils.damp(a.lift,lift*(1-.65*pressure),7,dt)
+  // The first requests fire immediately. Anticipate them as cutlery goes
+  // down or the chair settles. Later reminders share the scheduler's cue.
+  if(!m?.held && (lastBite || reseating || (available && id==null && clock<m?.checkUntil))){
+    a.subject=lastBite?'plate':reseating?'glass':m.checkItem
+    a.checked=a.subject
+    a.checkedAt=clock
+  }
+  if(age<1.1 && !m?.held && (available || m.t<.52 || m.t>=4.95)){
+    a.subject=age<.105?a.thankedFor:'player'
+  }else if(available){
+    if(asking || wine){
+      const item=wine?'glass':'plate'
+      const ready=a.checked===item && clock-a.checkedAt<.7
+      a.subject=(sec<(ready?.065:.29) || (id===13 && sec>1.38 && sec<1.78))?item:'player'
+    }else if(id===5 || id===6 || id===9){
+      const pivot=id===9?2.61:id===6?1.86:1.88
+      if(sec>pivot-.48 && sec<pivot-.046)a.subject=id===5?'plate':'glass'
+      else if(sec>=pivot-.046)a.subject='player'
+    }else if(listener && (line===12 || line===13 || line===25 || line===26)){
+      if(phrase>1.08 && phrase<1.73)a.subject='player'
+    }else if((line===8 || line===10) && phrase>.91 && phrase<1.31)a.subject='plate'
+  }
+  // Short wrist accents yield to every reach. A nod is still possible
+  // during the approach to the next bite, never at lip contact.
+  const speaking=available && speaker && (asking || wine || id===2 || id===3 || id===5 || id===6 || id===8 || id===9 || id===10)
+  const accentAt=id===9?2.61:id===6?1.86:id===5?1.88:id===13?1.94:0
+  const handTime=sec-a.gestureLag
+  const beat=sm(.12,.41,handTime)*(1-sm(.78,1.34,handTime))+
+    (accentAt?.71*sm(-.08,.26,handTime-accentAt)*(1-sm(.55,.99,handTime-accentAt)):0)
+  const emphasis=speaking?beat*(.38+.54*stress+.2*a.strain):0
+  a.offer=T.MathUtils.damp(a.offer,emphasis*(1-thanks),emphasis>a.offer?10:6,dt)
+  const mobility=m?.held?0:free || m.t>=4.95?1:1-sm(.36,1.08,m.t)
+  const weight=(1-sm(5,9.3,d))*sm(.77,.98,g.settle)*mobility
+  if(!weight)return
+  const nod=sm(.17,.44,age)*(1-sm(.45,.79,age))-.24*sm(.59,.81,age)*(1-sm(.84,1.08,age))
+  const dip=weight*((g.i?.136:.109)*nod+.046*a.offer-.023*a.lift)
+  g.head.rotateX(.71*dip)
+  g.neck.rotateX(.29*dip)
+  g.head.rotateZ(side*weight*(.038*thanks+.057*a.lift-.033*a.strain))
+  g.chest.rotateX(weight*(.039*a.offer+.026*nod+.024*a.strain))
+  g.chest.rotateY(side*weight*(.032*a.offer-.018*a.delight))
+}
+
 // The hand solver owns fixation during cutting, lifting and placement.
 // Glance over the glass or across the table in the gap between contacts.
 // Only adjust the eyes here: the final mouth transform already drives IK.
 function mealAttention(g){
   const m=g.meal,s=g.social
   if(m.paused || m.done || m.departed || m.t<0 || m.t>=4.95)return
+  // Transfer fixation from the server back to the approaching hand
+  // before the cutlery or glass leaves the table.
+  const age=clock-s.table.served
+  if(age<1.1 && m.t<.94){
+    const w=sm(.05,.18,age)*(1-sm(.36,.94,m.t))*(1-sm(.76,1.1,age))
+    g.lookPoint.lerp(camera.position,w)
+    g.focusWeight+=(1-g.focusWeight)*w
+    return
+  }
   const partner=guests[1-g.i]
   const notice=clock>=s.notice && clock<s.until
   const exchange=partner.talking!=null || notice
@@ -1019,6 +1153,20 @@ function attentionPose(g,dt,t,watching,stairs,dialogueTarget) {
   } else if(i===1 && g.social.retort && g.farewell){
     faceTarget(target,partner)
     weight=g.social.retort
+  } else if(social?.table.subject && !g.lounge && t>.8 && !g.rising && !g.farewell){
+    const subject=social.table.subject
+    if(subject==='player'){
+      target.copy(camera.position)
+      follow=.87
+    }else{
+      const glass=subject==='glass'
+      const item=glass?m?.glassCenter:m?.plateCenter
+      if(item){
+        target.copy(item).applyMatrix4(m.frame)
+        if(glass)target.y+=.126
+        follow=.76
+      }else faceTarget(target,partner)
+    }
   } else if(dialogueTarget){
     target.copy(dialogueTarget)
   } else if(g.watch!=='return' && id===24){
@@ -1161,7 +1309,9 @@ function expressionPose(g,dt,d) {
   const ease=1-Math.exp(-dt*9)
   const dismay=g.dismay||0
   const determination=g.march||0
-  const joy=g.delight, alarm=g.awe+(g.surprise||0), anger=g.anger+.38*dismay
+  const dinner=g.social?.table
+  const thanks=dinner?.thanks||0
+  const joy=g.delight, alarm=g.awe+(g.surprise||0), anger=g.anger*(1-.81*thanks)+.38*dismay
   const affect=data.affect.value
   const laugh=(adult?.49*g.social.mirth:0)+joy*(.54+.46*sin(clock*(adult?7.7:9.4)))*sm(-.43,.43,sin(clock*2.4+g.i))
   const free=!g.releaseVoice && g.talking==null && !(g.meal && !g.meal.done && !g.meal.paused && g.meal.t>=0)
@@ -1185,7 +1335,7 @@ function expressionPose(g,dt,d) {
     const accent=art.w
     const pitch=art.z
     const stress=mood ? max(emphasis,.91*accent) : 0
-    const tension=max((g.i?.33:.99)*s.upset,anger*.87+.17*determination,alarm*(g.i?.06:.37),mood ? max(0,-mood[1])*stress : 0)
+    const tension=max(.65*dinner.strain,(g.i?.33:.99)*s.upset,anger*.87+.17*determination,alarm*(g.i?.06:.37),mood ? max(0,-mood[1])*stress : 0)
     const spokenLaugh=mood ? max(0,mood[0])*stress : 0
     if(mood){
       // Warmth and frustration modulate different groups. Let the
@@ -1224,6 +1374,14 @@ function expressionPose(g,dt,d) {
       smile+=mood[0]*.19*s.phrase
       brow+=.15*mood[1]*s.phrase+.16*breathGap
     }
+    // Acknowledgement starts in the brows, then spreads to the cheeks
+    // and asymmetric lip corners. Keep the mouth free for rounded vowels.
+    const {strain,delight,lift}=dinner
+    const gratitude=thanks*(g.i?.74:.64)
+    const warmth=gratitude+delight
+    const corners=1-.62*max(g.voice.z,g.voice.press.value,art.y)
+    smile+=(warmth-.56*strain)*corners
+    brow+=lift+.28*thanks+.14*delight-.52*strain
     const restraint=1-.86*s.upset
     smile+=s.halfSmile*restraint-.37*s.upset
     brow+=.31*s.arch+.18*s.mirth+.16*positive*responseBeat
@@ -1232,9 +1390,9 @@ function expressionPose(g,dt,d) {
       else smile=min(smile,-.22*s.upset)
       brow+=g.i?.61*s.shock-.16*s.upset:1.18*s.shock-.32*s.upset
     }
-    const smirk=side*(.63*s.halfSmile*restraint+.21*s.mirth+.24*notice+.44*positive+
+    const smirk=side*(.33*warmth*corners-.16*strain+.63*s.halfSmile*restraint+.21*s.mirth+.24*notice+.44*positive+
       .32*spokenLaugh+.35*joy+.36*aftertaste-.33*anger+.22*s.idle+.15*accent)
-    const knit=(g.i?.76:-.39)*s.upset+.4*concern+.21*notice+.19*responseBeat+.29*dismay-.22*tension+.13*s.idle
+    const knit=.31*lift+.19*strain+(g.i?.76:-.39)*s.upset+.4*concern+.21*notice+.19*responseBeat+.29*dismay-.22*tension+.13*s.idle
     // A little effort around the eyes as weight moves onto the hands.
     // Leave speech, tasting and the outdoor startle in control of the face.
     const effort=free && !eating && g.settle ? g.pressure*(1-.85*g.awe) : 0
@@ -1256,8 +1414,8 @@ function expressionPose(g,dt,d) {
     const excursion=bite ? .56*g.meal.grind :
       energy*(.37*side+.43*pitch+.26*sin(clock*4.11+side))*(1-g.voice.press.value)
     const asym=side*(.06*breath+(.22+.14*side)*pitch+.21*accent+.22*attending)
-    m.x+=(side*(.46*s.arch+.21*s.halfSmile)+asym+.25*dismay+.24*alarm-.17*anger+.18*joy-m.x)*ease
-    m.y+=((.093*effort+.15*s.mirth+.28*bite+.17*swallow+.24*positive+.47*spokenLaugh+.34*max(0,smile)+.17*tension+.29*joy+.14*laugh)-m.y)*(1-Math.exp(-dt*6.1))
+    m.x+=(side*(.27*lift+.21*warmth-.13*strain+.46*s.arch+.21*s.halfSmile)+asym+.25*dismay+.24*alarm-.17*anger+.18*joy-m.x)*ease
+    m.y+=((.32*warmth+.093*effort+.15*s.mirth+.28*bite+.17*swallow+.24*positive+.47*spokenLaugh+.34*max(0,smile)+.17*tension+.29*joy+.14*laugh)-m.y)*(1-Math.exp(-dt*6.1))
     m.z+=(excursion-m.z)*(1-Math.exp(-dt*14))
     m.w+=(tension-m.w)*ease
     smile+=.025*breath
@@ -2915,9 +3073,10 @@ function seatedHands(g,leftGrip=0,sip=false,rightGrip=leftGrip){
       lounge ? sm(.385,.67,loadPhase) : sm(.475,.743,loadPhase)
     const shift=(.005*wave+.011*change+.009*emphasis+.012*brace+
       (lounge?.024:.011)*reposition)*contact
+    const offer=!lounge && j===g.i && !g.rising ? g.social.table.offer*(1-grip) : 0
     const protest=j && !woman && !lounge && !grip ? g.social.gesture*sm(.89,1,phase) : 0
     const guardHand=deck && woman && j===0 ? .057*g.flinch : 0
-    const lift=.002*brace+contact*(.004*change+.007*emphasis+.087*protest+guardHand+
+    const lift=.002*brace+contact*(.004*change+.007*emphasis+.087*protest+guardHand+.052*offer+
       .004*reposition+.021*reposition*(1-reposition))*(1-brace)
     // A tangent plane through the upper trouser seam. Follow each leg
     // separately through chair travel, heel plants and sloping seats.
@@ -2949,10 +3108,10 @@ function seatedHands(g,leftGrip=0,sip=false,rightGrip=leftGrip){
       goal.lerp(guard,1-contact)
       goal.y+=(lounge?.097:.071)*sin(PI*contact)
     }
-    const slope=support.pitch[j]+.006*change-.28*protest
+    const slope=support.pitch[j]+.006*change-.28*protest-.16*offer
     palmY.copy(lapAxis).addScaledVector(lapSide,-sign*(.19+.02*wave))
       .addScaledVector(lapUp,-slope*contact-.25*(1-contact)).normalize()
-    palmZ.copy(lapUp).lerp(lapY,1-contact).negate().addScaledVector(lapSide,-sign*(lounge?.038:.015)*contact)
+    palmZ.copy(lapUp).lerp(lapY,1-contact).negate().addScaledVector(lapSide,-sign*((lounge?.038:.015)+.28*offer)*contact)
     // Chair-local targets on the two horizontal oak arm boards. Keep
     // wrists fixed as the pelvis travels, then lift over the thigh.
     let rail=0
@@ -2993,7 +3152,7 @@ function seatedHands(g,leftGrip=0,sip=false,rightGrip=leftGrip){
     const twist=.72*arm[2].quaternion.y*arm[2].quaternion.w*weight
     arm[1].rotateY(twist)
     arm[2].quaternion.premultiply(lapTwist.setFromAxisAngle(lapY,-twist))
-    const flex=.2*rail+(1-rail)*clamp(.2+.16*change+.3*emphasis+.24*(1-contact)+.59*protest-.13*brace+.06*g.adjust*sign)
+    const flex=.2*rail+(1-rail)*clamp(.2+.16*change+.3*emphasis+.24*(1-contact)+.59*protest-.13*offer-.13*brace+.06*g.adjust*sign)
     const fingers=g.digits[j]
     for(let n=0;n<fingers.length;n++){
       const {bone,rest,flex:curled}=fingers[n]
@@ -3388,6 +3547,7 @@ function update(g, dt, player, h, slide, cat, robot) {
     }
   }
   if(adult && (g.social.upset || g.farewell || guests[0].talking===27))argument(g,guests[0],dt)
+  if(adult)dinnerEvents(g)
   const refill = g.meal?.seconds && (g.meal.newFood || g.meal.newWine)
   const strike=p.z>6 ? plantCrossing(travelBefore,g.travel) : -1
   g.castVisible=body.visible || shadowInView(g,frustum)
@@ -3653,7 +3813,14 @@ function update(g, dt, player, h, slide, cat, robot) {
   }
   const glancing=i<2 && !speaking && !g.meal?.conversing && clock<g.glanceEnd ? 1 : 0
   const glance=g.glance=T.MathUtils.damp(g.glance || 0,glancing,8,step)
-  if(adult && body.visible && d<9.6)socialPose(g,guests[1-i],step,t,stair||porch,d)
+  if(adult && body.visible && d<9.6){
+    socialPose(g,guests[1-i],step,t,stair||porch,d)
+    dinnerPose(g,guests[1-i],step,d)
+  }else if(adult){
+    const a=g.social.table
+    a.subject=null
+    a.thanks=a.strain=a.offer=a.lift=a.delight=0
+  }
   if (t>0) {
     const shift=t*sm(.59,.98,sin(u*.48))*sin(u*.24)
     g.spine.rotateZ(.022*shift)
@@ -3708,11 +3875,9 @@ function update(g, dt, player, h, slide, cat, robot) {
   if (g.talking === 14) g.farewellTime = (g.farewellTime || 0) + step
   if(g.talking===37)g.goodbyeTime=(g.goodbyeTime||0)+step
   const asking = g.talking === 12 || g.talking === 13
-  if (asking) g.plateTime = (g.plateTime || 0) + step
-  else g.plateTime = 0
-  const glanceDown = asking && g.plateTime < .85
-  const addressing = i===2 ? g.talking===37 && g.goodbyeTime<1.45 : (g.talking === 14 && g.farewellTime < 1.55) ||
-    g.talking === 11 || asking || (g.talking >= 25 && g.talking!==35 && (g.talking!==38 || g.voice.seconds<1.82))
+  const tableFocus=adult && g.social.table.subject && dining && !g.rising && !g.farewell
+  const addressing = i===2 ? g.talking===37 && g.goodbyeTime<1.45 : !tableFocus && ((g.talking === 14 && g.farewellTime < 1.55) ||
+    g.talking === 11 || asking || (g.talking >= 25 && g.talking!==35 && (g.talking!==38 || g.voice.seconds<1.82)))
   let dialogueTarget=null
   if (addressing || g.playerFocus > 0) {
     const focus = T.MathUtils.damp(g.playerFocus || 0, addressing ? 1 : 0, 6, step)
@@ -3720,11 +3885,9 @@ function update(g, dt, player, h, slide, cat, robot) {
     const other=(i<2 && g.farewell && g.talking>=29 && g.talking!==36) || g.talking===32 || g.talking===33 ? guests[1-i] : null
     const view = body.worldToLocal(other ? playerView.copy(other.p).applyMatrix4(cabinFrame) : playerView.copy(camera.position))
     if(other)view.y=1.6
-    if(glanceDown)view.set(0,.79,.48)
     if(addressing){
       dialogueTarget=g.lookPoint
-      if(glanceDown)dialogueTarget.copy(view).applyMatrix4(body.matrixWorld)
-      else if(other)faceTarget(dialogueTarget,other)
+      if(other)faceTarget(dialogueTarget,other)
       else dialogueTarget.copy(camera.position)
     }
     const range = hypot(view.x,view.z)

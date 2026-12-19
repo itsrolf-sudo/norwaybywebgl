@@ -371,6 +371,25 @@ if(scenario.dining){
      assert.equal(last,1-m.food/8)
      assert(!m.held && !m.morsel.visible)
    }
+   // With live meal IK a successful pour may arrive in the middle of a
+   // fork contact. Hold the nod until it leaves the lips, then greet once.
+   Object.assign(m,{food:4,t:0,speed:1,offset:0,rhythm:0,sip:false,wine:4,
+     secondPlate:false,paused:false,done:false,seconds:true})
+   for(let k=1;k<=182;k++){
+     clock+=1/30
+     if(k===98){m.pours=1;m.newWine=.5}
+     update(g,1/30,player,0,1)
+     if(k===100){
+       assert(g.social.table.ackPending && !g.social.table.thanks)
+       lip.copy(g.lipPoint).applyMatrix4(g.head.matrixWorld)
+       assert(p.fromBufferAttribute(fork[0].attr,0).distanceTo(lip)<.011)
+     }
+     if(k===164){
+       assert(g.social.table.thanks>.9 && !g.social.table.ackPending)
+       assert(g.lookPoint.distanceTo(camera.position)<.002)
+     }
+   }
+   assert.equal(g.social.table.checked,'plate')
  }
  console.log('Dining hand clearance, lip targets, chewing, portions, sip volume and release passed')
  return
@@ -902,6 +921,87 @@ if(scenario.seats){
  resetFamily()
  assert(guests.every(g=>!g.awe && !g.hands && !g.anger && !g.delight))
  console.log('Hand contact, dining skin clearance, sofa loading, staggered mountain gaze and recovery passed')
+ return
+}
+if(scenario.table){
+ const pair=guests.slice(0,2),player=point(5,-2),dt=1/60
+ frustum.intersectsSphere=()=>true
+ camera.position.copy(world(-6.95,1.55,-3.31))
+ for(const g of pair){
+   g.p.copy(g.seat);g.p.y=g.anchor.y=.021
+   g.yaw=-g.side*PI/2
+   g.playerCheck=Infinity
+   Object.assign(g.meal,{food:8,wine:4,t:-1,plateCenter:new T.Vector3(0,.821,.59),
+     glassCenter:new T.Vector3(-.211,.786,.72),
+     frame:new T.Matrix4().makeRotationY(g.yaw).setPosition(g.seat.x,0,g.seat.z).premultiply(cabinFrame)})
+ }
+ function frames(n){
+   for(let k=0;k<n;k++){
+     clock+=dt
+     for(const g of pair){
+       update(g,dt,player,0,1)
+       assertGuestPose(g)
+     }
+   }
+ }
+ function start(g,id){
+   const v=g.voice,at=clock
+   g.talking=id
+   const track=Buffer.from(speech[id],'base64'),keys=Buffer.from(delivery[id],'base64')
+   g.sample=()=>{
+     v.seconds=clock-at
+     const key=v.seconds*50
+     return sampleSpeech(v,track,keys,4*Math.floor(key),key%1)
+   }
+ }
+ frames(50)
+ for(const g of pair){
+   const m=g.meal,a=g.social.table,partner=pair[1-g.i]
+   for(const wine of [false,true]){
+     const item=wine?'glass':'plate',id=(wine?25:12)+g.i
+     const target=(wine?m.glassCenter:m.plateCenter).clone().applyMatrix4(m.frame)
+     if(wine)target.y+=.126
+     let first
+     for(let turn=1;turn<=3;turn++){
+       m.checkUntil=clock+.48;m.checkItem=item
+       frames(26)
+       assert(g.lookPoint.distanceTo(target)<.001 && g.scanPitch<-.12,'Refill target before voice')
+       start(g,id)
+       frames(40)
+       assert(g.lookPoint.distanceTo(camera.position)<.001 && g.focusWeight===1)
+       assert(partner.lookPoint.distanceTo(g.eyePosition)<.042)
+       assert.equal(wine?a.wine:a.food,turn)
+       assert(a.offer>.25 && a.lift>0)
+       checkLap(g,g.i?[true,false]:[false,true])
+       if(turn===1)first=g.mesh.userData.expression.value.x
+       if(turn===3){
+         assert(a.strain>.35 && g.mesh.userData.expression.value.x<first-.09)
+         if(wine)m.pours=1
+         else m.newFood=true
+         frames(26)
+         assert.equal(wine?a.wine:a.food,0)
+         assert(a.thanks>.9 && a.strain<.06)
+         assert(g.lookPoint.distanceTo(camera.position)<.001)
+         assert(g.mesh.userData.expression.value.x>.25)
+       }
+       g.talking=null
+       frames(turn===3?121:37)
+     }
+     assert.equal(a.thanks,0,'No repeated thanks from a pending serving')
+   }
+ }
+ start(pair[0],10)
+ frames(310)
+ assert(pair[1].social.table.delight>.15)
+ pair[0].talking=null
+ frames(20)
+ resetFamily()
+ for(const g of guests.slice(0,2)){
+   const a=g.social.table
+   assert.equal(a.food+a.wine+a.pours+a.strain+a.thanks+a.delight,0)
+   assert(!a.plated && !a.subject)
+ }
+ console.log('Recorded dinner lines, anticipatory looks, independent requests, serving, listening and reset passed')
  return
 }
 if(scenario.social){
@@ -1446,6 +1546,7 @@ for (const scenario of [
   {entry:true},
   {dining:true},
   {hair:true},
+  {table:true},
   {social:true},
   {seats:true},
   {dt:1/60,eyes:true},

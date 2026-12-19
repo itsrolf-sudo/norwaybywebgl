@@ -35,6 +35,9 @@ async function test(){
   at(32);end();await Promise.resolve()
   await play(33)
   assert.deepEqual(lines,[13,12])
+  at(47.53);assert(!end)
+  assert.equal(woman.meal.checkItem,'plate')
+  assert.equal(woman.meal.checkUntil,48)
   at(47.99);assert(!end)
   woman.meal.done=true
   at(48);woman.meal.newFood=true

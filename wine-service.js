@@ -369,7 +369,11 @@ function shakeBottle(b,m,t,scale){
 }
 function finishPour(id){
   const diner=refillGuest(id)
-  if(diner?.wine===4 && levels[id]>0)diner.newWine=levels[id]/capacity
+  if(diner?.wine===4 && levels[id]>0){
+    const fill=levels[id]/capacity
+    if(fill>(diner.newWine||0))diner.pours=(diner.pours||0)+1
+    diner.newWine=fill
+  }
 }
 function animate(dt) {
   const b = bottles[held],
