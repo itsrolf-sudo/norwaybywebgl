@@ -116,6 +116,7 @@ add({
   shadowStep: 86/shadowSize,
   shadowRise: 52/shadowSize,
   ...guestUniforms(shadows.depthTexture),
+  trollWake: new T.Vector4(),
   trollDepth: shadows.depthTexture, trollMatrix: new T.Matrix4(), trollScale:1, trollFade:0,
   mooseShade: 0, hoofContact: Array.from({length:4},()=>new T.Vector4(0,0,0,0)),
   stagDepth: shadows.depthTexture,

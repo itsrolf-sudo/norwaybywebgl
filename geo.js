@@ -253,6 +253,7 @@ varying vec3 casePoint;
 varying vec2 grain;
 uniform float tm;
 #ifdef TREE
+uniform vec4 trollWake;
 attribute vec3 lodBand;
 #ifndef TREE_CARD
 attribute vec3 crownTarget;
@@ -404,6 +405,19 @@ void main(){
    w+=wind*vec3(.076*sway,.016*fan*flutter,.029*sway+.009*height*flutter);
  }
  #endif
+ // Keep the trunks planted. The same field bends both the animated
+ // boughs and the distant crown cards without touching instance buffers.
+ if(trollWake.z>0.){
+   vec2 delta=root.xz-trollWake.xy;
+   float r2=dot(delta,delta);
+   if(r2<144.){
+     float h=clamp((w.y-root.y)/max(.01,10.*instanceMatrix[1].y),0.,1.);
+     float push=trollWake.z*(1.-smoothstep(12.,144.,r2));
+     float flex=sin(dot(root.xz,vec2(.61,.34))+tm*3.12-.12*w.y);
+     w.xz+=delta*inversesqrt(r2+1.)*push*h*h*(.26+.077*flex);
+     w.y+=push*h*.092*trollWake.w*(.8+.2*flex);
+   }
+ }
  #endif
 
  gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);

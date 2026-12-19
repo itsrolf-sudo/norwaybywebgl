@@ -15,6 +15,8 @@ b.fill(32,20,20+len);b.write(JSON.stringify(j),20)
 const lod=fs.readFileSync('troll.lod')
 const U={exterior:{value:1},moonDir:{value:new T.Vector3(-.381,.373,-1).normalize()},trollMatrix:{value:new T.Matrix4()}}
 for(const name of ['dusk','trollScale','trollDepth','trollFade'])U[name]={value:0}
+U.trollWake={value:new T.Vector4()}
+const cabinFrame=new T.Matrix4().makeRotationY(-.39).setPosition(6.32,0,-19.6)
 let loads=0,draws=0
 class Loader extends GLTFLoader{
   async loadAsync(){
@@ -39,9 +41,9 @@ const gl={compileAsync:async()=>{},getRenderTarget(){},setRenderTarget(){},rende
 }}
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(46,2,.055,16500)
 const code=fs.readFileSync('troll.js','utf8').replace(/^import .*$/gm,'').replaceAll('export ','')
-const test=new Function('T','U','camera','scene','gl','MeshoptDecoder','GLTFLoader','KTX2Loader','fetch',
+const test=new Function('cabinFrame','T','U','camera','scene','gl','MeshoptDecoder','GLTFLoader','KTX2Loader','fetch',
   'const trackHeight=(x,z)=>-12+.2*(x+41),mountainBreath=()=>{},trollShadow="",resources={};'+code+';return {gazeTarget,hasSpawned,readyForSanta,hasDeparted,encounter,resetEncounter,center,ready:()=>pending}')(
-  T,U,camera,scene,gl,MeshoptDecoder,Loader,Basis,async()=>new Response(lod))
+  cabinFrame,T,U,camera,scene,gl,MeshoptDecoder,Loader,Basis,async()=>new Response(lod))
 function tick(t,phase,face=true,guests){
   U.dusk.value=phase
   camera.lookAt(face?test.center:camera.position.clone().multiplyScalar(2).sub(test.center))
@@ -68,7 +70,7 @@ for(let cycle=0;cycle<3;cycle++){
   sofa[1].settle=1
   tick(22,1,true,sofa)
   assert(!test.hasSpawned() && !model.visible)
-  const outbound=[{active:true,p:{z:2}},{active:true,p:{z:2}}]
+  const outbound=[{active:true,p:{x:-1.826,z:2.076}},{active:true,p:{x:-3.19,z:1.319}}]
   tick(23,1,true,outbound)
   assert(!test.hasSpawned())
   outbound[0].patio=outbound[1].patio=true
@@ -83,14 +85,40 @@ for(let cycle=0;cycle<3;cycle++){
   const low=model.position.y
   const bent=model.getObjectByName('LeftLeg').quaternion.clone()
   const rise=[]
+  const head=model.getObjectByName('Head')
+  const face=mesh.material.uniforms.expression.value
+  const forward=new T.Vector3(),ray=new T.Vector3()
+  const toPatio=new T.Vector3(-2.5,1.35,1.6).applyMatrix4(cabinFrame)
+  function gazeError(){
+    forward.set(0,0,1).transformDirection(head.matrixWorld)
+    return ray.copy(toPatio).sub(test.gazeTarget()).angleTo(forward)
+  }
+  const soles=['LeftFoot','RightFoot'].map(name=>model.getObjectByName(name))
+  const plants=soles.map(()=>new T.Vector3())
+  let blink=0,wake=0,turn=0,plume=false
   for(let k=1;k<=65;k++){
     const y=model.position.y
     tick(25+k/10,1,true,outbound)
-    assert(model.visible && U.trollFade.value===1 && !vapor.visible)
+    assert(model.visible && U.trollFade.value===1)
+    assert(face.toArray().every(Number.isFinite))
+    if(k===37){
+      turn=gazeError()
+      assert(turn>.32 && face.x<-.3,'eyes lead the turn')
+    }
+    if(k===40)soles.forEach((foot,i)=>foot.getWorldPosition(plants[i]))
+    if(k>=40)soles.forEach((foot,i)=>{
+      assert(foot.getWorldPosition(ray).distanceTo(plants[i])<.04,'sole moved during weight transfer')
+    })
+    blink=Math.max(blink,face.z)
+    wake=Math.max(wake,U.trollWake.value.z)
+    plume||=vapor.visible
+    if(k<42)assert(!vapor.visible)
     assert(model.position.y>=y-.001)
     rise.push(model.position.y)
   }
-  tick(32.8,1)
+  assert(blink>.9 && wake>.95 && plume && gazeError()<.05)
+  assert.equal(U.trollWake.value.z,0)
+  tick(31.65,1,true,outbound)
   assert(model.position.y>low+26)
   assert(test.gazeTarget().distanceTo(model.getObjectByName("Head").getWorldPosition(new T.Vector3()))<6)
   assert(bent.angleTo(model.getObjectByName('LeftLeg').quaternion)>.9)
@@ -128,7 +156,13 @@ for(let cycle=0;cycle<3;cycle++){
   for(let k=1;k<=65;k++){
     const y=model.position.y
     tick(120+k/10,1,true,pair)
-    assert(model.visible && !vapor.visible && U.trollFade.value===1)
+    assert(model.visible && U.trollFade.value===1)
+    if(k>38)assert(!vapor.visible)
+    if(k===10){
+      const eye=ray.set(.029,-.044,.343).applyMatrix4(head.matrixWorld)
+      forward.set(0,0,1).transformDirection(head.matrixWorld)
+      assert(eye.sub(toPatio).negate().angleTo(forward)<.075,'broke eye contact too early')
+    }
     assert(model.position.y<=y+.001)
     assert(Math.abs(model.position.y-rise[65-k])<1e-6)
     assert(!test.readyForSanta(120+k/10))
@@ -137,6 +171,7 @@ for(let cycle=0;cycle<3;cycle++){
   assert(model.position.y<start-26 && draws>before)
   tick(126.61,1,true,pair)
   assert(test.hasDeparted()&&!model.visible)
+  assert.equal(U.trollWake.value.z,0)
   assert.equal(test.gazeTarget(),null)
   assert(!test.readyForSanta(128.60))
   assert(test.readyForSanta(128.62))
@@ -151,5 +186,50 @@ for(let cycle=0;cycle<3;cycle++){
   assert(!test.hasSpawned())
   assert(!model.visible&&U.trollFade.value===0)
 }
+// Compare different refresh rates, a moving target and two successive
+// sessions with the original GLB already cached. No per-frame shadow pass.
+const run=hz=>{
+  const guests=[-1.8,-3.2].map(x=>({active:true,p:{x,z:1.4},patio:true,settle:1}))
+  const head=scene.children[0].getObjectByName('Head')
+  const knees=['LeftLeg','RightLeg'].map(name=>scene.children[0].getObjectByName(name))
+  const bends=knees.map(()=>new T.Quaternion())
+  const dest=new T.Vector3(),prev=new T.Quaternion(),cur=prev.clone()
+  const forward=new T.Vector3()
+  camera.position.set(3,1.65,-18)
+  const start=draws
+  for(let k=0;k<=12*hz;k++){
+    const t=k/hz
+    const walk=T.MathUtils.smoothstep(t,7,11)*6
+    guests[0].p.x=walk-1.8
+    guests[1].p.x=walk-3.2
+    tick(t,1,true,guests)
+    head.getWorldQuaternion(cur)
+    for(const [i,knee] of knees.entries()){
+      if(k>0)assert(bends[i].angleTo(knee.quaternion)<1.6/hz,'knee changed direction abruptly')
+      bends[i].copy(knee.quaternion)
+    }
+    if(k>0)assert(prev.angleTo(cur)<1/hz,'abrupt head change')
+    if(t>=6.6){
+      dest.set(walk-2.5,1.3,1.4).applyMatrix4(cabinFrame)
+      forward.set(0,0,1).applyQuaternion(cur)
+      assert(dest.sub(test.gazeTarget()).angleTo(forward)<.063,'lost moving pair')
+    }
+    prev.copy(cur)
+  }
+  assert(draws-start<=362)
+  test.resetEncounter()
+  return cur
+}
+assert(run(30).angleTo(run(60))<.008)
+const guests=[-1.8,-3.2].map(x=>({active:true,p:{x,z:1.4},patio:true}))
+tick(0,1,true,guests)
+tick(4.8,1,true,guests)
+const model=scene.children[0],head=model.getObjectByName('Head')
+const before=head.getWorldPosition(new T.Vector3())
+for(const g of guests){g.returning=true;g.p.z=-1}
+tick(4.81,1,true,guests)
+assert(before.distanceTo(head.getWorldPosition(new T.Vector3()))<.1)
+tick(9.63,1,true,guests)
+assert(!model.visible && test.hasDeparted() && !test.readyForSanta(11.62))
 assert.equal(loads,1)
-console.log('Three patio-triggered cycles with mirrored rise, culling, LOD, shadow poses, paired re-entry, opaque crouch, lockout and rewind passed')
+console.log('Troll motion, grounded rise, guest tracking, breath, shadow budget, culling, early reversal, reset and Santa handoff passed')

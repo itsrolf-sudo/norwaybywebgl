@@ -50,12 +50,23 @@ await p.evaluate(side=>{
    look((.643-(side===1?-.39:Math.PI-.39))/.00221,(-.149+.58)/.00217)
    ticks(2); console.log("aim",label.textContent, camera.position.toArray().join())
  }
+ // The switches drive the light uniforms on every step. Use the real
+ // rockers so both circuits remain off through the wake-up transition.
+ for(const [x,z,side] of [[4.894,-5.4,-1],[-9.027,-8.35,1]]){
+   go(5)
+   camera.position.copy(world(x+side,1.66,z))
+   look((.016-side*Math.PI/2+.39)/.00221,(-.124+Math.atan(.37))/.00217)
+   ticks(2)
+   if(!label.textContent.endsWith('lights off'))throw Error(label.textContent)
+   action.click()
+   ticks(6)
+ }
  aimBed(side)
  if(label.textContent==="Go to sleep")throw Error("early")
  wineState.remaining[0]=0
  wineState.bottles[0].visible=false
  wineState.glasses[2].base.x=999
- U.roomLights.value.set(0,0)
+ if(U.roomLights.value.lengthSq())throw Error("switches")
  U.wineVision.value.x=1
  family[0].meal.done=true;ticks(2)
  if(label.textContent==="Go to sleep")throw Error("early one")
@@ -79,7 +90,10 @@ await p.evaluate(()=>{
  ticks(190)
  assert(!document.body.classList.contains('sleeping')&&camera.position.y>1.6,'awake')
  assert(document.querySelectorAll('[data-task].done').length===4 && document.querySelector('#checklist').hidden,'checklist')
- assert(wineState.remaining[0]===0&&!wineState.bottles[0].visible && wineState.glasses[2].base.x===999,'props')
+ assert(U.trollFade.value===0 && U.trollWake.value.z===0,'mountain shadows and branch movement')
+ assert(wineState.remaining.length===5 && wineState.remaining.every(ml=>ml===750) &&
+   wineState.bottles.every(b=>b.visible),'morning rack')
+ assert(wineState.glasses[2].base.x===999,'glass position')
  assert(U.roomLights.value.x===0&&U.roomLights.value.y===0&&!television.on,'lights and TV')
  assert(label.textContent!=='Go to sleep','repeat sleep')
  console.log('Morning free roam')
