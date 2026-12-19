@@ -903,7 +903,14 @@ function attentionPose(g,dt,t,watching,stairs,dialogueTarget) {
   let follow=0, weight=1, pitch=0, yaw=0
   if (g.tap || g.watch==='speaker' || (i===0 && g.watch==='watch' && party.dancing() && party.interventionIn<1.15)) {
     target.copy(instrument)
-    follow=g.tap?.92:.72
+    // A brief look at the dancers as he passes them, then commit to
+    // the switch. Keep one gaze owner even during his spoken line.
+    if(g.marchAt!=null && !g.tap){
+      const age=clock-g.marchAt
+      const glare=sm(.12,.36,age)*(1-sm(.52,.84,age))
+      if(glare)target.lerp(faceTarget(playerView,guests[1]),.96*glare)
+    }
+    follow=g.tap?.92:.79
   } else if(i===1 && g.stopAt!=null && g.watch==='watch'){
     target.copy(instrument)
     if(party.stoppedByMan)target.lerp(faceTarget(playerView,partner),sm(.45,.79,clock-g.stopAt))
@@ -928,6 +935,16 @@ function attentionPose(g,dt,t,watching,stairs,dialogueTarget) {
     if(santa.eyePosition)target.copy(santa.eyePosition)
     else faceTarget(target,santa)
     follow=watching?.67:inChair?.59:.19
+    if(watching && id==null && party.dancing() && g.watchAt!=null){
+      // Share a look across the room. The boy picks up her smile a
+      // little later. Let their eyes move before the slower neck layer.
+      const friend=i===1 ? (guests[2].watch==='watch'?guests[2]:partner) : guests[1]
+      if(friend.watch==='watch'){
+        const age=clock-max(g.watchAt,friend.watchAt)-(i===2?.26:i===1?.11:0)
+        const look=sm(.55,.84,age)*(1-sm(1.35,1.71,age))
+        if(look)target.lerp(faceTarget(playerView,friend),look)
+      }
+    }
   } else if(i===2 && (id===7 || id===34)){
     target.copy(camera.position)
   } else if(i===2 && inChair && clock<(g.playerUntil||0)){
@@ -989,7 +1006,7 @@ function attentionPose(g,dt,t,watching,stairs,dialogueTarget) {
   g.scanYaw=T.MathUtils.damp(g.scanYaw,yaw,i===2?6.1:4.9,dt)
   g.scanPitch=T.MathUtils.damp(g.scanPitch,pitch,5.6,dt)
   if(abs(g.scanYaw)+abs(g.scanPitch)>.0005){
-    const torso=social && !g.watch && !dining && !stairs && !g.patio ? .17*t*g.scanYaw : 0
+    const torso=g.sway ? .21*g.sway*g.scanYaw : social && !g.watch && !dining && !stairs && !g.patio ? .17*t*g.scanYaw : 0
     g.chest.rotateY(torso)
     g.neck.rotateY(.31*g.scanYaw)
     g.head.rotateY(.69*g.scanYaw-torso)
@@ -1020,6 +1037,7 @@ function expressionPose(g,dt,d) {
   let brow=mood ? mood[1]*emphasis : reaction+.07*sin(clock*1.07+g.i)
   const ease=1-Math.exp(-dt*9)
   const dismay=g.dismay||0
+  const determination=g.march||0
   const joy=g.delight, alarm=g.awe+(g.surprise||0), anger=g.anger+.38*dismay
   const affect=data.affect.value
   const laugh=(adult?.49*g.social.mirth:0)+joy*(.54+.46*sin(clock*(adult?7.7:9.4)))*sm(-.43,.43,sin(clock*2.4+g.i))
@@ -1030,7 +1048,7 @@ function expressionPose(g,dt,d) {
   const rest=adult && free && !s.upset && d<3 ? .024*(1-sm(1.6,3,d))*sm(.52,.96,sin(clock*(g.i?1.86:1.66)+g.i))*(1-anger) : 0
   affect.x=g.talking!=null ? .052*breathGap :
     T.MathUtils.damp(affect.x,part+rest,12,dt)
-  affect.y=g.talking!=null?0:T.MathUtils.damp(affect.y,free?min(.93,.69*anger+(adult?.33*s.upset:0)):0,8,dt)
+  affect.y=g.talking!=null?0:T.MathUtils.damp(affect.y,free?min(.93,.69*anger+.26*determination+(adult?.33*s.upset:0)):0,8,dt)
   if(adult){
     // Fast articulators are tied to the audio clock. Slower muscle groups
     // have different attack/release rates and persist across syllables.
@@ -1044,7 +1062,7 @@ function expressionPose(g,dt,d) {
     const accent=art.w
     const pitch=art.z
     const stress=mood ? max(emphasis,.91*accent) : 0
-    const tension=max((g.i?.33:.99)*s.upset,anger*.87,alarm*(g.i?.06:.37),mood ? max(0,-mood[1])*stress : 0)
+    const tension=max((g.i?.33:.99)*s.upset,anger*.87+.17*determination,alarm*(g.i?.06:.37),mood ? max(0,-mood[1])*stress : 0)
     const spokenLaugh=mood ? max(0,mood[0])*stress : 0
     if(mood){
       // Warmth and frustration modulate different groups. Let the
@@ -1097,7 +1115,7 @@ function expressionPose(g,dt,d) {
     const working=eating ? g.meal.cheek||0 : 0
     // Alar dilation follows inhalation, vocal stress and jaw tension.
     const flare=.09+.09*breath+.22*breathGap+.15*stress+.08*swallow+
-      .49*tension+.24*s.accent+.22*s.shock
+      .49*tension+.23*determination+.24*s.accent+.22*s.shock
     affect.z+=(min(1,flare)-affect.z)*ease
     n.x+=(smirk-n.x)*ease
     n.y+=(knit-n.y)*ease
@@ -1120,7 +1138,9 @@ function expressionPose(g,dt,d) {
   smile+=blend*(joy*(adult?.66:.82)+.26*laugh-.53*anger+alarm*(g.i?.17:-.28))
   brow+=blend*(.51*joy-.83*anger+alarm*(g.i?.98:.64))
   if(g.i===0 && g.sway)smile+=blend*.32*g.sway*(1-anger)
-  smile-=blend*.27*dismay
+  smile-=blend*.27*dismay+.23*determination
+  brow-=.29*determination
+  if(g.sway && joy)smile+=.11*g.sway*(.5+.5*sin(.5*g.rhythm+g.i))
   brow+=blend*.43*(g.protest||0)
   face.x+=(clamp(smile,-.9,.85)-face.x)*(adult ? 1-Math.exp(-dt*6.7) : ease)
   face.y+=(clamp(brow,-.91,1)-face.y)*ease
@@ -1859,7 +1879,7 @@ async function prepare() {
       people.push({
         hair:i<2?hairRig(mesh,head,bindHead,i):null,
         social:i<2?socialState(i):null,
-        lap:i<2?performArms.map((arm,j)=>seatedFingers(arm,pose,j)):null,
+        digits:performArms.map((arm,j)=>fingerPoses(arm,pose,j,i<2)),
         localEyes,eyePosition:new T.Vector3(),lookPoint:new T.Vector3(),
         eyeBind:new T.Matrix3().setFromMatrix4(new T.Matrix4().extractRotation(bindHead)),
         eyeSeed:19733+38131*i,fixUntil:0,microUntil:0,playerCheck:3+i*1.73,
@@ -2376,7 +2396,7 @@ const toCabin=cabinFrame.clone().invert()
 // actor so turning back to a guest never restarts a surprise or applause.
 function reactions(g,dt){
   const i=g.i, santa=company?.[3]
-  if(!g.social?.upset && !santa && !g.patio && !g.awe && !g.anger && !g.delight && !g.hands)return
+  if(!g.march && !g.dismay && !g.social?.upset && !santa && !g.patio && !g.awe && !g.anger && !g.delight && !g.hands)return
   const outside=mountainFace && g.patio && g.p.z>.22 && !g.rising
   if(outside){
     g.discovery??=clock+(i?.51:.18)
@@ -2419,11 +2439,15 @@ function reactions(g,dt){
       if(!joy && g.delight<.001)g.delight=0
     }
   }
-  if(i<2 && (watching || g.hands || g.dismay)){
+  if(i===0 && (dancing || g.march)){
+    const going=g.watch==='speaker'
+    if(going)g.marchAt??=clock
+    const intent=going?1:watching ? 1-sm(.1,.94,party.interventionIn):0
+    g.march=T.MathUtils.damp(g.march||0,intent,intent?8:4.7,dt)
+    if(g.march<.001)g.march=0
+  }
+  if(watching || g.hands || g.dismay){
     musicReaction(g,watching,dt)
-  }else if(watching || g.hands){
-    g.hands=T.MathUtils.damp(g.hands,watching?1:0,watching?4.8:7,dt)
-    if(g.hands<.001)g.hands=0
   }
 }
 
@@ -2457,16 +2481,11 @@ function actingPose(g,t,stairs,inhale){
     for(let j=0;j<2;j++)g.performArms[j][0].parent.rotateX(.085*strength*(1-sigh))
   }else if(g.delight){
     const joy=g.delight, boy=i===2
-    const beat=!boy && g.sway ? g.rhythm*2 : clock*(boy?9.6:8.1)+.38*sin(clock*2.1)
+    const beat=g.sway ? g.rhythm*2 : clock*(boy?9.6:8.1)+.38*sin(clock*2.1)
     const laugh=joy*sm(-.25,.88,sin(clock*2.4+i))
     g.chest.rotateX(.031*laugh*sin(beat*1.7)-.037*joy)
     g.head.rotateX(-.05*laugh+.023*joy*cos(beat))
     g.head.rotateZ(joy*(boy?-.043:.057)*sin(1.77*clock))
-    if(boy && g.hands){
-      const bounce=g.hands*joy*(.5-.5*cos(beat))*sm(-.53,.47,sin(clock*2.25))
-      g.model.position.y-=.042*bounce
-      g.spine.rotateX(.079*bounce)
-    }
   }
 }
 
@@ -2474,7 +2493,7 @@ function actingPose(g,t,stairs,inhale){
 // playing. Carry the last impulse through silence, ignoring the seek to 0.
 const beatRate=128/60
 function musicReaction(g,watching,dt){
-  const woman=g.i===1
+  const woman=g.i===1,boy=g.i===2
   if(watching){
     const sample=(speakerTime()-.12)*beatRate
     if(g.musicBeat==null)g.musicBeat=sample
@@ -2491,11 +2510,15 @@ function musicReaction(g,watching,dt){
   }
   const age=watching?0:clock-g.stopAt
   const time=clock-g.watchAt
-  const dancing=woman?1:1-sm(.21,.88,g.anger)
+  const dancing=woman||boy?1:1-sm(.21,.88,g.anger)
   g.sway=watching ? sm(0,.65,time)*dancing :
     g.lastSway*(1-sm(0,woman?.68:.48,age))
   const beat=watching?g.musicBeat:g.lastBeat+.21*beatRate*(1-Math.exp(-age/.21))
-  g.rhythm=PI*(beat-(woman?.085:.16))+(woman?0:PI)
+  g.rhythm=PI*(beat-(woman?.085:boy?.023:.16))+(woman?0:PI)
+  if(boy){
+    g.surprise=watching?0:sm(.04,.24,age)*(1-sm(.34,.62,age))
+    g.dismay=watching?0:sm(.17,.54,age)*(1-sm(.75,1.82,age))
+  }
   const respond=woman && g.watch==='watch' && !watching
   if(woman){
     g.surprise=respond ? sm(.03,.23,age)*(1-sm(.46,1.32,age)) : 0
@@ -2512,19 +2535,26 @@ function musicReaction(g,watching,dt){
 // Shift the pelvis between the boots before the existing two-link leg
 // solve. The shoulders counter-rotate and the head follows a little later.
 function danceBody(g){
-  const woman=g.i===1, p=g.rhythm, ask=g.protest||0, catchBeat=g.surprise||0
-  const energy=g.sway*(.89+.11*sin(.25*p+.42*sin(clock*.87)))
-  const side=energy*cos(p-.31), turn=energy*sin(p-.48)
-  const down=energy*(.5+.5*cos(2*p-.19))
+  const woman=g.i===1, boy=g.i===2, p=g.rhythm, ask=g.protest||0, catchBeat=g.surprise||0
+  // The downbeat compresses the supporting knee. Lag the hip turn and
+  // let the shoulders catch up on the offbeat over an eight-beat phrase.
+  const phrase=sin(.25*p+.42*sin(clock*.87+g.i))
+  const energy=g.sway*(.87+.13*phrase)
+  const shift=cos(p-(woman?.27:boy?.17:.38))
+  const side=energy*shift*(1.19-.19*shift*shift)
+  const turn=energy*sin(p-.56+.16*phrase)
+  const pulse=cos(2*p-.19)
+  const down=energy*(.5+.5*pulse)*(boy?1.32:woman?1:.86)
+  const accent=energy*sin(2*p-.87)*(.63+.37*phrase)
   const shrug=ask*(.73+.27*sin(5.4*clock))
-  g.model.position.x+=(woman?.068:.046)*side
-  g.model.position.y-=(woman?.052:.038)*down+.018*energy
-  g.model.position.z+=.017*turn-.023*catchBeat
+  g.model.position.x+=(woman?.071:boy?.032:.052)*side
+  g.model.position.y-=(woman?.054:boy?.042:.041)*down+.018*energy
+  g.model.position.z+=.018*turn+.008*accent-.023*catchBeat
   g.hipsBone.rotateZ((woman?.092:.058)*side)
   g.hipsBone.rotateY((woman?.15:.103)*turn)
   g.spine.rotateZ((woman?-.136:-.086)*side-.041*ask)
-  g.spine.rotateX(.063*down-.08*catchBeat+.061*ask)
-  g.chest.rotateY((woman?-.24:-.20)*turn+.09*ask)
+  g.spine.rotateX(.081*down-.08*catchBeat+.061*ask)
+  g.chest.rotateY((woman?-.26:boy?-.14:-.23)*turn+.09*ask+.043*accent)
   g.chest.rotateX(-.041*energy-.049*shrug)
   g.neck.rotateZ(.033*side+.087*ask)
   g.head.rotateX(.048*energy*cos(2*p-.79)-.05*catchBeat)
@@ -2533,7 +2563,37 @@ function danceBody(g){
     const sign=j?-1:1
     const shoulder=g.performArms[j][0].parent
     shoulder.rotateZ(sign*(.095*shrug+.038*catchBeat)+.047*side)
-    shoulder.rotateX(.062*turn*sign-.04*down)
+    shoulder.rotateX(.084*turn*sign-.047*down+.052*accent)
+    shoulder.rotateY(sign*(.039*side-.046*accent))
+  }
+}
+
+// The stride phase is distance driven. Compress under each heel on the
+// same phase as the footstep, with a little extra load on the left boot.
+function marchPose(g,cycle,d){
+  const intent=g.march, stride=g.gait*intent*(1-g.rest)
+  const pace=2*PI*cycle
+  const support=cos(pace-.24)
+  const impact=stride*sm(.16,1,cos(2*pace-.62))*(.84+.16*support)
+  const recoil=g.tap && party.stoppedByMan ? sm(.68,.8,g.tap)*(1-sm(.83,1.23,g.tap)) : 0
+  const lean=stride*(.112+.014*support)-.068*recoil
+  g.model.position.y-=.013*impact
+  g.model.position.x-=.012*stride*support
+  g.hipsBone.rotateZ(-.026*support*stride)
+  g.spine.rotateX(lean)
+  g.chest.rotateX(.036*stride+.043*impact)
+  g.neck.rotateX(-.74*lean)
+  g.chest.rotateY(-.073*stride*support)
+  g.head.rotateZ(.047*recoil-.018*support*stride)
+  const effort=intent*(1-sm(6,10,d))
+  for(let j=0;j<2;j++){
+    const sign=j?-1:1, arm=g.performArms[j]
+    arm[0].parent.rotateZ(sign*(.117*intent+.038*impact))
+    arm[0].parent.rotateX(.081*intent-.068*recoil)
+    arm[0].rotateZ(-sign*.07*intent)
+    arm[0].rotateX(.098*stride*sin(pace-.24)*sign)
+    arm[1].rotateZ(sign*(.18*intent+.065*stride*sign*support))
+    if(effort)articulateHand(g,j,effort,1.19+.074*impact,0)
   }
 }
 
@@ -2556,8 +2616,9 @@ const lapProfiles=[
     sofa: {reach:.091, pad:[.032,.032],pitch:[.116,.135]},
     patio:{reach:.106, pad:[.038,.037],pitch:[.168,.180]}}
 ]
+const palmX=new T.Vector3(), palmY=new T.Vector3(), palmZ=new T.Vector3()
 const lapY=new T.Vector3(0,1,0)
-function seatedFingers(arm,pose,j){
+function fingerPoses(arm,pose,j,seated){
   const fingers=[]
   const side=j?'Right':'Left',sign=j?-1:1
   for(const [digit,name] of ['Index','Middle','Ring','Pinky','Thumb'].entries()){
@@ -2565,6 +2626,10 @@ function seatedFingers(arm,pose,j){
       const bone=arm[2].getObjectByName(side+'Hand'+name+(joint+1))
       if(!bone)continue
       pose.push({bone,rotation:bone.quaternion.clone()})
+      if(!seated){
+        fingers.push({bone})
+        continue
+      }
       const thumb=digit===4
       const bend=thumb ? [-.07,.12,.10][joint] : (.086+digit*.021)*[.77,1.28,.84][joint]
       const spread=joint?0:sign*(thumb?.47:(1.48-digit)*.048)
@@ -2648,7 +2713,7 @@ function seatedHands(g,grip=0,sip=false){
     arm[1].rotateY(twist)
     arm[2].quaternion.premultiply(lapTwist.setFromAxisAngle(lapY,-twist))
     const flex=min(1,.2+.16*change+.3*emphasis+.24*(1-contact)+.59*protest)
-    const fingers=g.lap[j]
+    const fingers=g.digits[j]
     for(let n=0;n<fingers.length;n++){
       const {bone,rest,flex:curled}=fingers[n]
       const target=weight===1?bone.quaternion:lapTurn
@@ -2661,19 +2726,19 @@ function seatedHands(g,grip=0,sip=false){
 const tapPoint=world(3.843,1.284,-.886)
 const tapFrame=new T.Quaternion().setFromEuler(new T.Euler(PI/2+.09,0,0))
 const knuckle=new T.Quaternion()
-function articulateHand(g,j,weight,curl,spread,tapping=false){
-  const fingers=g.meal?.arms[j].fingers
+function articulateHand(g,j,weight,curl,spread,tapping=false,trail=0){
+  const fingers=g.digits[j]
   if(!fingers || weight<.001)return
   const mirror=j?1:-1
   for(let k=0;k<fingers.length;k++){
     const digit=Math.floor(k/3), joint=k%3
-    const flex=tapping && !digit ? .089 : curl*(.68+.11*digit)
+    const flex=tapping && !digit ? .089 : (curl+trail*(.026*digit-.03))*(.68+.11*digit)
     const angle=digit===4 ? .16+.24*curl : flex*(joint===1?1.12:joint===0?.78:.59)
     const splay=joint?0:mirror*(digit===4 ? -.29-.21*spread : spread*(digit-1.4)*.061)
     // Only the proximal joint spreads. Avoid building Euler rotations
     // and blending against the idle pose while the hand is fully driven.
     const x=sin(.5*angle), w=cos(.5*angle)
-    const jointQ=fingers[k][0].quaternion
+    const jointQ=fingers[k].bone.quaternion
     const q=weight===1?jointQ:knuckle
     if(splay){
       const z=sin(.5*splay), c=cos(.5*splay)
@@ -2683,65 +2748,97 @@ function articulateHand(g,j,weight,curl,spread,tapping=false){
   }
 }
 
-// Local wrist targets. The beat changes sides on each pulse. +Y follows
-// the fingers, +Z the palm. Use a continuous basis while turning palms up.
-const palmX=new T.Vector3(), palmY=new T.Vector3(), palmZ=new T.Vector3()
+// All three rigs extend along local +Y, with thumbs on opposing X sides.
+// Roll the upper arm into the elbow plane. Carry pronation on the forearm,
+// leaving just flexion and a little side deviation at the wrist.
+const armBase=new T.Quaternion(), elbowBase=new T.Quaternion(), wristBase=new T.Quaternion()
+const elbowRoll=new T.Quaternion(), palmAngles=new T.Euler(0,0,0,'ZXY')
+function danceArm(g,arm,sign,facing,weight,roll,flex,deviation,open){
+  const upper=arm[0].quaternion, elbow=arm[1].quaternion, wrist=arm[2].quaternion
+  arm[0].updateWorldMatrix(true,false)
+  if(weight<1){
+    armBase.copy(upper)
+    elbowBase.copy(elbow)
+    wristBase.copy(wrist)
+  }
+  // Solve directly in the shoulder frame. The rig has uniform scale,
+  // so neither the forearm nor the wrist needs a world-matrix update.
+  const parent=ikParent.setFromRotationMatrix(ikFrame.extractRotation(arm[0].parent.matrixWorld)).invert()
+  const axis=footGoal.applyMatrix4(g.body.matrixWorld).sub(legA.setFromMatrixPosition(arm[0].matrixWorld))
+  const a=arm[1].position.y*g.scale, b=arm[2].position.y*g.scale
+  const span=a+b
+  // Soften the last few centimetres of reach to keep a stable elbow plane.
+  const length=clamp(easeBend(axis.length(),span*.82,15),abs(a-b)+.001,span-.001)
+  axis.normalize().applyQuaternion(parent)
+  const pole=travelAxis.set(sign*(.56+.21*open),-1,-.45).applyQuaternion(facing).applyQuaternion(parent)
+  const along=(a*a-b*b+length*length)/(2*length)
+  palmZ.crossVectors(pole,axis).normalize().multiplyScalar(sign)
+  palmY.copy(pole).addScaledVector(axis,-pole.dot(axis))
+    .setLength(Math.sqrt(max(0,a*a-along*along))).addScaledVector(axis,along).normalize()
+  palmX.crossVectors(palmY,palmZ)
+  upper.setFromRotationMatrix(ikFrame.makeBasis(palmX,palmY,palmZ))
+  const bend=sign*Math.acos(clamp((length*length-a*a-b*b)/(2*a*b),-1,1))
+  elbow.setFromEuler(palmAngles.set(0,sign*roll,bend))
+  wrist.setFromEuler(palmAngles.set(flex,0,sign*deviation))
+  if(weight<1){
+    upper.slerp(armBase,1-weight)
+    elbow.slerp(elbowBase,1-weight)
+    wrist.slerp(wristBase,1-weight)
+  }
+}
+
 function gestureHands(g,d){
-  const boy=g.i===2, man=g.i===0, age=clock-g.watchAt
-  const cycle=age%3.95
-  const applause=boy?sm(.13,.74,cycle)*(1-sm(2.34,2.96,cycle)):1
-  const weight=(1-sm(9,13,d))*g.hands*applause
-  const fine=g.body.visible ? weight*(1-sm(4,7,d)) : 0
+  const boy=g.i===2, man=g.i===0
+  const weight=(1-sm(9,13,d))*g.hands
   if(weight<.001)return
+  const fine=g.body.visible ? weight*(1-sm(4,7,d)) : 0
   const facing=g.body.getWorldQuaternion(ankleFrame)
-  const p=g.rhythm||0, energy=g.sway||0, ask=g.protest||0
-  // Unfold before the first stride. Offset the arms vertically before
-  // crossing the midline so the wrists pass above and below each other.
+  const p=g.rhythm, energy=g.sway, ask=g.protest||0
   const fold=man?sm(.34,.85,g.anger)*sm(.05,.85,party.interventionIn)*sm(.56,1,g.hands):0
-  const wave=boy?.5+.5*cos((cycle-.76)*18.38+.19*sin(age*3)):0
+  const phrase=sin(.25*p-.37)
+  const clap=boy?sm(-.37,.55,phrase)*energy:0
+  const close=clap*(.5+.5*cos(2*p-.44))
   for(let j=0;j<2;j++){
-    const sign=j?-1:1, arm=g.performArms[j]
-    readChain(arm,weight===1)
-    let curl=0, spread=0
+    const sign=j?-1:1
+    const swing=sign*energy*cos(p-.73-.13*j)
+    const pulse=energy*sin(2*p-.73-j*.21)
+    const lift=energy*(.5+.5*sin(.5*p+sign*1.3+.31*sin(clock)))
+    let curl,spread,roll,flex,deviation
     if(boy){
-      footGoal.set(sign*(.0665+.089*wave),.808,.235+.016*sin(age*4.36))
-      palmY.set(-sign*.075,.85,.52)
-      palmZ.set(-sign,0,0)
+      // Gather the hands on the backbeat, then open up to bounce again.
+      footGoal.set(sign*(.16+.025*swing),.866+.041*pulse+.058*lift,.186+.026*clap-.022*swing)
+      footGoal.lerp(correction.set(.065*sign,.925,.198),close)
+      curl=.29-.17*clap+.047*pulse
+      spread=.48-.32*clap
+      roll=.08+.18*swing-.38*clap
+      flex=.08-.29*close
+      deviation=.12+.04*pulse
+    }else if(man){
+      // Small, low punches give way to a folded, protective stance.
+      footGoal.set(sign*(.263+.038*swing),1.172+.079*swing+.027*pulse+.087*lift,
+        .222+.046*lift-.031*swing)
+      footGoal.lerp(correction.set(-sign*.076,1.184+.079*sign,.254+.026*sign),fold)
+      footGoal.y+=.103*sign*sin(PI*fold)
+      footGoal.z+=.061*sin(PI*fold)
+      roll=.045+.25*swing+.14*pulse+.78*fold
+      flex=.095+.085*swing+.14*fold
+      deviation=.11+.087*pulse-.12*fold
+      curl=.55+.083*swing+.07*pulse+.27*g.anger-.44*fold+.12*energy
+      spread=.14
     }else{
-      const swing=sign*energy*cos(p-.73-.13*j)
-      const pulse=energy*sin(2*p-.73-j*.21)
-      const lift=energy*(.5+.5*sin(.48*p+sign*1.3+.31*sin(clock)))
-      if(man){
-        footGoal.set(sign*(.268+.042*swing),1.022+.087*swing+.04*pulse+.061*lift,
-          .318+.06*lift-.041*swing)
-        footGoal.lerp(correction.set(-sign*.102,1.151+.072*sign,.279+.024*sign),fold)
-        footGoal.y+=.105*sign*sin(PI*fold)
-        footGoal.z+=.067*sin(PI*fold)
-        palmY.set(-sign*(.37+.63*fold),.38+.18*pulse-.19*fold,.88-1.09*fold)
-        palmZ.set(-sign*(1-fold),-.22-.23*fold,-.28-.72*fold)
-        curl=.47+.071*swing+.068*pulse-.095*fold
-        spread=.17
-      }else{
-        const question=ask*(.85+.15*sin(clock*5.4-.57*j))
-        const rise=.21*lift+.091*swing+.038*pulse
-        footGoal.set(sign*(.228+.078*lift+.055*swing+.141*question),
-          1.0+rise+(.12+.052*sign)*question+.052*g.surprise,
-          .262+.065*lift-.043*swing+.086*question)
-        palmY.set(sign*(.18*lift-.38+.59*ask),.45+.42*lift+.16*pulse-.24*ask,.76+.18*ask)
-        palmZ.set(-sign*(1-.86*ask),.04+ask,-.36-.1*swing)
-        curl=(.29+.095*pulse-.08*lift)*(1-.69*ask)
-        spread=.43+.26*lift+.52*ask
-      }
+      const question=ask*(.85+.15*sin(clock*5.4-.57*j))
+      const rise=.299*lift+.083*swing+.022*pulse
+      footGoal.set(sign*(.24+.08*lift+.052*swing+.102*question),
+        1.084+rise+(.072+.047*sign)*question+.05*g.surprise,
+        .204+.043*lift-.032*swing+.068*question)
+      roll=-.19+.32*swing+.31*lift-1.14*question
+      flex=.078+.14*energy*sin(p-1.1)+.035*pulse-.23*ask
+      deviation=.115+.116*swing+.039*pulse-.074*ask
+      curl=(.33+.089*pulse-.078*lift)*(1-.64*ask)
+      spread=.47+.26*lift+.43*ask
     }
-    const target=footGoal.applyMatrix4(g.body.matrixWorld).lerp(ankle,1-weight)
-    palmY.normalize()
-    palmX.crossVectors(palmY,palmZ).normalize()
-    palmZ.crossVectors(palmX,palmY)
-    soleFrame.setFromRotationMatrix(ikFrame.makeBasis(palmX,palmY,palmZ)).premultiply(facing)
-    const pole=travelAxis.set((boy?.77:.49+.23*ask)*sign,-1,-.39).applyQuaternion(facing)
-    pole.lerp(correction.subVectors(legB,legA).normalize(),1-weight)
-    plant(arm,target,pole,legA,legB,ankle,weight===1?soleFrame:bootFrame.slerp(soleFrame,weight))
-    if(!boy && fine)articulateHand(g,j,fine,curl,spread)
+    danceArm(g,g.performArms[j],sign,facing,weight,roll,flex,deviation,ask)
+    if(fine)articulateHand(g,j,fine,curl,spread,false,energy*sin(p-1.21-j*.32))
   }
 }
 
@@ -2799,7 +2896,10 @@ function update(g, dt, player, h, slide, cat, robot) {
   if (next) {
     const basePace = stair ? 0.72 : porch ? 0.9 : g.farewell ? (p.z>0 ? 1.26 : i===2 ? 1.38 : .99) : i===0 ? 1.32 : i===1 ? 1.26 : i===2 ? 1.14 : 1.245
     const hesitant=i===0 && g.anger && g.watch==='return' && p.x < -5.1
-    const pace = adult ? basePace*1.17*(hesitant?1-g.anger*(.032+.025*sin(clock*2.43)):1) : basePace
+    const march=g.watch==='speaker' && !stair && !porch ? g.march : 0
+    let pace=adult ? basePace*1.17 : basePace
+    if(march)pace*=1+march*(.176+.035*sin(2*PI*g.travel))
+    else if(hesitant)pace*=1-g.anger*(.032+.025*sin(clock*2.43))
     const steering = g.bypass ? atan2(next.x-p.x,next.z-p.z) : bearing(g, min(gap * 1.5, stair || porch ? 0.085 : g.inside ? 0.132 : 0.32))
     const bend = abs(wrap(heading - steering))
     const turn = 1 - 0.39 * sm(0.18, 1.2, bend) - 0.35 * sm(0.45, 1.55, abs(delta))
@@ -2838,7 +2938,7 @@ function update(g, dt, player, h, slide, cat, robot) {
       // Ease into cruising speed, retaining a hard clearance cap below.
       const goal = g.route.length===1 ? min(desired,Math.sqrt(4.6*gap)) : desired
       const change = T.MathUtils.damp(g.speed,goal,goal>g.speed?6:10,dt)-g.speed
-      g.speed += clamp(change,-3.9*dt,(adult?2.65:2.48)*dt)
+      g.speed += clamp(change,-3.9*dt,(adult?2.65+.78*march:2.48)*dt)
     }else g.speed += clamp(desired - g.speed, -3.6 * dt, 2.15 * dt)
     const step = min(gap, dt * g.speed, free)
     if (free < .015) {
@@ -2883,7 +2983,7 @@ function update(g, dt, player, h, slide, cat, robot) {
         (p.z>6 ? Math.floor((phase+.11)*2)!==Math.floor((g.travel+.11)*2) : Math.floor(phase*2)!==Math.floor(g.travel*2)) &&
         g.bounds.center.distanceTo(camera.position) < 9
       )
-        walkSound(p.z <= 6, world(p.x, p.y, p.z))
+        walkSound(p.z <= 6, world(p.x, p.y, p.z),march*(.89+.11*cos(2*PI*g.travel)))
     }
   } else if (g.santa || g.leaving || watchingNow) {
     g.speed=0
@@ -3130,6 +3230,7 @@ function update(g, dt, player, h, slide, cat, robot) {
   if(g.awe || g.delight || g.anger)actingPose(g,t,stair||porch,inhale)
   if(adult && g.social.upset)argumentPose(g,stair||porch)
   if(g.sway || g.protest || g.surprise)danceBody(g)
+  if(g.march)marchPose(g,cycle,d)
   if (stair || porch) climb(g, stair)
   else if (!phase && d < 10) groundStride(g,d)
   if(strike>=0)printBoot(g,strike,toCabin,U.tm.value)
@@ -3199,13 +3300,12 @@ function update(g, dt, player, h, slide, cat, robot) {
   else g.plateTime = 0
   const glanceDown = asking && g.plateTime < .85
   const addressing = i===2 ? g.talking===37 && g.goodbyeTime<1.45 : (g.talking === 14 && g.farewellTime < 1.55) ||
-    g.talking === 11 || asking || g.talking >= 25
+    g.talking === 11 || asking || (g.talking >= 25 && g.talking!==35)
   let dialogueTarget=null
   if (addressing || g.playerFocus > 0) {
     const focus = T.MathUtils.damp(g.playerFocus || 0, addressing ? 1 : 0, 6, step)
     g.playerFocus = focus < .001 ? 0 : focus
-    const other=g.talking===35 ? company?.[3] :
-      (i<2 && g.farewell && g.talking>=29 && g.talking!==36) || g.talking===32 || g.talking===33 ? guests[1-i] : null
+    const other=(i<2 && g.farewell && g.talking>=29 && g.talking!==36) || g.talking===32 || g.talking===33 ? guests[1-i] : null
     const view = body.worldToLocal(other ? playerView.copy(other.p).applyMatrix4(cabinFrame) : playerView.copy(camera.position))
     if(other)view.y=1.6
     if(glanceDown)view.set(0,.79,.48)
@@ -3223,7 +3323,7 @@ function update(g, dt, player, h, slide, cat, robot) {
     g.playerYaw = T.MathUtils.damp(g.playerYaw || 0,clamp(yaw,-1.08,1.08),5,step)
     g.playerPitch = T.MathUtils.damp(g.playerPitch || 0,pitch,6,step)
     g.chest.rotateY(.2*g.playerYaw*focus)
-    if (g.talking===27 || g.talking===28 || g.talking===30 || g.talking===35) {
+    if (g.talking===27 || g.talking===28 || g.talking===30) {
       g.chest.rotateX(.045*focus)
       g.head.rotateY(.075*focus*(1-g.social.upset)*sin(u*7.2))
     }
@@ -3281,7 +3381,9 @@ function update(g, dt, player, h, slide, cat, robot) {
     g.head.rotateX(g.landingPitch)
   }
   if(g.tap){
-    const reach=sm(0,.67,g.tap)*(1-sm(.76,1.34,g.tap))
+    // Match the release phase when a manual stop reverses this reach.
+    const progress=clamp(min(g.tap/.67,(1.34-g.tap)/.58))
+    const reach=sm(0,.94,progress)
     // Transfer weight through the spine so the shorter arm reaches the rim
     // without stretching the elbow or shifting the planted feet.
     g.spine.rotateX(.185*reach)
@@ -3290,7 +3392,7 @@ function update(g, dt, player, h, slide, cat, robot) {
     const arm=g.performArms[1]
     readChain(arm)
     // Land index first and lift clear of the rim before drawing back.
-    const press=sm(.50,.68,g.tap)*(1-sm(.76,.94,g.tap))
+    const press=sm(.82,1,progress)
     footGoal.copy(tapPoint)
     footGoal.y-=.061*press
     footGoal.lerp(ankle,1-reach)
@@ -3298,7 +3400,14 @@ function update(g, dt, player, h, slide, cat, robot) {
     travelAxis.lerp(correction.subVectors(legB,legA).normalize(),1-reach)
     body.getWorldQuaternion(soleFrame).multiply(tapFrame)
     plant(arm,footGoal,travelAxis,legA,legB,ankle,bootFrame.slerp(soleFrame,reach))
-    articulateHand(g,1,reach,.58,0,true)
+    // Share axial rotation with the forearm, preserving the index
+    // fingertip's world transform through contact and withdrawal.
+    const wrist=arm[2].quaternion
+    const twist=atan2(wrist.y,wrist.w)*2
+    elbowRoll.setFromAxisAngle(lapY,wrap(twist)*reach)
+    arm[1].quaternion.multiply(elbowRoll)
+    wrist.premultiply(elbowRoll.invert())
+    articulateHand(g,1,reach,.71,0,true)
   }
   if(g.hands && !g.tap && d<13)gestureHands(g,d)
   if(watchingNow){

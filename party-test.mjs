@@ -61,7 +61,14 @@ const cabinFrame=new T.Matrix4().makeRotationY(-.39).setPosition(6.32,0,-19.6)
 const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),sm=(a,b,x)=>clamp((x-a)/(b-a))**2*(3-2*clamp((x-a)/(b-a)))
 const navigation=(()=>{${nav};return navigation})()
 let mealDriver
-const guestBreath=()=>noop,cabinSkin=noop,walkSound=noop,voicePose=g=>g.sample?.()||0,advanceEvening=noop,playDisposal=noop,dine=(...args)=>{assert(!party.replying);return mealDriver?.(...args)},servingDialogue=()=>noop,guestGlassEmpty=()=>outOfWine,wineExhausted=()=>outOfWine
+let heavySteps=0
+function walkSound(wood,position,force=0){
+ if(force>.6){
+   assert(wood && guests[0].watch==='speaker' && party.dancing())
+   heavySteps++
+ }
+}
+const guestBreath=()=>noop,cabinSkin=noop,voicePose=g=>g.sample?.()||0,advanceEvening=noop,playDisposal=noop,dine=(...args)=>{assert(!party.replying);return mealDriver?.(...args)},servingDialogue=()=>noop,guestGlassEmpty=()=>outOfWine,wineExhausted=()=>outOfWine
 const speakerTime=()=>speakerOn ? clock-200+(scenario.on?32.85:0) : 0
 let speakerOn=scenario.on,speakerStops=0,starts=0
 const toggleSpeaker=()=>{
@@ -1021,7 +1028,36 @@ const dt=scenario.dt,player=point(-2.7,-.65)
 camera.position.copy(world(player.x,1.65,player.z))
 camera.lookAt(world(1,1,-1))
 const reactionsSeen=[0,0,0]
-const danceRange=[new T.Box3(),new T.Box3()]
+const danceRange=guests.map(()=>new T.Box3())
+const armHistory=new Map()
+let marchSpeed=0,scowl=false,clenched=false,boyStopped=false,sharedLook=false
+function checkDance(g){
+ const i=g.i
+ if(!g.body.visible || !(g.hands || g.march))return
+ for(const arm of g.performArms){
+   const q=arm[2].quaternion
+   // Local Y runs from wrist to knuckles. Check both the deviation
+   // from the forearm and the remaining axial twist, ignoring q's sign.
+   const tilt=2*Math.asin(Math.hypot(q.x,q.z))
+   const twist=2*atan2(abs(q.y),abs(q.w))
+   assert(tilt<(g.tap?.82:.59) && twist<.76,'Wrist '+[i,g.watch,tilt,twist])
+   for(const bone of arm){
+     const last=armHistory.get(bone)
+     if(last && last.version+1===g.poseVersion && clock-last.time<.045)
+       assert(last.q.angleTo(bone.quaternion)<.59,'Abrupt rotation '+[i,bone.name,clock,last.q.angleTo(bone.quaternion)])
+     armHistory.set(bone,{q:bone.quaternion.clone(),time:clock,version:g.poseVersion})
+   }
+ }
+ if(g.watch==='speaker' && g.gait>.7){
+   marchSpeed=max(marchSpeed,g.speed)
+   const face=g.mesh.userData.expression.value
+   scowl ||= face.x<-.48 && face.y<-.61 && g.mesh.userData.affect.value.z>.48 && g.lookPoint.distanceTo(instrument)<.02
+   clenched ||= g.performArms.every((arm,j)=>g.digits[j][7].bone.quaternion.x>.54)
+ }
+ if(i===2 && g.surprise>.55 && g.dismay>.2)boyStopped=true
+ if(i===1 && g.watch==='watch' && party.dancing())
+   sharedLook ||= g.lookPoint.distanceTo(guests[0].eyePosition)<.08 || g.lookPoint.distanceTo(guests[2].eyePosition)<.08
+}
 let caughtBeat=false,question=false,watchedA9=false,watchedMan=false
 let slide=0,start,off=false,watched=false,closest=10
 partyProgress(true,false)
@@ -1060,8 +1096,9 @@ for(let frame=0;frame<140/dt;frame++){
      else assert(woman.lookPoint.distanceTo(instrument)<.001)
    }
  }
- for(let i=0;i<2;i++){
+ for(let i=0;i<3;i++){
    const guest=guests[i]
+   checkDance(guest)
    if(!(guest.sway>.9 && guest.watch==='watch' && guest.body.visible && party.dancing()))continue
    assert(abs(guest.musicBeat-(speakerTime()-.12)*128/60)<.01)
    danceRange[i].expandByPoint(guest.model.position)
@@ -1098,7 +1135,9 @@ for(let frame=0;frame<140/dt;frame++){
   }
  }
  for(const a of actors)for(const b of actors)if(a!==b&&abs(a.p.y-b.p.y)<1.2)closest=min(closest,distance(a.p,b.p))
- if(!off && speakerOn && (scenario.early?now===scenario.early:clock-start>=scenario.duration)){
+ const interrupt=scenario.duringReach ? guests[0].tap>.45 :
+   scenario.early ? now===scenario.early : clock-start>=scenario.duration
+ if(!off && speakerOn && interrupt){
    off=true;speakerOn=false;speakerStops++
    if(scenario.restart)assert(party.locked)
  }
@@ -1108,7 +1147,8 @@ console.log(scenario.duration??scenario.early,party.state,closest); if(party.sta
 assert.equal(party.state,'COMPLETED')
 assert(!speakerLocked())
 if(scenario.early||start+scenario.duration<events[0][0]+25)assert(!events.some(e=>e[1]===35))
-if(scenario.restart)assert.equal(events.filter(e=>e[1]===35).length,1)
+if(scenario.restart || scenario.duringReach)assert.equal(events.filter(e=>e[1]===35).length,1)
+if(scenario.duringReach)assert(off && speakerStops===1 && !party.stoppedByMan && !guests[0].tap)
 assert(guests.every(g=>g.settle===1&&!g.watch&&distance(g.p,g.seat)<.01))
 assert(closest>.50)
 assert.equal(starts,scenario.on?0:1)
@@ -1121,9 +1161,12 @@ if(party.exited)assert.deepEqual(events.filter(e=>e[1]===32).map(e=>e[2]),[[0,1]
 if(scenario.duration>24){
  assert(watched && !off && party.stoppedByMan)
  assert(caughtBeat && question && watchedA9 && watchedMan,'missing stop reaction '+[caughtBeat,question,watchedA9,watchedMan])
+ assert(marchSpeed>1.72 && marchSpeed<1.91 && heavySteps>=5 && scowl && clenched,
+   'March '+[marchSpeed,heavySteps,scowl,clenched])
+ assert(boyStopped && sharedLook,'Missing dance reaction '+[boyStopped,sharedLook])
  for(const range of danceRange){
    const span=range.getSize(new T.Vector3())
-   assert(span.x>.06 && span.y>.025,'weight shift '+span.toArray())
+   assert(span.x>(range===danceRange[2]?.028:.06) && span.y>.025,'weight shift '+span.toArray())
  }
  assert(reactionsSeen.every(v=>v>.5),String(reactionsSeen))
  assert(guests[0].anger>.4 && guests.every(g=>g.hands<.01))
@@ -1175,7 +1218,7 @@ if(scenario.duration===38){
 assert.equal(titles,scenario.duration===38?1:0)
 resetFamily()
 assert.equal(cancelled,titles)
-assert(!party.stoppedByMan && guests.every(g=>!g.hands && !g.sway && !g.stopAt && !g.dismay))
+assert(!party.stoppedByMan && guests.every(g=>!g.hands && !g.sway && !g.stopAt && !g.dismay && !g.march && !g.marchAt))
 assert.equal(party.state,'WAITING_FOR_TROLL')
 `,
 )
@@ -1191,6 +1234,7 @@ for (const scenario of [
   { dt: 1 / 30, on: true, duration: 4, block: [0, 0], until: 224 },
   { dt: 1 / 30, on: true, duration: 8.25, block: [1.37, -1.12], until: 230 },
   { dt: 0.04, on: true, duration: 20, block: [-1.6, -1.76], until: 257 },
+  { dt: 1 / 60, on: false, duringReach:true },
   { dt: 1 / 30, on: false, duration: 38 },
   { dt: .04, on: true, duration: 40 },
   { dt: 0.04, on: true, duration: 20, restart: true },

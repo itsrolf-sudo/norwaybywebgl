@@ -135,7 +135,7 @@ function burst(src, out, d, vol, f, delay = 0, type = 'lowpass') {
   s.start(now, Math.random() * 2)
   s.stop(now + d + 0.01)
 }
-export function walkSound(onDeck, position) {
+export function walkSound(onDeck, position, force=0) {
   if (!enabled || !ctx) return
   let out = master
   if(position){
@@ -148,7 +148,7 @@ export function walkSound(onDeck, position) {
     setTimeout(()=>pan.disconnect(),950)
   }
   if (onDeck) {
-    burst(brown, out, 0.246, 0.534, 151)
+    burst(brown, out, .246+.038*force, .534+.28*force, 151-24*force)
     burst(white, out, 0.138, 0.107, 542, 0.026)
   } else {
     burst(brown, out, 0.35, 0.441, 526)
