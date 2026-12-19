@@ -32,10 +32,12 @@ export function woodland(heights) {
         v = z + (rand() - 0.5) * 126,
         y = altitude(u, v)
       if (y < -295 || y > 97) continue
-      let h = 6 + 14 * rand() ** 1.3,
-        rad = h * 0.266
+      // Smaller, narrower crowns on exposed slopes. Reuse each tree's
+      // existing seed so village lots and forest positions stay fixed.
+      const h = (6 + 14 * rand() ** 1.3) * (1 - .23 * Math.min(1, Math.abs(y-e)/60)),
+        t = rand(),
+        rad = h * (.189 + .118*t)
       pos.push(u, y - 3, v, u, y + h, v, u, y - 3, v)
-      let t = rand()
       id.push(-rad, 0, t, 0, 1, t, rad, 0, t)
     }
   }
@@ -59,9 +61,10 @@ export function woodland(heights) {
       `
   varying vec3 wp;varying vec2 crown;
   void main(){
-   float ambient=.27+.5*crown.x+.15*crown.y;
+   float ambient=.24+.54*crown.x+.16*crown.y;
+   float mantle=smoothstep(.52,.98,crown.x+.36*crown.y);
    float shadow=texture(chart,atlas(wp.xz)).g;
-   gl_FragColor=vec4((cold+shadow*sunTint*.52)*ambient*(.18+crown.y*.39),1.);
+   gl_FragColor=vec4((cold+shadow*sunTint*.52)*ambient*(.17+crown.y*.34+.27*mantle),1.);
   }`,
     { side: T.DoubleSide },
   )

@@ -29,7 +29,7 @@ export function advanceEvening(a,b,dt) {
 // twilight and blue hour to a moonlit valley. Each row stores the sky dome,
 // horizon, diffuse sky ratio and single-scattering colour.
 const keys = [
-  [0,   .124,.208,.432,  .788,.412,.345,   1,1,1,           1,.469,.217],
+  [0,   .093,.177,.366,  .736,.413,.329,   1,1,1,           1,.494,.208],
   [.21, .094,.122,.305,  .95,.318,.142,    .86,.706,.68,   1.04,.33,.10],
   [.39, .049,.053,.17,   .69,.148,.118,    .57,.385,.47,   .83,.146,.079],
   [.51, .028,.031,.105,  .323,.088,.144,   .34,.26,.396,   .33,.074,.124],
@@ -65,7 +65,7 @@ export function illuminate(U,x) {
   const direct=1-fade(.066,.36,x), lunar=fade(.56,.99,x)
   // Shorter wavelengths attenuate faster along the low winter sun's path.
   const path=fade(0,.35,x)
-  U.sunTint.value.set(1,.465*Math.exp(-.99*path),.221*Math.exp(-1.59*path))
+  U.sunTint.value.set(1,.492*Math.exp(-1.04*path),.207*Math.exp(-1.53*path))
     .multiplyScalar(direct)
   U.sunTint.value.x+=.021*lunar
   U.sunTint.value.y+=.034*lunar

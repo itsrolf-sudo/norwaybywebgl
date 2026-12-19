@@ -5,7 +5,7 @@ import { counterDinner, dinnerAtlas } from './dinner.js'
 import {valleyFlock} from "./valley-flock.js"
 import { printMasks } from './gift-paper.js'
 import * as T from 'three'
-import { sky, cloudmap, mountain, ocean, air, finish, blur, worldVert } from './shaders.js'
+import { sky, cloudmap, mountain, mountainVert, ocean, air, finish, blur, worldVert } from './shaders.js'
 let seed = 95753
 export const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
 export const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z)
@@ -187,8 +187,8 @@ const prepareSize = () => {
   let s = scale < 0.76 ? 0.51 : scale < 0.9 ? 0.614 : 0.74
   atmo.setSize(Math.ceil(x * s), Math.ceil(y * s))
   mist.setSize(Math.ceil(x * 0.5), Math.ceil(y * 0.5))
-  U.skySteps.value = scale < 0.76 ? 28 : 52
-  U.fogSteps.value = scale < 0.76 ? 19 : 36
+  U.skySteps.value = scale < 0.76 ? 28 : 48
+  U.fogSteps.value = scale < 0.76 ? 19 : 34
   for (let m of [glow, glow2]) m.setSize(Math.ceil(x * 0.25), Math.ceil(y * 0.25))
 }
 // Changing canvas.width (even to itself) destroys the browser's front image.
@@ -225,16 +225,35 @@ async function tex(n, tile = false) {
 }
 let elevations
 function terrain() {
-  const mountains = mat(worldVert, mountain, { side: T.FrontSide })
+  const mountains = mat(mountainVert, mountain, { side: T.FrontSide })
+  // Same neighbourhood on both sides of tile boundaries and at both
+  // resolutions. Reuse the plane's existing normal buffer for the slope.
+  const elevation=(x,z)=>elevations[z*513+x]*.1
+  const stride=(x,z)=>Math.max(Math.abs(z-4),Math.abs(x-3.5))>2.55?2:1
   for (let iz = 0; iz < 8; iz++)
     for (let ix = 0; ix < 8; ix++) {
-      let lod = Math.max(Math.abs(iz - 4), Math.abs(ix - 3.5)) > 2.55 ? 2 : 1,
+      let lod = stride(ix,iz),
         n = 64 / lod
       let g = new T.PlaneGeometry(2100, 2100, n, n).rotateX(-Math.PI / 2)
       let pos = g.attributes.position
+      const normal=g.attributes.normal
       for (let j = 0; j <= n; j++)
-        for (let i = 0; i <= n; i++)
-          pos.setY(i + j * (n + 1), elevations[(iz * 64 + j * lod) * 513 + ix * 64 + i * lod] / 10)
+        for (let i = 0; i <= n; i++) {
+          const x=ix*64+i*lod,z=iz*64+j*lod,k=i+j*(n+1)
+          const west=elevation(Math.max(0,x-1),z),east=elevation(Math.min(512,x+1),z)
+          const north=elevation(x,Math.max(0,z-1)),south=elevation(x,Math.min(512,z+1))
+          const dx=(east-west)/65.625,dz=(south-north)/65.625
+          const up=1/Math.sqrt(1+dx*dx+dz*dz)
+          normal.setXYZ(k,-dx*up,up,-dz*up)
+          let h=elevation(x,z)
+          // Fit fine edge vertices exactly onto the coarse neighbour's
+          // edge. This also prevents hairline light leaks in reflections.
+          if((x&1) && ((j===0 && stride(ix,iz-1)>1) || (j===n && stride(ix,iz+1)>1)))
+            h=(west+east)*.5
+          if((z&1) && ((i===0 && stride(ix-1,iz)>1) || (i===n && stride(ix+1,iz)>1)))
+            h=(north+south)*.5
+          pos.setY(k,h)
+        }
       const m = new T.Mesh(g, mountains)
       m.position.set(ix * 2100 - 7350, 0, iz * 2100 - 8750)
       m.renderOrder = 4

@@ -16,7 +16,7 @@ import {
   surface,
   obstacle,
 } from './geo.js'
-import { ground, outsideRoom } from './land.js'
+import { ground, outsideRoom, groundContact } from './land.js'
 const { PI, sin, cos, abs, max, min, sqrt, atan, floor, hypot } = Math
 const tau = PI * 2
 function tree(shape) {
@@ -30,22 +30,22 @@ function tree(shape) {
     unit = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
   function needles(stem, axis, width) {
     let th = unit() * 6.28
-    for (let j = 0; j < 10; j++) {
-      let u = j * 0.091
+    for (let j = 0; j < 9; j++) {
+      let u = (j+.58*unit()) * .106
       let s = stem.clone().addScaledVector(axis, u)
-      let e = s.clone().addScaledVector(axis, 0.283 + unit() * 0.421)
-      let rad = width * (1.22 - u * 0.68)
+      let e = s.clone().addScaledVector(axis, .21 + unit() * .457)
+      let rad = width * (1.58 - u * .83)
       e.x += rad * cos(th)
       e.z += rad * sin(th)
-      e.y -= rad * unit() * 0.897
-      let l = V(-sin(th) * 0.009, 0, cos(th) * 0.009)
+      e.y -= rad * (.15 + unit() * 1.10)
+      const taper=.0068+.0046*unit()
+      let l = V(-sin(th)*taper,.004*cos(th),cos(th)*taper)
       let idx = a.p.length / 3
       for (let point of [s.clone().sub(l), s.clone().add(l), e]) {
         a.p.push(point.x, point.y, point.z)
         a.n.push(cos(th), 0.48, sin(th))
-        let c = 0.67 + unit() * 0.53
-        a.a.push(0.055 * c, 0.075 * c, 0.052 * c, leaf)
-        a.u.push(0, 0)
+        let c = (.71 + unit() * .51)*(point===e?1.46:.84)
+        a.a.push(.053*c,.10*c,.072*c,leaf)
       }
       a.i.push(idx, idx + 1, idx + 2)
       th += 2.404
@@ -54,36 +54,47 @@ function tree(shape) {
   let count = 112
   let wide = 0.927 + shape * 0.112
   a.cyl(0, 4.888, 0, 0.154, 10.44, 0x50382c, bark, null, 0.019, 12)
+  // Transfer one side of each dark foliage strip to the snow above.
+  // Its rounded rim overhangs the needles, with a narrower, shaded underside.
+  const capX=[0,.94,.68,-.68,-.94],capY=[1,.32,-.64,-.64,.32]
+  const leafX=[0,-.89,.89],leafY=[-1,.65,.65]
   function bough(base, dir, end, side, w, h, m, c, ao, segments = 4) {
-    if (rank >= 0) strips.push({ first: a.p.length / 3, segments, rank })
-    let off = a.p.length / 3,
-      top = m === snow
+    const off=a.p.length/3,top=m===snow, sides=top?5:3
+    if (rank >= 0) strips.push({ first:off, segments, rank, sides })
+    const dx=end.x-base.x,dz=end.z-base.z,dy=end.y-base.y
+    const inv=1/max(.075,sqrt(dx*dx+dz*dz))
+    const load=top ? .64+.35*unit() : .78+.21*unit()
+    const bend=(unit()-.5)*w*.64
     for (let j = 0; j <= segments; j++) {
       let f = j / segments,
         u = 1 - (1 - f) ** 2
       let center = base.clone().lerp(end, f)
-      center.y += dir * f * (1 - f) * 3
+      const arc=f*(1-f)
+      center.y += dir*arc*3-arc*h*.72
+      center.addScaledVector(side,bend*arc*4)
+      const slope=clamp((dy+(dir*3-h*.72)*(1-2*f))*inv,-1,1)
       let r =
         (segments === 1 ? 1.72 : 1) *
         (0.74 + 0.45 * rand()) *
         (1 - 0.95 * f * f) *
         (0.59 + 0.47 * sin(f * 3.44))
-      if (j === segments) r = segments === 1 ? 0.116 : top ? 0.246 : 0.094
-      for (let k = 0; k < 4; k++) {
-        let theta = (k * PI) / 2,
-          rad = sin(theta),
-          ny = cos(theta)
-        let pt = center.clone().addScaledVector(side, rad * w * r)
-        pt.y += ny * r * h
-        a.p.push(pt.x, pt.y, pt.z)
-        a.n.push(side.x * rad, ny, side.z * rad)
-        let shade = ao * (0.85 + 0.15 * ny) * (0.77 + 0.29 * u)
+      if (j === segments) r = top ? .135 : .062
+      const radius=r*load
+      for (let k = 0; k < sides; k++) {
+        const rad=top?capX[k]:leafX[k],ny=top?capY[k]:leafY[k]
+        const width=rad*w*radius*(.88+.23*unit())
+        const lip=top && k!==0 ? (unit()-.58)*.36 : 0
+        const taper=(top ? .44 : .25)*f*f-slope*ny
+        const nx=side.x*rad+dx*inv*taper, nz=side.z*rad+dz*inv*taper
+        const length=1/sqrt(nx*nx+ny*ny+nz*nz)
+        a.p.push(center.x+side.x*width,center.y+(ny+lip)*radius*h,center.z+side.z*width)
+        a.n.push(nx*length,ny*length,nz*length)
+        const shade=ao*(.81+.21*ny)*(.72+.38*u)*(.92+.15*unit())
         a.a.push(c.r * shade, c.g * shade, c.b * shade, m)
-        a.u.push(0, 0)
         if (j > 0) {
-          let l = off + 4 * (j - 1) + k,
-            nx = off + 4 * (j - 1) + ((k + 1) % 4)
-          a.i.push(l, nx, l + 4, nx, nx + 4, l + 4)
+          let l = off + sides * (j - 1) + k,
+            nx = off + sides * (j - 1) + ((k + 1) % sides)
+          a.i.push(l, nx, l + sides, nx, nx + sides, l + sides)
         }
       }
     }
@@ -99,28 +110,32 @@ function tree(shape) {
       drop = len * (0.123 + 0.334 * rand() - 0.19 * f)
     let base = V(0, y, 0),
       tip = axis.clone().multiplyScalar(len)
-    tip.y = y - drop + 0.096
-    let bulk = 0.113 + 0.105 * rand(),
+    // Windward fans are shorter. Sag follows the carried load, with
+    // breaks between whorls instead of a stack of uniformly pointed skirts.
+    const load=.5+.5*sin(th*2.1+y*.84+shape)
+    tip.multiplyScalar(.9+.15*load+.07*cos(y*7.2))
+    tip.y = y - drop*(.81+.49*load) + .084
+    let bulk = (.093 + .129 * rand())*(.79+.37*load),
       lift = 0.08 - 0.215 * rand()
-    let green = tint(branch, 0.56 + rand() * 0.812),
+    let green = tint(branch, .82 + rand() * 1.05),
       white = tint(0xe6efff, 0.784 + rand() * 0.255)
-    let ao = 0.663 + f * 0.22
+    let ao = .717 + f * .224
     rank = 3
     const rodStart = a.p.length / 3
     a.rod(base, tip, 0.033, 0x47352f, bark, 0.006, 4)
     strips.push({ first: rodStart, end: a.p.length / 3, rank: 0 })
-    bough(base, lift, tip, perp, w, bulk, leaf, green, ao, 4)
+    bough(base, lift, tip, perp, w*.70, bulk*.66, leaf, green, ao, 4)
     let t = tip.clone().add(V(0, bulk * 0.58, 0))
-    t.x *= 0.986
-    t.z *= 0.986
+    t.x *= .86+.115*load
+    t.z *= .86+.115*load
     if (rand() > 0.087)
       bough(
         base.clone().add(V(0, bulk * 0.69, 0)),
         lift + 0.04,
         t,
         perp,
-        w * 0.92,
-        bulk * 0.84,
+        w * .90,
+        bulk * .96,
         snow,
         white,
         ao,
@@ -145,17 +160,17 @@ function tree(shape) {
       let sz = span * 0.347 + 0.039
       rank = i === 1 || i === 4 || i === 5 ? 1 : 0
       const anchor = a.p.length / 3
-      bough(stem, 0.048, dest, sd, sz, sz * 0.79, leaf, green, ao + 0.113, 3)
+      bough(stem, 0.048, dest, sd, sz*.73, sz * 0.64, leaf, green, ao + 0.113, 3)
       if (rand() > 0.183) {
-        let d = stem.clone().lerp(dest, 0.989)
-        d.y += sz * 0.558
+        let d = stem.clone().lerp(dest, .68+.27*unit())
+        d.y += sz * (.48+.29*unit())
         bough(
           stem.clone().add(V(0, bulk * 0.73, 0)),
           0.098,
           d,
           sd,
-          sz * 1.07,
-          sz * 0.963,
+          sz * 1.16,
+          sz * 1.17,
           snow,
           white,
           ao + 0.178,
@@ -206,23 +221,23 @@ function tree(shape) {
     for (const i of indices) if (ids[i] < 0) ids[i] = count++
     const g = new T.BufferGeometry()
     g.setIndex(Array.from(indices, (i) => ids[i]))
-    for (const { first, segments, rank, end, anchor } of strips) {
+    for (const { first, segments, rank, end, anchor, sides } of strips) {
       if (rank === level && level < 3) {
-        target.fill(anchor ?? first, first, end ?? first + 4 * (segments + 1))
+        target.fill(anchor ?? first, first, end ?? first + sides * (segments + 1))
       } else if (rank > level && level === 0) {
         for (let j = 1; j < segments; j++) {
           const keep = rank === 3 && j >= 2 ? 2 : 0
-          for (let k = 0; k < 4; k++) target[first + 4 * j + k] = first + 4 * keep + k
+          for (let k = 0; k < sides; k++) target[first + sides * j + k] = first + sides * keep + k
         }
       } else if (rank === 3 && (level === 1 || level === 2)) {
-        const ring = first + (level === 1 ? 4 * segments : 0)
-        target.fill(ring, ring, ring + 4)
+        const ring = first + (level === 1 ? sides * segments : 0)
+        target.fill(ring, ring, ring + sides)
       }
     }
     const pos = new Float32Array(count * 3),
       next = new Float32Array(count * 3)
     const normals = new Int8Array(count * 3),
-      colors = new Float32Array(count * 4)
+      colors = new Uint8Array(count * 4)
     for (let i = 0; i < n; i++) {
       const id = ids[i]
       if (id < 0) continue
@@ -231,11 +246,13 @@ function tree(shape) {
         next[id * 3 + k] = a.p[target[i] * 3 + k]
         normals[id * 3 + k] = Math.round(clamp(a.n[i * 3 + k], -1, 1) * 127)
       }
-      for (let k = 0; k < 4; k++) colors[id * 4 + k] = a.a[i * 4 + k]
+      // Square-root encoding retains colour steps in the dark needles.
+      for (let k = 0; k < 3; k++) colors[id*4+k]=min(255,Math.round(255*sqrt(a.a[i*4+k])))
+      colors[id*4+3]=a.a[i*4+3]
     }
     g.setAttribute('position', new T.BufferAttribute(pos, 3))
     g.setAttribute('normal', new T.BufferAttribute(normals, 3, true))
-    g.setAttribute('surface', new T.BufferAttribute(colors, 4))
+    g.setAttribute('surface', new T.BufferAttribute(colors, 4, true))
     g.setAttribute('crownTarget', new T.BufferAttribute(next, 3))
     levels.push(g)
     const reduced = []
@@ -249,7 +266,7 @@ function tree(shape) {
   }
   return levels
 }
-let forest = [],
+let horizonCount=0, forest = [],
   batches = [],
   last = V(10000, 0, 0)
 const cells = []
@@ -263,6 +280,11 @@ export async function trees(yieldFrame) {
     if (q.z < -15 && q.z > -31 && q.x < -2 && q.x > -10)
       h = min(h, 1.14 - y + 0.092 * (-q.z - 15) + 0.56 * sin(x * 3))
     if (q.z < -15 && q.z > -21 && q.x > 0 && q.x < 2.3) h *= 0.715
+    // Keep the framed foreground and navigation clearances. Introduce
+    // small pockets of taller and shorter crowns farther down the slope.
+    if (h > 3.1) obstacle(x, z, h * 0.016)
+    if (hypot(x,z+15) > 43) h *= .91 + .18 * noise(x*.047,z*.049)
+    groundContact(x,z,.34+h*.145,.45)
     let mtx = new T.Matrix4().compose(
       V(x, y, z),
       new T.Quaternion().setFromEuler(
@@ -278,7 +300,6 @@ export async function trees(yieldFrame) {
       bounds: new T.Sphere(V(x, y + h * 0.5, z), 0.583 * h + 1.5),
       kind: floor(rand() * 3),
     })
-    if (h > 3.1) obstacle(x, z, h * 0.016)
   }
   for (let v of [
     [-6.97, -9.59, 6.26],
@@ -368,16 +389,17 @@ export async function trees(yieldFrame) {
     for (let i = 0; i < 3; i++) {
       batch(crowns[i][lod], material, sizes[i])
     }
+  horizonCount=forest.reduce((count,t)=>count+Number(t.card),0)
   batch(
     new T.PlaneGeometry(6, 11.2).translate(0, 5, 0),
     surface({ TREE: 1, TREE_CARD: 1 }),
-    forest.length,
+    horizonCount,
   )
   // One immutable buffer for the entire horizon. No per-frame matrix
   // uploads, no distant shadow pass and no streaming holes during fast pans.
   const horizon = batches[12]
   horizon.count = 0
-  for (const t of forest) emit(t, 4, +t.card)
+  for (const t of forest) if(t.card)emit(t,4,1)
   updateTrees(true, true)
 }
 const view = new T.Frustum(),
@@ -403,7 +425,7 @@ export function updateTrees(force = false, shadow = false) {
   )
     return
   for (let i = 0; i < 12; i++) batches[i].count = 0
-  batches[12].count = shadow ? 0 : forest.length
+  batches[12].count = shadow ? 0 : horizonCount
   const c = shadow?.isCamera ? shadow : camera
   c.updateMatrixWorld()
   view.setFromProjectionMatrix(proj.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse))

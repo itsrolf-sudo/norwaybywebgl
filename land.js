@@ -118,15 +118,45 @@ function footprints() {
 export function step(x,z,yaw,foot) {
   printPlayer(x,z,yaw,foot,U.tm.value)
 }
+// Only immutable roots and boulders get local sky occlusion. All terrain
+// chunks share these vertex colours, so this costs no texture or render pass.
+const groundSegments = 266, groundCenterZ = -10
+let snowfield
+export function groundContact(x,z,r,depth){
+  const {position,surface}=snowfield
+  const edge=groundSegments+1
+  // The grid spacing increases cubically away from the walking surface.
+  function first(value){
+    let lo=0,hi=edge
+    while(lo<hi){
+      const mid=(lo+hi)>>1
+      if(position.getX(mid)<value)lo=mid+1
+      else hi=mid
+    }
+    return lo
+  }
+  const x0=first(x-r),x1=first(x+r)
+  const z0=first(z-groundCenterZ-r),z1=first(z-groundCenterZ+r)
+  for(let j=z0;j<z1;j++){
+    const b=(position.getZ(j*edge)-z)/r
+    for(let i=x0;i<x1;i++){
+      const a=(position.getX(i)-x)/r
+      const falloff=max(0,1-a*a-b*b)
+      const gain=1-depth*falloff*falloff
+      const k=(j*edge+i)*4
+      for(let c=k;c<k+3;c++)surface.array[c]*=gain
+    }
+  }
+}
 function groundMesh() {
-  let n = 266,
+  let n = groundSegments,
     plane = new T.PlaneGeometry(1, 1, n, n).rotateX(-PI * 0.5),
     pos = plane.attributes.position
   let span = (v) => v * (0.105 + 0.000057 * v * v)
   for (let j = 0; j <= n; j++)
     for (let i = 0; i <= n; i++) {
       let x = span(i - n * 0.5),
-        z = span(j - n * 0.5) - 10
+        z = span(j - n * 0.5) + groundCenterZ
       pos.setXYZ(i + j * (n + 1), x, ground(x, z), z)
     }
   initBootprints(scene,U,pos,n)
@@ -145,13 +175,16 @@ function groundMesh() {
     null,
     (v, n) => 0.94 + fbm(v.x * 0.36, v.z * 0.36, 3) * 0.145,
   )
-  partition(a.emit(surface({ GROUND: 1 }, { side: T.FrontSide })), 72, 3, -10)
+  const mesh=a.emit(surface({ GROUND: 1 }, { side: T.FrontSide }))
+  snowfield=mesh.geometry.attributes
+  partition(mesh,72,3,-10)
 }
 function outcrops() {
   let b = new Batch()
   function rock(x, z, r, h, d, level = 0, quality = 1) {
     ;[x, z] = outsideRoom(x, z, Math.max(r, d))
     let y = ground(x, z) + level - (quality && z < 0 ? 0.137 * h : 0)
+    groundContact(x,z,.21+1.63*min(r,d),.51*sm(.02,.38,h+level))
     if (r > 0.42 && h + level > 0.36) obstacle(x, z, Math.min(r, d) * 0.77)
     let g = new T.SphereGeometry(1, quality ? 22 : 7, quality ? 16 : 5),
       pos = g.attributes.position

@@ -379,20 +379,29 @@ void main(){
  vec3 root=instanceMatrix[3].xyz;
  vec2 toEye=cameraPosition.xz-root.xz;
  #ifdef TREE_CARD
- if(lodBand.x==0.){gl_Position=vec4(2.,2.,2.,1.);return;}
  vec2 right=vec2(toEye.y,-toEye.x)/max(length(toEye),.001);
  w=root+instanceMatrix[1].xyz*position.y;
  w.xz+=right*position.x*length(instanceMatrix[0].xyz);
  grain=vec2((uv.x+lodBand.z)/3.,1.-uv.y);
  #else
+ // Decode packed colour before interpolation and before snow shading.
+ a=vec4(surface.rgb*surface.rgb,surface.w*255.);
  float range=length(toEye);
  float collapse=smoothstep(lodBand.x-max(lodBand.y,.001),lodBand.x,range);
  vec3 branch=mix(position,crownTarget,collapse);
+ grain=vec2(branch.x+.53*branch.y,branch.z+.32*branch.y)*
+       (a.w>9.?vec2(2.4,.49):a.w>5.5?vec2(2.31,1.48):vec2(.89));
  w=(instanceMatrix*vec4(branch,1.)).xyz;
  float wind=1.-smoothstep(32.,54.,range);
  if(wind>0.){
-   w.z+=wind*.012*cos(branch.y*1.76+w.x*.41+tm*1.003)*max(.0,branch.y*.16);
-   w.x+=wind*sin(w.x*.22+w.z*.29+tm*1.12)*clamp(branch.y*.0035,0.,.045);
+   // Trunk flex leads the tips. Use the morphed point so competing
+   // LODs bend identically where the twig meets its parent.
+   float height=clamp(branch.y*.099,0.,1.);
+   float fan=min(1.,dot(branch.xz,branch.xz)*.61);
+   float gust=sin(dot(root.xz,vec2(.22,.29))+tm*1.12-.098*branch.y);
+   float flutter=cos(dot(w,vec3(.76,1.79,.47))+tm*2.17);
+   float sway=height*height*gust+.43*fan*(.51*flutter+.71*gust);
+   w+=wind*vec3(.076*sway,.016*fan*flutter,.029*sway+.009*height*flutter);
  }
  #endif
  #endif
@@ -528,24 +537,28 @@ void main(){
  vec3 data=sampleTree.rgb/sampleTree.a;
  vec3 base=vec3(data.r,mix(data.r,data.b,.54),data.b);
  float ny=mix(data.g*2.-1.,.78,smoothstep(.12,.59,data.r));
- vec3 crownFill=mix(skyRatio*vec3(.104,.118,.168),cold,.48+.52*ny);
- gl_FragColor=vec4(base*base*(crownFill+sunTint*(.053+2.97*sat(ny*solar.y+.132))*sunlit(w)),1.);
+ vec3 crownFill=mix(skyRatio*vec3(.105,.137,.193),cold,.48+.52*ny);
+ float light=.16+.84*sunlit(w);
+ gl_FragColor=vec4(base*base*(crownFill+sunTint*(.063+2.74*sat(ny*solar.y+.135))*light),1.);
  return;
  #else
- // Exterior trees only require skylight, sun and snow bounce.
+ // Modulate fine detail in local branch coordinates so it cannot slide
+ // across bending tips. Use the same texture fetch for bark and needles.
  float back=sat(dot(-v,solar));
- float vis=lightAt(w+n*.034)*(.16+.84*sunlit(w));
+ float vis=lightAt(w+n*.032)*(.16+.84*sunlit(w));
  float powderCap=step(4.9,m)*step(m,5.1);
  float fres=sq(1.-sat(dot(n,v)));
- vec3 frost=texture(powder,vec2(w.x+.53*w.y,w.z+.32*w.y)*.67).rgb;
+ vec3 frost=texture(powder,grain).rgb;
  float grit=frost.b-.48;
- n=normalize(n+(frost.rbg-.5)*.39);
- float ndl=sat(dot(n,solar)+.132);
- vec3 fill=mix(skyRatio*vec3(.104,.118,.168),cold,.48+.52*n.y);
- float scattering=.629*back*back*(.3+fres)*(.44+.56*vis);
- vec3 skySnow=fill+(sunTint*(.053+ndl*2.97)*vis);
- vec3 branches=a.rgb*(skySnow*(.953+grit*.5)+sunTint*scattering*powderCap);
- branches+=sunTint*.044*vis*fres*back;
+ n=normalize(n+(frost.rbg-.5)*(.52-.14*powderCap));
+ float ndl=sat(dot(n,solar)+.14);
+ vec3 fill=mix(skyRatio*vec3(.093,.123,.194),cold,.42+.58*n.y);
+ float scattering=.52*back*back*(.25+fres)*(.31+.69*vis);
+ vec3 skySnow=fill+sunTint*(.052+ndl*2.89)*vis;
+ vec3 branches=a.rgb*(skySnow*(.945+grit*(.86-.44*powderCap))+sunTint*scattering*powderCap);
+ // Transmitted light in needle sprays and cooler bounced light from snow.
+ branches+=a.rgb*(1.-powderCap)*(skyRatio*vec3(.104,.139,.171)+sunTint*.74*back*vis);
+ branches+=sunTint*.04*vis*fres*back;
  gl_FragColor=vec4(branches,1.);
  #endif
  return;
@@ -603,7 +616,11 @@ void main(){
  }else if(m==2.){
    float f=noiseA.r+.55*texture(detail,uv*1.77).r+.35*coarse.r;
    float dust=smoothstep(.527,.768,N.y+noiseA.r*.676+noiseA.b*.162-.404);
-   if(p.z>4.&&w.y<2.)albedo=mix(albedo,vec3(.632,.71,.836),dust);
+   if(p.z>4.&&w.y<2.){
+     // Broken snow shelves on exposed faces follow the local rock slope.
+     float shelf=smoothstep(.23,.58,n.y+.44*(coarse.b-.5)+.33*(noiseA.b-.5));
+     albedo=mix(albedo*(.88+.56*coarse.g),vec3(.632,.71,.836),max(dust,shelf));
+   }
    albedo*=.15+.87*f+.28*noiseA.b;
    n=normalize(n+.873*(noiseA.zxy-.5));
  }else if(m==3.){
@@ -617,13 +634,15 @@ void main(){
    vec3 drift=texture(powder,lane*.245+coarse.rr*.046).rgb;
    vec3 fine=texture(powder,uv*1.246).rgb;
    float graininess=drift.b-.48;
-   vec2 relief=(drift.rg-.5)*vec2(.427,.68)+(fine.gr-.5)*.213;
+   vec2 relief=(drift.rg-.5)*vec2(.52,.74)+(fine.gr-.5)*.254;
    relief=mat2(.891,-.454,.454,.891)*relief;
-   albedo*=(.894+.13*coarse.r+.17*graininess+.102*(fine.b-.45));
+   // Cool refrozen troughs give way to the warmer tops of drifts.
+   albedo*=vec3(.858,.891,.945)+.152*(coarse.r-.5)+.178*graininess+.105*(fine.b-.45);
    n=normalize(n+vec3(relief.x,0.,relief.y));
    float flash=dot(n,normalize(v+solar));
-   sparkle=smoothstep(.72,.92,drift.b)*(.27+2.3*pow(sat(flash),14.));
-   sss=.082;rough=.64-.23*graininess;
+   float glint=smoothstep(.744,.949,.32*drift.b+.68*fine.b);
+   sparkle=glint*(.082+2.74*pow(sat(flash),29.));
+   sss=.062;rough=.62-.27*graininess;
    #ifdef FROST
    vec3 dye=texture(frostColor,grain).rgb;
    albedo*=pow(dye,vec3(2.2))*1.17;
@@ -794,8 +813,8 @@ void main(){
  vec3 direct=sunTint*(3.36*shade+.036)*exposure;
  if(m==5.){
     float scatter=sat(dot(-v,solar));
-    ambient*=mix(vec3(.745,.792,.914),vec3(1.075,1.014,1.),occ);
-    direct+=sunTint*vec3(1.,1.238,1.396)*(.336*occ+.044)*scatter*scatter*scatter*(.36+.64*trans);
+    ambient*=mix(vec3(.718,.837,.962),vec3(1.016,1.,1.),occ);
+    direct+=sunTint*vec3(1.,1.238,1.396)*(.277*occ+.028)*scatter*scatter*scatter*(.36+.64*trans);
  }
  vec3 artificial=vec3(0.);
  #ifdef GROUND
