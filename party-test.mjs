@@ -651,12 +651,23 @@ if(scenario.seats){
    g.seat=point(2.24,g.i?-4.08:-2.88,.455)
    g.anchor=point(1.6,g.seat.z)
    g.yaw=-PI/2
+   g.rest=1
    for(let k=0;k<=60;k++){
+     g.rising=k>30 && k<60
+     g.riseAt=g.rising?0:null
      g.settle=1-abs(30-k)/30
+     g.p.lerpVectors(g.anchor,g.seat,sm(.09,.86,g.settle))
+     g.p.y=g.anchor.y
      g.elapsed=.07
      update(g,0,player,0,1)
      assertGuestPose(g)
      if(g.settle>=.4 && k%3===0)checkLap(g)
+     if(g.settle>=.33)for(const [j,leg] of g.legs.entries()){
+       const boot=leg[2].getWorldPosition(v).applyMatrix4(toCabin)
+       const shift=j===g.i?0:.12
+       const expected=1.795+.46*shift+(g.rising && g.settle<.65?(shift?.037:.059):0)
+       if(!g.rising || g.settle<.65)assert(abs(boot.x-expected)<.004 && abs(boot.y-g.soles[j])<.004,'Sofa foot drift '+[g.i,j,k,boot.x,boot.y])
+     }
      if(k%30===0)assert.equal(U.seatPressure.value.getComponent(g.i),k===30?1:0)
    }
  }
@@ -683,16 +694,35 @@ if(scenario.seats){
    clock+=1/60
    U.tm.value=clock
    for(const g of guests.slice(0,2))update(g,1/60,player,0,1)
-   if(k%10===0)for(const g of guests.slice(0,2))checkLap(g)
+   if(k%10===0)for(const g of guests.slice(0,2))checkLap(g,[!(g.i && g.flinch>.1),true])
    if(guests[1].awe>0)startleSwing=max(startleSwing,bun.bone.quaternion.angleTo(bun.rest))
-   if(k===22)assert(guests[0].awe>0 && guests[1].awe===0)
+   if(k===0)assert(guests.slice(0,2).every(g=>g.lookPoint.distanceTo(target)<.001))
+   if(k===16)assert(guests[1].flinch>guests[0].flinch+.5)
  }
  for(const g of guests.slice(0,2)){
    assertGuestPose(g)
+   const forward=new T.Vector3(0,0,1).applyMatrix3(g.mesh.userData.headAxes)
+   assert(forward.angleTo(target.clone().sub(g.eyePosition))<.13)
    assert(g.lookPoint.distanceTo(target)<.001 && g.mesh.userData.expression.value.z<0)
  }
  assert(startleSwing>.04 && startleSwing<.228)
  assert(guests[1].mesh.userData.affect.value.x>.1)
+ const glances=[0,0]
+ for(let k=0;k<200;k++){
+   U.tm.value=clock+=1/60
+   target.y=8+3*sin(k*.024)
+   for(const g of guests.slice(0,2)){
+     update(g,1/60,player,0,1)
+     glances[g.i]=max(glances[g.i],g.peer)
+     if(k%30===0)checkLap(g,[!(g.i && g.flinch>.1),true])
+   }
+ }
+ for(const g of guests.slice(0,2)){
+   assert(glances[g.i]>.74 && g.peer<.01)
+   assert(g.lookPoint.distanceTo(target)<.09)
+   assert(new T.Vector3(0,0,1).applyMatrix3(g.mesh.userData.headAxes)
+     .angleTo(target.clone().sub(g.eyePosition))<.15)
+ }
  resetFamily()
  assert(guests.every(g=>!g.awe && !g.hands && !g.anger && !g.delight))
  console.log('Hand contact, dining skin clearance, sofa loading, staggered mountain gaze and recovery passed')

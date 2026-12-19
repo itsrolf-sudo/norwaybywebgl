@@ -952,7 +952,7 @@ function attentionPose(g,dt,t,watching,stairs,dialogueTarget) {
     target.copy(dialogueTarget)
   } else if(g.watch!=='return' && id===24){
     faceTarget(target,guests[2])
-  } else if(mountainFace && g.patio && g.awe>.01){
+  } else if(mountainFace && g.patio && g.discovery!=null && g.p.z>.22){
     target.copy(mountainFace)
     // Interpolate directions, not points at radically different distances.
     if(g.peer>.01){
@@ -961,8 +961,8 @@ function attentionPose(g,dt,t,watching,stairs,dialogueTarget) {
       const ray=faceTarget(eyeRay,partner).sub(origin).normalize()
       target.sub(origin).normalize().lerp(ray,g.peer).normalize().multiplyScalar(4).add(origin)
     }
-    follow=.83
-    weight=sm(0,.28,g.awe)*(.36+.64*t)
+    follow=.89
+    weight=sm(0,.09,clock-g.discovery)
   } else if(santa && (watching || id===23 || id===20 || id===21 ||
         santa.entered && !santa.leaving && i<2 && !dining && g.watch!=='return')){
     if(santa.eyePosition)target.copy(santa.eyePosition)
@@ -1039,7 +1039,7 @@ function attentionPose(g,dt,t,watching,stairs,dialogueTarget) {
   g.scanYaw=T.MathUtils.damp(g.scanYaw,yaw,i===2?6.1:4.9,dt)
   g.scanPitch=T.MathUtils.damp(g.scanPitch,pitch,5.6,dt)
   if(abs(g.scanYaw)+abs(g.scanPitch)>.0005){
-    const torso=g.sway ? .21*g.sway*g.scanYaw : social && !g.watch && !dining && !stairs && !g.patio ? .17*t*g.scanYaw : 0
+    const torso=g.patio && g.awe ? (.14+.18*t+.15*g.peer)*g.scanYaw : g.sway ? .21*g.sway*g.scanYaw : social && !g.watch && !dining && !stairs && !g.patio ? .17*t*g.scanYaw : 0
     g.chest.rotateY(torso)
     g.neck.rotateY(.31*g.scanYaw)
     g.head.rotateY(.69*g.scanYaw-torso)
@@ -1167,6 +1167,12 @@ function expressionPose(g,dt,d) {
     data.muscles.x=.18*joy*sin(clock*2.7)
     data.muscles.y=.34*joy
   }
+  if(g.patio && g.awe){
+    const doubt=g.i?0:g.awe*(1-g.flinch)
+    brow+=.22*g.flinch-.43*doubt
+    smile-=.21*doubt+.14*g.flinch
+    data.muscles.x+=.24*doubt*ease
+  }
   const blend=mood?.44:1
   smile+=blend*(joy*(adult?.66:.82)+.26*laugh-.53*anger+alarm*(g.i?.17:-.28))
   brow+=blend*(.51*joy-.83*anger+alarm*(g.i?.98:.64))
@@ -1183,6 +1189,23 @@ function expressionPose(g,dt,d) {
   g.head.updateWorldMatrix(true,false)
   const axes=data.headAxes.setFromMatrix4(eyeFrame.extractRotation(g.head.matrixWorld)).multiply(g.eyeBind)
   g.eyePosition.copy(g.localEyes).applyMatrix4(g.head.matrixWorld)
+  // Correct the residual *after* spine lean, seated clip and speech nods.
+  // Work in the scan's optical frame and leave small errors to the eyes.
+  if(g.patio && mountainFace && g.focusWeight && g.awe){
+    const e=axes.elements
+    const ray=eyeRay.subVectors(g.lookPoint,g.eyePosition).normalize()
+    const x=e[0]*ray.x+e[1]*ray.y+e[2]*ray.z
+    const y=e[3]*ray.x+e[4]*ray.y+e[5]*ray.z
+    const z=e[6]*ray.x+e[7]*ray.y+e[8]*ray.z
+    const gain=sm(.18,.82,z)*sm(0,.36,clock-g.discovery)*(.63+.22*g.settle)
+    if(gain){
+      g.head.rotateOnAxis(ray.set(0,1,0).applyMatrix3(g.eyeBind),gain*clamp(atan2(x,z),-.32,.32))
+      g.head.rotateOnAxis(ray.set(1,0,0).applyMatrix3(g.eyeBind),-gain*clamp(y,-.39,.39))
+      g.head.updateWorldMatrix(false,false)
+      axes.setFromMatrix4(eyeFrame.extractRotation(g.head.matrixWorld)).multiply(g.eyeBind)
+      g.eyePosition.copy(g.localEyes).applyMatrix4(g.head.matrixWorld)
+    }
+  }
   g.eyeTime=clock
   if(data.lashes){
     // The shader has already integrated away all subpixel coverage
@@ -2402,6 +2425,13 @@ function leaveTable(g) {
 
 // As the pelvis retreats to the cushion, keep the heels on the rug.
 // Set one foot a little farther forward and let the knees open slightly.
+// Compression and pelvis travel use a single support curve. The cushion
+// starts to unload before the hips rise and rebounds once after landing.
+function cushionLoad(g){
+  const p=g.settle
+  if(g.rising)return sm(.6,.93,p)
+  return sm(.665,.855,p)+.17*sm(.74,.85,p)*(1-sm(.85,.99,p))
+}
 function sofaPose(g, phase) {
   const facing = g.body.getWorldQuaternion(ankleFrame)
   for(let index=0;index<2;index++){
@@ -2410,18 +2440,35 @@ function sofaPose(g, phase) {
     readChain(leg)
     const a=legA,b=legB,c=ankle
     const shift = index === g.i ? 0 : .12
-    const weight = sm(shift, shift+.18, phase)
+    const weight = sm(shift, shift+(g.patio?.18:.144), phase)
+    // Draw each foot back under the knees before loading it. Lift only
+    // the moving boot. Keep the opposite foot planted during the transfer.
+    const tuck=g.rising && !g.patio ? 1-sm(.78-shift,.99-shift,phase) : 0
     const forward = travelAxis.set(.12 * sign, 0, 1).applyQuaternion(facing)
     if (weight < 1) forward.lerp(correction.subVectors(b,a).normalize(), 1-weight)
     const height=g.p.y + g.soles[index] + .042 * sin(PI*weight)
     const target=footGoal.set(1.795 + .46 * shift,height,g.seat.z + sign * (g.i ? .123 : .16))
+    if(tuck){
+      target.x+=(index===g.i?.059:.037)*tuck
+      target.y+=.023*sin(PI*tuck)
+    }
     if(g.patio){
       const yaw=g.chairYaw, reach=.53-.36*shift
       target.set(g.seat.x+sin(yaw)*reach+cos(yaw)*sign*.134,
         height,g.seat.z+cos(yaw)*reach-sin(yaw)*sign*.134)
     }
+    // During the handoff from walking, the supporting boot stays on the
+    // floor at the approach anchor while the other follows a short arc.
+    if(!g.patio && weight<1){
+      const stand=correction.set(g.anchor.x-sign*.06*g.scale,
+        g.p.y+g.soles[index],g.anchor.z+sign*.135*g.scale)
+      stand.applyMatrix4(cabinFrame)
+      c.lerp(stand,g.rest)
+      target.y+=.032*sin(PI*weight)*(1-weight)
+    }
     target.applyMatrix4(cabinFrame).lerp(c,1-weight)
-    const q = bootFrame.slerp(soleFrame.copy(facing).multiply(g.boots[index]), weight)
+    const lock=g.patio?weight:weight+(1-weight)*g.rest
+    const q = bootFrame.slerp(soleFrame.copy(facing).multiply(g.boots[index]), lock)
     plant(leg, target, forward, a, b, c, q)
   }
 }
@@ -2432,21 +2479,25 @@ const toCabin=cabinFrame.clone().invert()
 function reactions(g,dt){
   const i=g.i, santa=company?.[3]
   if(!g.march && !g.dismay && !g.social?.upset && !santa && !g.patio && !g.awe && !g.anger && !g.delight && !g.hands)return
-  const outside=mountainFace && g.patio && g.p.z>.22 && !g.rising
+  const outside=mountainFace && g.patio && g.p.z>.22
   if(outside){
-    g.discovery??=clock+(i?.51:.18)
+    g.discovery??=clock-dt
     const age=clock-g.discovery
     const seated=sm(.29,.85,g.settle)
     if(seated>.5 && age>=0)g.inChairAt??=clock
     const beat=clock-(g.inChairAt??clock)
     // A second, smaller response when they can take in the full figure.
-    const startle=sm(0,.39,age)*(1-sm(.55,2.45,age))
+    const startle=i ? sm(.04,.31,age)*(1-sm(.49,1.65,age))
+      : sm(.23,1.05,age)*(1-sm(1.38,2.57,age))
     const recognition=seated*sm(0,.46,beat)*(1-sm(.61,2.84,beat))
-    g.awe=min(1,sm(0,.42,age)*(.37+.18*seated)+.39*startle+.42*recognition)
-    g.flinch=min(1,startle+.68*recognition)
-    const glance=sm(1.36,1.88,beat)*(1-sm(2.52,3.15,beat))
-    g.peer=T.MathUtils.damp(g.peer,max(glance,
-      g.talking===(i?16:17)?.81:guests[1-i].talking!=null?.56:0),5,dt)
+    g.awe=min(1,sm(0,.22,age)*(.34+.21*seated)+.42*startle+.37*recognition)
+    g.flinch=min(1,startle+(i?.65:.41)*recognition*sm(.4,1,age))
+    // Brief exchanges only. A whole line of dialogue can last several seconds.
+    const glanceAt=beat-(i?1.09:1.34)
+    const sec=g.talking===(i?16:17)?g.voice.seconds:0
+    const glance=max(sm(0,.35,glanceAt)*(1-sm(.63,1.07,glanceAt)),
+      sm(1.9,2.21,sec)*(1-sm(2.46,2.95,sec)))
+    g.peer=T.MathUtils.damp(g.peer,seated*glance,9,dt)
   }else if(g.awe || g.flinch){
     g.peer*=Math.exp(-dt*5)
     g.awe*=Math.exp(-dt*4.1)
@@ -2499,7 +2550,13 @@ function actingPose(g,t,stairs,inhale){
     g.neck.rotateX(-.044*impulse)
     g.head.rotateZ((i?.09:-.043)*shift)
     g.chest.rotateY((i?-.051:.039)*impulse)
-    for(let j=0;j<2;j++)g.performArms[j][0].parent.rotateX((i?.064:.18)*impulse)
+    const breath=shift*sin(clock*(i?3.2:2.65)+i)*.013
+    g.chest.rotateX(breath)
+    for(let j=0;j<2;j++){
+      const shoulder=g.performArms[j][0].parent
+      shoulder.rotateX((i?.11:.16)*impulse)
+      shoulder.rotateZ((j?-1:1)*((i?.115:.07)*impulse+breath))
+    }
   }
   if(g.anger){
     const strength=g.anger
@@ -2695,9 +2752,11 @@ function seatedHands(g,grip=0,sip=false){
     const wave=sin(clock*interval+j*3.74+g.i*1.26+.39*sin(clock*.61+j))
     const change=sm(.78,1,wave)
     const emphasis=accent*(j===g.i?1:.42)
-    const shift=(.005*wave+.011*change+.009*emphasis)*contact
+    const brace=lounge && !deck && g.rising ? sm(.32,.62,phase)*(1-sm(.76,.97,phase)):0
+    const shift=(.005*wave+.011*change+.009*emphasis+.012*brace)*contact
     const protest=j && !woman && !lounge && !grip ? g.social.gesture*sm(.89,1,phase) : 0
-    const lift=contact*(.004*change+.007*emphasis+.087*protest)
+    const guardHand=deck && woman && j===0 ? .057*g.flinch : 0
+    const lift=.006*brace+contact*(.004*change+.007*emphasis+.087*protest+guardHand)*(1-brace)
     // A tangent plane through the upper trouser seam. Follow each leg
     // separately through chair travel, heel plants and sloping seats.
     leg[1].getWorldPosition(lapAxis)
@@ -3075,7 +3134,7 @@ function update(g, dt, player, h, slide, cat, robot) {
       g.pull=pull
     }
     if(g.lounge && !g.patio && U.seatPressure)
-      U.seatPressure.value.setComponent(i,sm(.66,.91,g.settle))
+      U.seatPressure.value.setComponent(i,cushionLoad(g))
   }
   if(g.leaving && p.z>=0)g.inside=false
   if(g.santa){
@@ -3089,7 +3148,8 @@ function update(g, dt, player, h, slide, cat, robot) {
     g.gait=T.MathUtils.damp(g.gait||0,sm(0,adult?1.5:1.15,speed),10,dt)
     if(!next)g.speed=0
   }
-  g.rest = T.MathUtils.damp(g.rest, watchingNow || (g.leaving && !next) || next && g.wait > .08 && !stair && !porch ? 1 : 0, 9, dt)
+  const sofaStand=adult && g.lounge && !g.patio && !next && g.settle<.33 && abs(delta)<.35
+  g.rest = T.MathUtils.damp(g.rest, sofaStand || watchingNow || (g.leaving && !next) || next && g.wait > .08 && !stair && !porch ? 1 : 0, 9, dt)
   const phase = g.settle
   const dining = i < 2 && !g.lounge && phase > 0
   const t = g.lounge ? sm(.23,.84,phase) : dining ? sm(0.49, 0.87, phase) : phase * phase * (3 - 2 * phase)
@@ -3142,7 +3202,7 @@ function update(g, dt, player, h, slide, cat, robot) {
   const handling = d < 4 && g.meal && !g.meal.done && g.meal.t >= 0
   // Keep slow listener poses on the seated cadence. Reserve full-rate
   // updates for short startle, blink, speech and contact movements.
-  const closeAction=d<5.5 && (speaking || handling || g.blinkIn<.29 ||
+  const closeAction=(g.awe>0 && clock-g.discovery<.36) || d<5.5 && (speaking || handling || g.blinkIn<.29 ||
     (adult && g.social.shock>.14))
   const interval = !body.visible ? .095 : d>14 ? .05 : d>9 || (phase===1 && !closeAction) ? .032 : 0
   if (strike<0 && g.elapsed < interval) {
@@ -3194,15 +3254,30 @@ function update(g, dt, player, h, slide, cat, robot) {
     }
     chairSteps(g, phase)
   } else if (g.lounge && phase) {
-    const lean = sm(.035,.4,phase) * (1-sm(.51,.94,phase))
-    const support = sm(.66,.91,phase)
-    const load = (i?-.014:.018)*lean
+    const push=g.rising && !g.patio
+    const lead=i?.032:0
+    const lean=push ? sm(.045,.41,phase)*(1-sm(.65-lead,.99,phase)) :
+      sm(.035,.4,phase)*(1-sm(.51,.94,phase))
+    const support=g.patio?0:cushionLoad(g)
+    const transfer=g.patio?0:sm(.02,.21,phase)*(1-sm(.23,.53,phase))
+    const load=(i?-.014:.018)*lean+(i?.019:-.023)*transfer
+    if(!g.patio){
+      const brace=lean*(push?1:.65)
+      g.chest.rotateY((i?.052:-.068)*brace)
+      g.neck.rotateX(-.069*brace)
+      g.hipsBone.rotateY((i?.06:-.074)*transfer)
+      for(let j=0;j<2;j++){
+        const shoulder=g.performArms[j][0].parent
+        shoulder.rotateX(.098*brace)
+        shoulder.rotateZ((j?-1:1)*.055*brace)
+      }
+    }
     g.model.position.x+=load
     g.hipsBone.rotateZ(.93*load)
     g.spine.rotateZ(-1.75*load)
     g.hipsBone.rotateY((i?-.044:.039)*lean)
     if(!g.patio)g.model.position.y+=.01*t-.016*support
-    const settle = sm(.72,.86,phase) * (1-sm(.86,1,phase))
+    const settle = (push?0:1)*sm(.72,.86,phase) * (1-sm(.86,1,phase))
     g.model.position.y -= .045*lean + .014*settle
     g.model.position.z += (g.rising?.086:.061)*lean
     g.spine.rotateX((g.rising?.39:.315)*lean - .095*t)
@@ -3387,7 +3462,7 @@ function update(g, dt, player, h, slide, cat, robot) {
     const attention=clamp(yaw,-1.05,1.05)*(speaking ? 1 : listening ? .76 : 0)
     g.patioLook=T.MathUtils.damp(g.patioLook||0,attention,4.5,step)
     const focus=g.patioLook*t*(1-sm(0,.21,g.awe))
-    g.chest.rotateY(clamp(yaw,-1,1)*.22*g.peer*t)
+
     g.head.rotateY(.74*focus)
     g.chest.rotateY(.26*focus)
     g.head.rotateZ(.037*focus*sin(u*2.1))
