@@ -231,11 +231,11 @@ if(scenario.hair){
      }
    }
    assert(moving.length>600)
-   function displacement(){
+   function displacement(ids=moving){
      scene.updateMatrixWorld(true)
      const frame=g.head.matrixWorld.clone().invert().multiply(m.matrixWorld)
      let peak=0
-     for(const id of moving){
+     for(const id of ids){
        base.fromBufferAttribute(position,id).applyMatrix4(bind)
        m.getVertexPosition(id,posed).applyMatrix4(frame)
        peak=max(peak,base.distanceTo(posed))
@@ -265,6 +265,27 @@ if(scenario.hair){
    assert(locks[0].angle.distanceTo(locks[g.i?2:1].angle)>.0001)
    for(let j=0;j<120;j++)moveHair(g,1/60,1)
    assert(displacement()<.0001)
+   // Turn about a stationary head, with no translation or wind. Check
+   // real tip travel and lag on both sides, including after yaw stops.
+   axes.identity()
+   g.eyePosition.set(0,1.6,0)
+   restHair(g.hair)
+   let peak=0
+   const sides=[0,0]
+   for(let j=0;j<=30;j++){
+     const yaw=.55*sm(0,30,j)
+     axes.set(cos(yaw),0,sin(yaw),0,1,0,-sin(yaw),0,cos(yaw))
+     moveHair(g,1/60,1)
+     peak=max(peak,displacement(tips))
+     for(let n=0;n<2;n++)sides[n]=max(sides[n],locks[g.i?2*n:n].angle.length())
+   }
+   assert(peak>(g.i?.015:.01) && peak<(g.i?.046:.024),'Head turn '+[g.i,peak])
+   assert(sides.every(v=>v>.045))
+   const trailing=locks[g.i?0:4].angle.clone()
+   for(let j=0;j<10;j++)moveHair(g,1/60,1)
+   assert(trailing.dot(locks[g.i?0:4].angle)<0 && displacement(tips)>.0005)
+   for(let j=0;j<120;j++)moveHair(g,1/60,1)
+   assert(displacement()<.0001)
    // A sustained forward lean should swing the tips even after all
    // acceleration dies away. Straightening must release them smoothly.
    const lean=.39
@@ -273,7 +294,7 @@ if(scenario.hair){
    if(g.i){
      assert(locks[0].angle.x<-.14 && locks[2].angle.x<-.14)
      assert(abs(locks[0].angle.x-locks[2].angle.x)>.01)
-     assert(displacement()>.016 && displacement()<.028)
+     assert(displacement()>.026 && displacement()<.044)
    }else{
      assert(locks[4].angle.x<-.07)
      assert(locks[4].angle.length()>2*locks[1].angle.length())
@@ -287,8 +308,12 @@ if(scenario.hair){
      base.fromBufferAttribute(position,id)
      m.getVertexPosition(id,posed).applyMatrix4(frame)
      const travel=(posed.z-base.z)*m.scale.z
-     assert(travel>(g.i?.014:.003) && travel<(g.i?.028:.009),'Tip travel '+[g.i,id,travel])
+     assert(travel>(g.i?.022:.006) && travel<(g.i?.044:.016),'Tip travel '+[g.i,id,travel])
    }
+   // A long frame must not reset the hair to the scalp or add an impulse.
+   const bent=displacement(tips)
+   moveHair(g,.14,1)
+   assert(g.hair.live && abs(displacement(tips)-bent)<.0001)
    axes.identity()
    moveHair(g,1/60,1)
    assert(locks[g.i?0:4].angle.x<-.04)
@@ -303,7 +328,7 @@ if(scenario.hair){
    }
    assert(g.hair.exposure>.99)
    const outside=displacement()
-   assert(outside>.0001 && outside<(g.i?.024:.009))
+   assert(outside>(g.i?.018:.009) && outside<(g.i?.052:.022))
    const wind=locks[g.i?0:4].angle.clone()
    for(let j=0;j<120;j++){
      U.tm.value+=1/60
@@ -325,7 +350,7 @@ if(scenario.hair){
        assert(angle.x<0 && side*angle.z>0 && rate.lengthSq()===0)
      }
    }
-   moveHair(g,.14,1)
+   restHair(g.hair)
    assert(!g.hair.live && displacement()<1e-6)
  }
  console.log('Hair skin, root anchoring, 30/60/120 Hz turns, lean, settling, gusts, LOD and reset passed')
