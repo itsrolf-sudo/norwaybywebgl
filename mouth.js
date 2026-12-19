@@ -116,8 +116,13 @@ if(id>2.5){
   float cheek=smoothstep(.012,.034,x)*(1.-smoothstep(.009,.036,abs(q.y-.017)));
   float chin=(1.-smoothstep(-.013,.002,seam))*smoothstep(-.088,-.047,q.y)
     *(1.-smoothstep(.92,1.79,width));
-  vec3 shift=jaw*chin*front;
-  objectNormal.yz=mix(objectNormal.yz,rotation*objectNormal.yz,chin*front);
+  // Let the lower cheek ride the mandible behind the mouth corners.
+  // Leave both seam edges and the upper lip under the lip solver.
+  float masseter=smoothstep(.026,.047,x)*(1.-smoothstep(.048,.067,x))*
+    smoothstep(-.069,-.032,q.z)*(1.-smoothstep(-.033,-.004,q.y))*smoothstep(-.08,-.047,q.y);
+  float weight=chin*front+.36*detail*masseter*(1.-chin);
+  vec3 shift=jaw*weight;
+  objectNormal.yz=mix(objectNormal.yz,rotation*objectNormal.yz,weight);
   float r=clamp(1000.*x/aperture.z,0.,1.);
   float curve=(1.-r*r)*(1.-smoothstep(.79,1.,r));
   float side=sign(q.x);
@@ -142,6 +147,12 @@ if(id>2.5){
           .00045*side*muscles.x)+cheek*(.00172*smile+.00154*lift+.0006*stretch+.00068*full));
   shift.z+=front*cheek*(.00076*speech.y+.00093*lift+
           .00092*side*muscles.z*(.39+press)+.00112*full+.0006*nuance.w);
+  // Subtle alternating fullness and a softer nasolabial fold. Release
+  // both with the same muscle weights as chewing, sipping and speech.
+  float fold=front*(1.-smoothstep(.002,.012,abs(x-.033+.43*q.y)))*
+    smoothstep(-.002,.011,q.y)*(1.-smoothstep(.02,.034,q.y));
+  shift.z-=fold*(.00063*smile+.00035*lift+.00025*stretch);
+  shift.x+=side*(.00077*masseter*detail*(muscles.w+full)+.00049*cheek*front*full);
   float roll=1.-smoothstep(.0,.007,abs(edge-.004));
   shift.z+=front*lip*(.00445*roundLip-.0011*stretch+.00075*press+.0008*roll
         +.00044*speech.x-.00235*(1.-upper)*articulation.y*curve*(1.-smoothstep(.48,.8,press)));

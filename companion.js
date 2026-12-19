@@ -535,7 +535,8 @@ function visitorSkin(material) {
     shader.uniforms.actorDirection={value:sample.axis}
     shader.vertexShader='varying vec3 actorWorld;\n'+shader.vertexShader.replace(
       '#include <project_vertex>',
-      '#include <project_vertex>\nactorWorld=(modelMatrix*vec4(transformed,1.)).xyz;')
+      '#include <project_vertex>\n'+(material.userData.worldSkin
+        ? 'actorWorld=transformed;' : 'actorWorld=(modelMatrix*vec4(transformed,1.)).xyz;'))
     const begin=T.ShaderChunk.lights_fragment_begin.split('IncidentLight directLight;')[0]
     shader.fragmentShader=`varying vec3 actorWorld;
       uniform vec3 actorAmbient,actorRadiance,actorDirection,solar,sunTint;

@@ -1,3 +1,4 @@
+import { facialMaps, skinMaterial, skinWrap } from './facial-detail.js'
 import { lidContour, lidSkin, attachLashes } from './lashes.js'
 import {bangWeights} from './bang-weights.js'
 import {openLips, poseMouth, mouthMotion, mouthMaterial} from './mouth.js'
@@ -191,7 +192,7 @@ uniform mat3 headAxes;
 uniform vec2 gaze, affect;
 uniform float blink, convergence, press, pupilRadius, lidFollow;
 uniform samplerCube eyeSky;
-uniform sampler2D eyePigment;
+uniform sampler2D eyePigment, skinPatch, follicles, skinRegions;
 uniform vec3 eyeDay;
 uniform vec2 eyeLights;
 uniform float eyeTime,eyeHearth;
@@ -245,6 +246,7 @@ const eyeMaterial = `
 vec2 orbit=faceMM.xy-(faceMM.x<0.?sockets.xy:sockets.zw);
 float eyeDetail=expression.w;
 float pixelWidth=clamp(fwidth(faceMM.y),.18,2.4);
+${skinMaterial}
 if(eyeDetail>0. && faceMM.z>-52. && faceMM.z<0. && abs(orbit.x)<lids.x*1.52 && abs(orbit.y)<20.){
   float fineEye=1.-smoothstep(.33,1.44,pixelWidth);
   float side=sign(faceMM.x);
@@ -461,7 +463,7 @@ if(eyeDetail>0. && faceMM.z>-52. && faceMM.z<0. && abs(orbit.x)<lids.x*1.52 && a
   }
 }
 `
-function speechMaterial(mesh, i) {
+function speechMaterial(mesh, i, textures) {
   mesh.material.side=T.FrontSide
   const voice = new T.Vector4(0,0,0,0)
   voice.press = { value: 0 }
@@ -488,7 +490,12 @@ function speechMaterial(mesh, i) {
     [normalMap,roughnessMap,metalnessMap].every(t=>t.channel===map.channel &&
       t.offset.equals(map.offset) && t.repeat.equals(map.repeat) &&
       t.center.equals(map.center) && t.rotation===map.rotation)
-  material.customProgramCacheKey=()=>packed?'guest-packed':'guest-standard'
+  // GLTFLoader binds these uniformly scaled scans with an identity bind.
+  // Their bone palette already transforms positions to world space.
+  const direct=mesh.bindMode===T.AttachedBindMode && mesh.bindMatrix.equals(new T.Matrix4()) &&
+    mesh.scale.x===mesh.scale.y && mesh.scale.y===mesh.scale.z && !mesh.geometry.attributes.tangent
+  material.userData.worldSkin=direct
+  material.customProgramCacheKey=()=>(packed?'guest-packed':'guest-standard')+(direct?'-world':'')
   const origin = new T.Vector3(0,mouthHeight[i],mouthDepth[i]).sub(mesh.position)
   // Half width, hinge elevation, setback, maximum opening in radians.
   const rig = [new T.Vector4(.032,.033,.099,.076),new T.Vector4(.032,.029,.091,.073),
@@ -517,7 +524,9 @@ function speechMaterial(mesh, i) {
       lipLine:{value:lipLine}, nuance:{value:nuance}, muscles:{value:muscles}, articulation:{value:voice.art},
       lips:{value:origin}, unitScale:{value:mesh.scale.x}, faceRig:{value:rig},affect,
       sockets:{value:sockets}, lids:{value:lids}, irisTint:{value:iris},headAxes:{value:headAxes},convergence,
-      lidFollow,eyePigment:{value:eyeAtlas()},eyeLights:U.roomLights,eyeDay:U.skyRatio,
+      lidFollow,eyePigment:{value:eyeAtlas()},
+      skinPatch:{value:textures.patch},follicles:{value:textures.fibres},skinRegions:{value:textures.regions},
+      eyeLights:U.roomLights,eyeDay:U.skyRatio,
       eyeTime:U.tm,eyeHearth:U.fire2,pupilRadius,eyeSky:U.envMapLocal || {value:null}
     })
     // Most face vertices belong entirely to the head. Omit zero-weight
@@ -531,7 +540,7 @@ function speechMaterial(mesh, i) {
   if(skinWeight.y>0.)skinMatrix+=getBoneMatrix(skinIndex.y)*skinWeight.y;
   if(skinWeight.z>0.)skinMatrix+=getBoneMatrix(skinIndex.z)*skinWeight.z;
   if(skinWeight.w>0.)skinMatrix+=getBoneMatrix(skinIndex.w)*skinWeight.w;
-  skinMatrix=bindMatrixInverse*skinMatrix*bindMatrix;
+  ${direct?'':'skinMatrix=bindMatrixInverse*skinMatrix*bindMatrix;'}
   objectNormal=mat3(skinMatrix)*objectNormal;
   #ifdef USE_TANGENT
     objectTangent=mat3(skinMatrix)*objectTangent;
@@ -545,6 +554,13 @@ function speechMaterial(mesh, i) {
 `)
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n'+faceMotion)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed+=faceDelta/unitScale;')
+    if(direct){
+      // Avoid the round trip through the inverse model for every vertex.
+      // The normal chunk normalizes away the uniform scale.
+      shader.vertexShader=shader.vertexShader
+        .replace('#include <defaultnormal_vertex>', 'vec3 transformedNormal=mat3(viewMatrix)*objectNormal;')
+        .replace('#include <project_vertex>', 'vec4 mvPosition=viewMatrix*vec4(transformed,1.);gl_Position=projectionMatrix*mvPosition;')
+    }
     if(packed){
       shader.fragmentShader=shader.fragmentShader
         .replace('#include <uv_pars_fragment>', `#include <uv_pars_fragment>
@@ -556,7 +572,7 @@ function speechMaterial(mesh, i) {
     shader.fragmentShader = eyeUniforms+'varying float crease;\n'+shader.fragmentShader
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n'+eyeMaterial+mouthMaterial)
       .replace(
-      '#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse*=1.-crease;')
+      '#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse*=1.-crease;'+skinWrap)
   }
   return voice
 }
@@ -1557,6 +1573,7 @@ async function prepare() {
   manager.setURLModifier((url) => resources[url] || url)
   const basis = new KTX2Loader(manager).setWorkerLimit(2).detectSupport(gl)
   const loader = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(basis)
+  const detailMaps=facialMaps()
   const rig = new T.Group()
   rig.applyMatrix4(cabinFrame)
   const people = []
@@ -1583,7 +1600,13 @@ async function prepare() {
       const mesh = model.getObjectByProperty('isSkinnedMesh', true)
       mesh.frustumCulled = false
       cabinSkin(mesh.material, null)
-      if(i===0)gl.initTexture(eyeAtlas())
+      const textures=await detailMaps
+      if(i===0){
+        gl.initTexture(eyeAtlas())
+        gl.initTexture(textures.regions)
+        gl.initTexture(textures.patch)
+        gl.initTexture(textures.fibres)
+      }
       if(i<2)openLips(mesh,i)
       const high = mesh.geometry
       const {low,depthMesh}=guestGeometry(high,data,MeshoptDecoder)
@@ -1644,7 +1667,7 @@ async function prepare() {
         arm, swingArms, restArms, hipsBone, spine, neck, performArms,
         awe:0, flinch:0, peer:0, delight:0, anger:0, hands:0,
         soles: legs.map(([, , foot]) => foot.getWorldPosition(new T.Vector3()).y),
-        voice: speechMaterial(mesh, i),
+        voice: speechMaterial(mesh, i, textures),
         blink: mesh.userData.blink,
         boots: legs.map(([, , foot]) =>
           body

@@ -53,9 +53,14 @@ export const lidSkin=`
       float outside=smoothstep(-11.,12.,sign(q.x)*eye.x);
       float lift=brow+sign(q.x)*muscles.x*(.45+.55*outside);
       float field=detail*smoothstep(-56.,-28.,faceMM.z)*(1.-smoothstep(.44,1.85,abs(eye.x)/lids.x));
-      float forehead=field*(1.-smoothstep(14.,29.,abs(eye.y-17.)));
+      // Bring the medial brow down very slightly on a full blink and
+      // spread frontalis motion into the forehead, fading at the hairline.
+      float forehead=field*(1.-smoothstep(10.,26.,abs(eye.y-17.)));
+      float fold=arch*(.00029*shut+.00036*muscles.w)*(1.-.57*outside);
+      faceDelta.y-=fold;
+      faceDelta.z+=fold*.63;
       float concern=nuance.y*(1.-outside);
-      faceDelta.y+=forehead*(.00066*lift+.00042*muscles.x*sign(q.x)+.00124*concern);
+      faceDelta.y+=forehead*(.00095*lift+.00042*muscles.x*sign(q.x)+.00124*concern);
       faceDelta.z+=arch*(.00051*lift+.00086*concern-.00046*muscles.w);
       faceDelta.y+=field*(1.-smoothstep(3.,15.,abs(eye.y-17.)))*(.00148*lift-.00082*outside*brow);
       faceDelta.x-=arch*q.x*.019*muscles.w*(1.-outside);

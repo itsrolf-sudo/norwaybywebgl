@@ -107,6 +107,7 @@ ${read('bang-weights')}
 const keyVisibility=""
 ${read("lid-depth")}
 ${read("lashes")}
+${read("facial-detail")}
 ${read('family')}
 await prepare()
 requested=true;dialogueStage=11;clock=200
@@ -640,6 +641,38 @@ if(scenario.eyes){
  assert.equal(eyeAtlas(),atlas)
  assert(atlas.generateMipmaps && pixels.byteLength<=131072)
  assert(pixels.some((b,j)=>j%4===2 && b!==pixels[j+1]))
+ // Shared maps, with no hair on the open mouth, central cheeks
+ // or eyes. The lifted edge must vary independently of pigmentation.
+ const skinMaps=await facialMaps()
+ assert.equal(await facialMaps(),skinMaps)
+ const {fibres,patch,regions}=skinMaps
+ assert(fibres.generateMipmaps && patch.generateMipmaps && regions.generateMipmaps)
+ assert.equal(fibres.format,T.RGFormat)
+ assert.equal(patch.format,T.RGBAFormat)
+ assert.equal(regions.format,T.RGBAFormat)
+ assert(fibres.image.data.byteLength+patch.image.data.byteLength+regions.image.data.byteLength<=1152*1024)
+ const region=(x,y,c)=>regions.image.data[4*(128*y+x)+c]
+ assert(region(5,62,1)<region(50,62,1),'Nose is less rough than cheek')
+ assert(region(47,86,2)>region(47,62,2),'Brow ridge normal filter')
+ assert(region(48,78,3)<region(48,58,3),'Protect eye material')
+ function sampleArea(x,y){
+   let count=0,lit=0
+   for(let v=y-4;v<y+5;v++)for(let u=x-4;u<x+5;u++){
+     const k=(v*1024+u)*2
+     count+=fibres.image.data[k]
+     lit+=fibres.image.data[k+1]
+   }
+   return count>lit && lit>0
+ }
+ for(const side of [-1,1]){
+   assert(sampleArea(512+side*160,418),'Brow')
+   assert(sampleArea(512+side*422,364),'Sideburn')
+   assert(sampleArea(512+side*94,150),'Jaw')
+   assert(!sampleArea(512+side*75,316),'Upper cheek clear')
+ }
+ assert(!sampleArea(512,228),'Lip seam clear')
+ assert(patch.image.data.some((b,k)=>k%4===0 && b<94))
+ assert(patch.image.data.some((b,k)=>k%4===1 && b>162))
  // Use the real head bind transforms and clips, with all actors forced into
  // the frustum to check the two floors in one simulation.
  camera.position.copy(world(-4.86,1.5,-2))
@@ -660,6 +693,18 @@ if(scenario.eyes){
      assertGuestPose(g)
      const u=g.mesh.userData
      if(!g.eyeTime)continue
+     if(j%90===0 && g.i<2){
+       // Direct world skinning must agree with the attached Three.js
+       // transform for moving bones, including the rotated cabin frame.
+       const mesh=g.mesh
+       assert(mesh.material.userData.worldSkin)
+       scene.updateMatrixWorld(true)
+       const headIndex=mesh.skeleton.bones.indexOf(g.head)
+       const m=new T.Matrix4().multiplyMatrices(g.head.matrixWorld,mesh.skeleton.boneInverses[headIndex])
+       const local=mesh.bindMatrixInverse.clone().multiply(m).multiply(mesh.bindMatrix)
+       const ordinary=mesh.matrixWorld.clone().multiply(local)
+       assert(ordinary.elements.every((v,k)=>Math.abs(v-m.elements[k])<1e-6))
+     }
      if(g.i===1){
        assert(lashes.visible)
        closing ||= uniforms.lag.value>.12
