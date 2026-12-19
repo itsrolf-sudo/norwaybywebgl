@@ -166,6 +166,11 @@ if(scenario.dining){
        update(g,1/30,player,0,1)
        assertGuestPose(g)
        const t=k/30
+       if(k===34){
+         assert(mesh.userData.convergence.value>.63,'Focus on the setting')
+         assert(mesh.userData.gaze.value.y<0,'Downward gaze during reach')
+       }
+       if(k===100)assert(mesh.userData.convergence.value<.15,'Release focus at the lips')
        if(sip && t>=2.92 && t<=3.47){
          lip.copy(g.lipPoint).applyMatrix4(g.head.matrixWorld)
          assert(p.copy(rim).applyMatrix4(glass).distanceTo(lip)<.004)
@@ -453,17 +458,52 @@ if(scenario.eyes){
  assert(man.voice.art.lengthSq()===0)
  man.voice.art.setScalar(.5)
  man.mesh.userData.muscles.setScalar(.5)
+ // Compare responses to a switch change using the same incident light
+ // values the shadow system supplies. Dilation should lag constriction.
+ for(const g of [man,woman]){
+   const sample=g.mesh.material.userData.incident={fill:new T.Vector3(),local:new T.Vector3()}
+   const {pupilRadius,convergence}=g.mesh.userData
+   g.focusWeight=1
+   g.lookPoint.set(0,0,.38).applyMatrix3(g.mesh.userData.headAxes).add(g.eyePosition)
+   const step=()=>{
+     clock+=dt
+     expressionPose(g,dt,1)
+     assert(pupilRadius.value>.27 && pupilRadius.value<=.51)
+     assert(convergence.value>=0 && convergence.value<=1.02)
+   }
+   for(let j=0;j<150;j++)step()
+   const near=convergence.value,dark=pupilRadius.value
+   assert(near>.86 && dark>.44)
+   sample.fill.setScalar(1.8)
+   step()
+   assert(pupilRadius.value<dark && pupilRadius.value>dark-.02)
+   for(let j=0;j<90;j++)step()
+   const bright=pupilRadius.value
+   assert(bright<.31)
+   sample.fill.setScalar(0)
+   step()
+   assert(pupilRadius.value>bright && pupilRadius.value<bright+.008)
+   g.lookPoint.set(0,0,3).applyMatrix3(g.mesh.userData.headAxes).add(g.eyePosition)
+   let partial=false,full=false
+   for(let j=0;j<3600;j++){
+     step()
+     if(g.blink.value>.5 && g.blinkDepth<1)partial=true
+     if(partial && g.blink.value>.91)full=true
+   }
+   assert(partial && full && convergence.value<near*.24)
+ }
  // Restoring this session must clear temporary gaze and blink state.
  resetFamily()
  for(const g of guests){
    assert.equal(g.mesh.userData.gaze.value.lengthSq(),0)
    assert.equal(g.mesh.userData.convergence.value,0)
+   assert.equal(g.mesh.userData.pupilRadius.value,.38)
    assert.equal(g.blink.value,0)
    assert.equal(g.voice.art.lengthSq(),0)
    assert.equal(g.voice.seconds,0)
    assert.equal(g.mesh.userData.muscles.lengthSq(),0)
  }
- console.log('Eye targeting, blink timing, bind frames and reset passed')
+ console.log('Eye targets, near focus, pupil response, blink timing, bind frames and reset passed')
  return
 }
 const dt=scenario.dt,player=point(-2.7,-.65)
