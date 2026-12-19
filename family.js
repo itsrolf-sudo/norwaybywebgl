@@ -28,7 +28,11 @@ const playerView = new T.Vector3()
 let initialGuests,company
 let party=christmasVisit()
 export function speakerLocked(){return party.locked}
-export function partyProgress(spawned,gone){party.progress(spawned,gone)}
+let mountainFace=null
+export function partyProgress(spawned,gone,target){
+  mountainFace=target||null
+  party.progress(spawned,gone)
+}
 let dialogueStage = 0,
   retries = 0,
   loading,
@@ -51,7 +55,7 @@ uniform vec4 speech, faceRig, expression;
 uniform vec3 lips;
 uniform vec4 sockets, lids;
 varying vec3 faceMM;
-uniform vec2 gaze;
+uniform vec2 gaze, affect;
 uniform float unitScale, blink, press;
 uniform vec4 lipLine, muscles, articulation;
 varying float crease;
@@ -89,7 +93,7 @@ if(detail>0. && abs(q.x)<.069 && q.y>-.088 && q.y<.113 && q.z>-.074){
       faceDelta.y+=lower*.00115*muscles.y;
       faceDelta.z+=lower*.00067*muscles.y;
     }else{
-      faceDelta.y+=arch*brow*(.0017-.00061*smoothstep(-5.,13.,sign(q.x)*eye.x));
+      faceDelta.y+=arch*(brow+sign(q.x)*muscles.x)*(.0017-.00061*smoothstep(-5.,13.,sign(q.x)*eye.x));
       faceDelta.x+=arch*q.x*.019*min(0.,brow);
     }
   }
@@ -99,7 +103,7 @@ if(detail>0. && abs(q.x)<.069 && q.y>-.088 && q.y<.113 && q.z>-.074){
                          +lipLine.z*smoothstep(.42,1.15,width));
     float lip=(1.-smoothstep(.54,1.42,width))*(1.-smoothstep(.003,.019,abs(seam)));
     float jaw=(1.-smoothstep(-.012,.003,seam))*smoothstep(-.088,-.044,q.y);
-    float open=speech.x*jaw*(1.-smoothstep(.75,1.65,width));
+    float open=(speech.x+affect.x)*jaw*(1.-smoothstep(.75,1.65,width));
     // Small-angle rotation about the anatomical hinge, also applied to
     // the surface normal before Three's normal mapping and skinning.
     float a=faceRig.w*open*front;
@@ -135,7 +139,11 @@ if(detail>0. && abs(q.x)<.069 && q.y>-.088 && q.y<.113 && q.z>-.074){
       // Independent upper lip elevation and lower-lip contact on F/V.
       shift.y+=lip*(.00096*upper*(spread+speech.x)+.00072*(1.-upper)*articulation.y);
       shift.z-=lip*(1.-upper)*articulation.y*.00092;
+    }else{
+      shift.y+=.0015*corner*smile+.0013*cheek*muscles.y;
+      shift.z+=.00072*cheek*muscles.y;
     }
+    shift.y-=lip*.33*affect.y*clamp(seam,-.005,.005);
     faceDelta+=front*shift;
     crease=front*lip*(1.-smoothstep(.0005,.0038,abs(seam)))*(.57*speech.x+.06*press);
   }
@@ -148,7 +156,7 @@ const eyeUniforms = `
 varying vec3 faceMM;
 uniform vec4 sockets, lids, irisTint, expression;
 uniform mat3 headAxes;
-uniform vec2 gaze;
+uniform vec2 gaze, affect;
 uniform float blink, convergence, press;
 uniform vec4 lipLine, speech, articulation, muscles;
 `
@@ -164,7 +172,7 @@ if(lipLine.w>0. && eyeDetail>0. && abs(faceMM.y)<10. && abs(faceMM.x)<lipLine.w 
   float fv=articulation.y;
   float tongue=articulation.x;
   float contact=1.-smoothstep(.48,.82,press);
-  float opening=contact*(2.68*speech.x+.32*speech.w+.36*tongue+.55*fv+.69*roundness);
+  float opening=contact*(2.68*(speech.x+affect.x)+.32*speech.w+.36*tongue+.55*fv+.69*roundness);
   float radius=.80+.13*speech.w-.39*roundness-.12*fv;
   float curve=width/max(.29,radius);
   float shape=max(0.,1.-curve*curve);
@@ -338,6 +346,7 @@ function speechMaterial(mesh, i) {
   // Centre height, Cupid's bow, corner drop and adult half-width, in mm.
   const lipLine=[new T.Vector4(-.5,.23,-1.42,32),new T.Vector4(-.19,.37,3.9,32),
     new T.Vector4(0,0,1.8,0)][i]
+  const affect=mesh.userData.affect={value:new T.Vector2()}
   const gaze = mesh.userData.gaze = { value: new T.Vector2() }
   const blink = mesh.userData.blink = { value: 0 }
   const expression = mesh.userData.expression = { value: new T.Vector4(0,0,0,1) }
@@ -361,7 +370,7 @@ function speechMaterial(mesh, i) {
     Object.assign(shader.uniforms,{
       speech:{value:voice}, press:voice.press, expression, gaze, blink,
       lipLine:{value:lipLine}, muscles:{value:muscles}, articulation:{value:voice.art},
-      lips:{value:origin}, unitScale:{value:mesh.scale.x}, faceRig:{value:rig},
+      lips:{value:origin}, unitScale:{value:mesh.scale.x}, faceRig:{value:rig},affect,
       sockets:{value:sockets}, lids:{value:lids}, irisTint:{value:iris},headAxes:{value:headAxes},convergence
     })
     shader.vertexShader = faceUniforms + shader.vertexShader
@@ -417,9 +426,22 @@ function attentionPose(g,dt,t,watching,stairs,dialogueTarget) {
     target.copy(dialogueTarget)
   } else if(g.watch!=='return' && id===24){
     faceTarget(target,guests[2])
-  } else if(santa && (watching || id===23 || id===20 || id===21)){
-    faceTarget(target,santa)
-    follow=watching?.52:.15
+  } else if(mountainFace && g.patio && g.awe>.01){
+    target.copy(mountainFace)
+    // Interpolate directions, not points at radically different distances.
+    if(g.peer>.01){
+      const origin=playerView.copy(g.p).applyMatrix4(cabinFrame)
+      origin.y+=1.58-.51*t
+      const ray=faceTarget(eyeRay,partner).sub(origin).normalize()
+      target.sub(origin).normalize().lerp(ray,g.peer).normalize().multiplyScalar(4).add(origin)
+    }
+    follow=.83
+    weight=sm(0,.28,g.awe)*(.36+.64*t)
+  } else if(santa && (watching || id===23 || id===20 || id===21 ||
+        santa.entered && !santa.leaving && i<2 && !dining && g.watch!=='return')){
+    if(santa.eyePosition)target.copy(santa.eyePosition)
+    else faceTarget(target,santa)
+    follow=watching?.67:inChair?.59:.19
   } else if(i===2 && (id===7 || id===34)){
     target.copy(camera.position)
   } else if(i===2 && inChair && clock<(g.playerUntil||0)){
@@ -453,7 +475,10 @@ function attentionPose(g,dt,t,watching,stairs,dialogueTarget) {
   if(follow){
     const v=g.body.worldToLocal(playerView.copy(target))
     const angle=atan2(v.x,v.z)
-    const gain=follow*weight*(1-sm(1.3,1.96,abs(angle)))
+    // Both deck chairs face out. Share the wider conversational turn
+    // with the thorax so a look across the deck doesn't strain the neck.
+    const range=g.patio && g.peer>.05 ? 1-sm(1.82,2.32,abs(angle)) : 1-sm(1.3,1.96,abs(angle))
+    const gain=follow*weight*range*(g.watch && (id===23 || id===24)?0:1)
     yaw=clamp(angle,-.96,.96)*gain
     pitch=clamp(atan2(v.y-(i===2?1.2-.13*t:1.61-.34*t),max(.36,hypot(v.x,v.z))),-.48,.48)*gain
   }
@@ -479,10 +504,17 @@ function expressionPose(g,dt,d) {
   const energy=g.voice.y
   const art=g.voice.art
   const emphasis=mood ? sm(0,.28,energy)*(.51+.49*energy) : 0
-  const reaction=g.watch==='watch'?.23:g.glance*.091
+  const reaction=g.glance*.091
   let smile=mood ? mood[0]*emphasis : reaction
   let brow=mood ? mood[1]*emphasis : reaction+.07*sin(clock*1.07+g.i)
   const ease=1-Math.exp(-dt*9)
+  const joy=g.delight, alarm=g.awe, anger=g.anger
+  const affect=data.affect.value
+  const laugh=joy*(.54+.46*sin(clock*(adult?7.7:9.4)))*sm(-.43,.43,sin(clock*2.4+g.i))
+  const free=!g.releaseVoice && g.talking==null && !(g.meal && !g.meal.done && !g.meal.paused && g.meal.t>=0)
+  const part=free ? alarm*(g.i?.29:.077)+laugh*(adult?.32:.38) : 0
+  affect.x=g.talking!=null?0:T.MathUtils.damp(affect.x,part,12,dt)
+  affect.y=g.talking!=null?0:T.MathUtils.damp(affect.y,free?.69*anger:0,8,dt)
   if(adult){
     // Fast articulators are tied to the audio clock. Slower muscle groups
     // have different attack/release rates and persist across syllables.
@@ -496,8 +528,8 @@ function expressionPose(g,dt,d) {
     const accent=art.w
     const pitch=art.z
     const stress=mood ? max(emphasis,.91*accent) : 0
-    const tension=mood ? max(0,-mood[1])*stress : 0
-    const laugh=mood ? max(0,mood[0])*stress : 0
+    const tension=max(anger*.87,alarm*(g.i?.06:.37),mood ? max(0,-mood[1])*stress : 0)
+    const spokenLaugh=mood ? max(0,mood[0])*stress : 0
     if(mood){
       // Warmth and frustration modulate different groups. Let the
       // intonation lead the brows while the lips finish a closure.
@@ -521,13 +553,19 @@ function expressionPose(g,dt,d) {
     const excursion=chewing ? .5*sin(g.meal.t*(g.i?12:13)+g.meal.food) :
       energy*(.37*side+.43*pitch+.26*sin(clock*4.11+side))*(1-g.voice.press.value)
     const asym=side*(.06*breath+(.22+.14*side)*pitch+.21*accent+.22*attending)
-    m.x+=(asym-m.x)*ease
-    m.y+=((.69*laugh+.34*max(0,smile)+.17*tension)-m.y)*(1-Math.exp(-dt*6.1))
+    m.x+=(asym+.24*alarm-.17*anger+.18*joy-m.x)*ease
+    m.y+=((.69*spokenLaugh+.34*max(0,smile)+.17*tension+.29*joy+.14*laugh)-m.y)*(1-Math.exp(-dt*6.1))
     m.z+=(excursion-m.z)*(1-Math.exp(-dt*14))
     m.w+=(tension-m.w)*ease
     smile+=.025*breath
     brow+=.045*sin(clock*.84+g.i*3)
+  }else{
+    data.muscles.x=.18*joy*sin(clock*2.7)
+    data.muscles.y=.34*joy
   }
+  const blend=mood?.44:1
+  smile+=blend*(joy*(adult?.66:.82)+.26*laugh-.53*anger+alarm*(g.i?.17:-.28))
+  brow+=blend*(.51*joy-.83*anger+alarm*(g.i?.98:.64))
   face.x+=(clamp(smile,-.9,.85)-face.x)*(adult ? 1-Math.exp(-dt*6.7) : ease)
   face.y+=(clamp(brow,-.91,1)-face.y)*ease
 
@@ -588,7 +626,8 @@ function expressionPose(g,dt,d) {
   iris.x+=dx*speed
   iris.y+=dy*speed
   data.convergence.value+=(vergence-data.convergence.value)*saccade
-  face.z=.15*max(0,face.x)+.17*max(0,-face.y)+.14*sm(.0003,.0027,-iris.y)
+  face.z=clamp(.15*max(0,face.x)+.17*max(0,-face.y)+.14*sm(.0003,.0027,-iris.y)
+    -.24*alarm-(adult?.104:.245)*joy+.082*anger+.066*laugh,-.23,.44)
   // Sometimes bring a due blink forward into a large gaze shift or
   // the gap after a reply. Preserve the refractory period and paired blink.
   if(adult && !g.blinkPair && g.blinkIn>g.blinkDuration && g.blinkIn<.85 &&
@@ -768,7 +807,8 @@ async function prepare() {
         const a=new T.Quaternion().fromArray(sample.evaluate(0))
         return a.slerp(new T.Quaternion().fromArray(sample.evaluate(.5*walkClip.duration)),.5)
       })
-      const pose = [head, neck, chest, spine, hipsBone, arm, ...swingArms, ...legs.flat()].map((bone) => ({
+      const performArms=['Left','Right'].map(side=>['Arm','ForeArm','Hand'].map(name=>model.getObjectByName(side+name)))
+      const pose = [head,neck,chest,spine,hipsBone,...performArms.flat(),...swingArms.map(b=>b.parent),...legs.flat()].map((bone) => ({
         bone,
         rotation: bone.quaternion.clone(),
       }))
@@ -776,7 +816,7 @@ async function prepare() {
       const place = places[guestSeats[i]]
       const side = place?.side
       const seat = place ? point(-6.948+side*(i ? .888 : .892), -5.128+place.row*.941, .48) : point(-.98,-9.11,3.6)
-      const target = place ? point(i ? -6.34 : -7.55,seat.z+.827) : point(-.96,-8.64,3.13)
+      const target = place ? point(i ? -6.135 : -7.775,seat.z+.827) : point(-.96,-8.64,3.13)
       const lipPoint = new T.Vector3(0,mouthHeight[i],mouthDepth[i])
         .sub(mesh.position).divide(mesh.scale).applyMatrix4(mesh.bindMatrix)
         .applyMatrix4(mesh.skeleton.boneInverses[mesh.skeleton.bones.indexOf(head)])
@@ -792,7 +832,8 @@ async function prepare() {
         lipPoint, breathe: guestBreath(scene,U.skyRatio),
         i,
         legs, toes:[model.getObjectByName("LeftToeBase"),model.getObjectByName("RightToeBase")],
-        arm, swingArms, restArms, hipsBone, spine, neck,
+        arm, swingArms, restArms, hipsBone, spine, neck, performArms,
+        awe:0, flinch:0, peer:0, delight:0, anger:0, hands:0,
         soles: legs.map(([, , foot]) => foot.getWorldPosition(new T.Vector3()).y),
         voice: speechMaterial(mesh, i),
         blink: mesh.userData.blink,
@@ -1182,6 +1223,13 @@ function plant([hip,knee,foot], target, forward, a, b, c, orientation) {
 }
 // Two short side steps into the gap, then hold both boots in cabin space
 // while the hips move back. Offsets are measured from the cushion center.
+// The oak top starts at 683 mm, leaving only ~145 mm between
+// the tucked cushion and its edge. Open a passage before stepping
+// sideways. Scoot back in only after both thighs clear the underside.
+const passage=[.272,.249]
+function chairPull(i,phase){
+  return passage[i]*sm(0,.155,phase)*(1-sm(.745,1,phase))
+}
 function chairSteps(g, phase) {
   const facing = g.body.getWorldQuaternion(ankleFrame)
   const forward = travelAxis.set(0,0,1).applyQuaternion(facing)
@@ -1197,8 +1245,12 @@ function chairSteps(g, phase) {
     const lift = sin(PI * first) + sin(PI * second)
     const lateral = g.side * (side ? -1 : 1)
     const z = g.anchor.z + (g.seat.z - g.anchor.z) * stride + lateral * 0.112
-    const reach = (g.i ? 0.28 : 0.31) + (lead ? 0.025 : -0.025)
-    const target = footGoal.set(g.seat.x - g.side * reach, g.p.y + g.soles[side] + 0.067 * lift, z).applyMatrix4(cabinFrame)
+    // Lift one boot at a time as the chair slides in. Keep the earlier
+    // sidesteps independent of the travelling cushion.
+    const scoot=lead?sm(.72,.89,phase):sm(.83,1,phase)
+    const reach=(g.i?.28:.31)+(lead?.025:-.025)-passage[g.i]*(1-scoot)
+    const height=g.p.y+g.soles[side]+.067*lift+.034*sin(PI*scoot)
+    const target=footGoal.set(g.seat.x-g.side*reach,height,z).applyMatrix4(cabinFrame)
     const blend = sm(0, 0.12, phase)
     target.lerp(c, 1 - blend)
     const sole=soleFrame.copy(facing).multiply(g.boots[side])
@@ -1262,7 +1314,8 @@ function leaveTable(g) {
 // Set one foot a little farther forward and let the knees open slightly.
 function sofaPose(g, phase) {
   const facing = g.body.getWorldQuaternion(ankleFrame)
-  const rest = sm(.38,.92,phase)
+  const rest = sm(.22,.67,phase)
+  const press=sm(.25,.58,phase)*(1-sm(.63,.94,phase))
   for(let index=0;index<2;index++){
     const sign = index ? -1 : 1
     const leg=g.legs[index]
@@ -1285,10 +1338,12 @@ function sofaPose(g, phase) {
     if (!rest) continue
     // Keep the seated clip's palm orientation, bringing each wrist down
     // onto the thigh as the torso settles against the backrest.
-    const arm = g.meal.arms[index].joints
+    const arm = g.performArms[index]
     readChain(arm)
-    target.set(sign * (g.i ? .144 : .181), (g.i ? .619 : .649) - (g.patio ? .11 : 0),
-      .116 + shift * .31).applyMatrix4(g.body.matrixWorld)
+    // Slide forward on the thighs under load, then let go as the
+    // legs extend. Keep the hand off the armrest of the deck chair.
+    target.set(sign * (g.i ? .144 : .171), (g.i ? .619 : .649) - (g.patio ? .094 : 0)+.079*press,
+      .116 + shift * .31+.153*press).applyMatrix4(g.body.matrixWorld)
     const pole = forward.set(.62 * sign,-.82,-.91).applyQuaternion(facing)
     if (rest < 1) pole.lerp(correction.subVectors(b,a).normalize(), 1-rest)
     plant(arm,target.lerp(c,1-rest),pole,a,b,c,bootFrame)
@@ -1296,6 +1351,144 @@ function sofaPose(g, phase) {
 }
 
 const toCabin=cabinFrame.clone().invert()
+// Story beats use the existing encounter clock. Advance even for a culled
+// actor so turning back to a guest never restarts a surprise or applause.
+function reactions(g,dt){
+  const i=g.i, santa=company?.[3]
+  if(!santa && !g.patio && !g.awe && !g.anger && !g.delight && !g.hands)return
+  const outside=mountainFace && g.patio && g.p.z>.22 && !g.rising
+  if(outside){
+    g.discovery??=clock+(i?.51:.18)
+    const age=clock-g.discovery
+    const seated=sm(.29,.85,g.settle)
+    if(seated>.5 && age>=0)g.inChairAt??=clock
+    const beat=clock-(g.inChairAt??clock)
+    // A second, smaller response when they can take in the full figure.
+    const startle=sm(0,.39,age)*(1-sm(.55,2.45,age))
+    const recognition=seated*sm(0,.46,beat)*(1-sm(.61,2.84,beat))
+    g.awe=min(1,sm(0,.42,age)*(.37+.18*seated)+.39*startle+.42*recognition)
+    g.flinch=min(1,startle+.68*recognition)
+    const glance=sm(1.36,1.88,beat)*(1-sm(2.52,3.15,beat))
+    g.peer=T.MathUtils.damp(g.peer,max(glance,
+      g.talking===(i?16:17)?.81:guests[1-i].talking!=null?.56:0),5,dt)
+  }else if(g.awe || g.flinch){
+    g.peer*=Math.exp(-dt*5)
+    g.awe*=Math.exp(-dt*4.1)
+    g.flinch*=Math.exp(-dt*6)
+    if(g.awe<.001)g.awe=g.flinch=g.peer=0
+  }
+  const dancing=santa && party.dancing()
+  if(dancing)g.danceAt??=clock
+  const age=clock-(g.danceAt??clock)
+  const watching=g.watch==='watch' && dancing
+  if(watching)g.watchAt??=clock
+  const reaction=santa?.entered && !santa.leaving && (i!==2 || g.p.y<.35)
+  if(reaction || g.delight || g.anger){
+    if(i===0){
+      // Even after the room quiets down, he remains visibly put out.
+      const anger=dancing ? .25+.69*sm(.7,12,age) :
+        g.danceAt!=null ? (g.farewell?.86:.54) : reaction?.12:0
+      g.anger=T.MathUtils.damp(g.anger,anger,2.4,dt)
+      if(!anger && g.anger<.001)g.anger=0
+    }else{
+      const joy=reaction ? dancing ? santa.action===2?1:.73:.24 : 0
+      g.delight=T.MathUtils.damp(g.delight,joy,joy?4.6:2.6,dt)
+      if(!joy && g.delight<.001)g.delight=0
+    }
+  }
+  if(watching || g.hands){
+    g.hands=T.MathUtils.damp(g.hands,watching?1:0,watching?4.8:7,dt)
+    if(g.hands<.001)g.hands=0
+  }
+}
+
+// Add torso movement before solving contact points. No root displacement
+// on the stairs or during a drink. The gait clock still drives both soles.
+function actingPose(g,t,stairs,inhale){
+  const i=g.i
+  if(g.awe){
+    const impulse=g.flinch*(.35+.65*t)
+    const shift=g.awe*t
+    const lean=i ? .073*shift-.065*impulse : -.098*shift-.116*impulse
+    g.spine.rotateX(lean)
+    g.chest.rotateX(.56*lean)
+    g.neck.rotateX(-.044*impulse)
+    g.head.rotateZ((i?.09:-.043)*shift)
+    g.chest.rotateY((i?-.051:.039)*impulse)
+    for(let j=0;j<2;j++)g.performArms[j][0].parent.rotateX((i?.064:.18)*impulse)
+  }
+  if(g.anger){
+    const strength=g.anger
+    const age=clock-(g.danceAt??clock)
+    const shake=sm(.55,.96,sin(1.55*age-.4))
+    const sigh=sm(.52,.99,sin(age*.99))*(1-g.voice.y)
+    const imbalance=stairs||g.tap ? 0 : strength*(1-t)*sin(1.78*clock+.39*sin(clock*2.7))
+    g.spine.rotateZ(.046*imbalance)
+    g.neck.rotateZ(-.021*imbalance)
+    g.chest.rotateX(strength*(.04+.063*sigh-.021*inhale))
+    g.head.rotateX(strength*(.067*sigh-.042))
+    g.head.rotateY(strength*.115*shake*sin(10*age))
+    g.head.rotateZ(-.037*strength)
+    for(let j=0;j<2;j++)g.performArms[j][0].parent.rotateX(.085*strength*(1-sigh))
+  }else if(g.delight){
+    const joy=g.delight, boy=i===2
+    const beat=clock*(boy?9.6:8.1)+.38*sin(clock*2.1)
+    const laugh=joy*sm(-.25,.88,sin(clock*2.4+i))
+    g.chest.rotateX(.031*laugh*sin(beat*1.7)-.037*joy)
+    g.head.rotateX(-.05*laugh+.023*joy*cos(beat))
+    g.head.rotateZ(joy*(boy?-.043:.057)*sin(1.77*clock))
+    if(boy && g.hands){
+      const bounce=g.hands*joy*(.5-.5*cos(beat))*sm(-.53,.47,sin(clock*2.25))
+      g.model.position.y-=.042*bounce
+      g.spine.rotateX(.079*bounce)
+    }
+  }
+}
+
+// Both wrists use the same analytic chain solver as dining. Targets
+// describe the wrist, not the fingertips. +Y runs along the fingers and
+// +Z through the palm. Keep the crossed forearms at different heights.
+const palmX=new T.Vector3(), palmY=new T.Vector3(), palmZ=new T.Vector3()
+function gestureHands(g,detail){
+  const boy=g.i===2, man=g.i===0
+  const beat=clock-g.watchAt
+  const cycle=beat%(man?7.7:boy?3.95:5.76)
+  const toss=man?sm(.04,.4,cycle)*(1-sm(.67,1.09,cycle)):0
+  const fold=man?sm(1.11,2.04,cycle)*(1-sm(6.85,7.68,cycle)):0
+  const applause=man?0:sm(.13,.74,cycle)*(1-sm(boy?2.34:2.0,boy?2.96:2.63,cycle))
+  if(toss+fold+applause<.001)return
+  const facing=g.body.getWorldQuaternion(ankleFrame)
+  const wave=.5+.5*cos((cycle-.76)*(boy?18.38:14.2)+.19*sin(beat*3))
+  for(let j=0;j<2;j++){
+    const sign=j?-1:1, arm=g.performArms[j]
+    const weight=detail*g.hands*(man?fold+(j?toss:0):applause)
+    if(weight<.001)continue
+    readChain(arm)
+    if(!man){
+      footGoal.set(sign*((boy?.0665:.068)+(boy?.089:.108)*wave),boy?.808:1.103,
+        (boy?.235:.328)+.016*sin(beat*4.36))
+      palmY.set(-sign*.075,.85,.52)
+      palmZ.set(-sign,0,0)
+    }else if(toss>.001){
+      footGoal.set(-.284,1.137+.124*toss,.392)
+      palmY.set(-.22,.62,.73)
+      palmZ.set(.64,.48,-.4)
+    }else{
+      footGoal.set(-sign*.111,1.151+.058*sign,.279+.024*sign)
+      palmY.set(-sign,.19,-.21)
+      palmZ.set(0,-.45,-1)
+    }
+    const target=footGoal.applyMatrix4(g.body.matrixWorld).lerp(ankle,1-weight)
+    palmY.normalize()
+    palmX.crossVectors(palmY,palmZ).normalize()
+    palmZ.crossVectors(palmX,palmY)
+    soleFrame.setFromRotationMatrix(ikFrame.makeBasis(palmX,palmY,palmZ)).premultiply(facing)
+    const pole=travelAxis.set(.77*sign,-1,-.39).applyQuaternion(facing)
+    pole.lerp(correction.subVectors(legB,legA).normalize(),1-weight)
+    plant(arm,target,pole,legA,legB,ankle,bootFrame.slerp(soleFrame,weight))
+  }
+}
+
 function update(g, dt, player, h, slide, cat, robot) {
   if (g.meal?.departed && !g.returning && !g.lounge && !g.settle) leaveTable(g)
   if(!g.watch && g.rising && !g.settle){
@@ -1313,6 +1506,7 @@ function update(g, dt, player, h, slide, cat, robot) {
     if (clock < 1.65 * i || nearPlayer(p) || familyBlocks(p, p.y)) return
     g.active = true
   }
+  if(!g.santa)reactions(g,dt)
   const travelBefore=g.travel
   let next = g.route[0]
   if (next && distance(next, p) < (g.route.length === 1 ? 0.035 : g.inside ? 0.081 : 0.19)) {
@@ -1328,6 +1522,15 @@ function update(g, dt, player, h, slide, cat, robot) {
   const watchingNow=atA9||g.watch==='watch'||(g.watch==='approach'&&!next)
   const adult = i<2
   const guest = !g.santa
+  let blockedChair=false
+  // On return from the patio the meal stays marked departed until seated.
+  const standingUp = g.riseAt != null || (g.meal?.departed && !g.returning)
+  if(guest && adult && !g.lounge && !next && !g.leaving && !watchingNow &&
+     (standingUp ? g.settle>.745 : g.settle<.155)){
+    const sweep=correction.set(seat.x+g.side*(passage[i]+.025),0,seat.z)
+    blockedChair=nearPlayer(sweep) || (cat && cat.y<.65 && distance(cat,sweep)<.43) ||
+      (robot && distance(robot,sweep)<.41)
+  }
   const anticipation = guest ? (i===2?.39:.48)+.21*g.speed : .6
   const heading = atA9 ? PI/2 : g.farewell && g.leaving && !next ? g.yaw : watchingNow ? atan2(1.28-p.x,-1.12-p.z) : g.santa && !next ? (g.leaving?0:-PI/2) : next ? bearing(g, stair || porch ? 0.32 : anticipation) : (g.patio ? g.chairYaw : g.lounge ? -PI / 2 : i === 2 ? .43 : -g.side * PI / 2)
   const delta = wrap(heading - g.yaw)
@@ -1338,7 +1541,8 @@ function update(g, dt, player, h, slide, cat, robot) {
   g.lead = T.MathUtils.damp(g.lead, clamp(delta, -0.6, 0.6), 9, dt)
   if (next) {
     const basePace = stair ? 0.72 : porch ? 0.9 : g.farewell ? (p.z>0 ? 1.26 : i===2 ? 1.38 : .99) : i===0 ? 1.32 : i===1 ? 1.26 : i===2 ? 1.14 : 1.245
-    const pace = adult ? basePace*1.17 : basePace
+    const hesitant=i===0 && g.anger && g.watch==='return' && p.x < -5.1
+    const pace = adult ? basePace*1.17*(hesitant?1-g.anger*(.032+.025*sin(clock*2.43)):1) : basePace
     const steering = g.bypass ? atan2(next.x-p.x,next.z-p.z) : bearing(g, min(gap * 1.5, stair || porch ? 0.085 : g.inside ? 0.132 : 0.32))
     const bend = abs(wrap(heading - steering))
     const turn = 1 - 0.39 * sm(0.18, 1.2, bend) - 0.35 * sm(0.45, 1.55, abs(delta))
@@ -1431,7 +1635,7 @@ function update(g, dt, player, h, slide, cat, robot) {
     const clear=!nearPlayer(g.anchor) && !(cat && abs(cat.y-p.y)<.65 && distance(cat,g.anchor)<.47)
       && !(robot && distance(robot,g.anchor)<.43)
       && !guests.some(other=>other!==g && other.active && abs(other.p.y-p.y)<1 && distance(other.p,g.anchor)<.62)
-    if(clock>=g.riseAt && clear && dt>0){
+    if(clock>=g.riseAt && clear && !blockedChair && dt>0){
       if(!g.rising){
         g.rising=true
         if(i===1 && !g.patio && !g.watch)exchange([g],15)
@@ -1446,7 +1650,7 @@ function update(g, dt, player, h, slide, cat, robot) {
       !(cat && abs(cat.y-p.y)<.65 && distance(cat,g.anchor)<.47) &&
       !(robot && distance(robot,g.anchor)<.43) &&
       !guests.some(other => other!==g && other.active && abs(other.p.y-p.y)<1 && distance(other.p,g.anchor)<.6)
-    if (clock >= g.departAt && clear) {
+    if (clock >= g.departAt && clear && !blockedChair) {
       // The first clear aisle starts the shared departure, even if the
       // other adult is still waiting. Never gate movement on audio.
       if (dialogueStage === 6 && dt > 0) {
@@ -1465,12 +1669,21 @@ function update(g, dt, player, h, slide, cat, robot) {
     const occupied = nearPlayer(seat) ||
       (cat && abs(cat.y - p.y) < .65 && distance(cat, seat) < .43) ||
       (robot && p.y < .7 && distance(robot, seat) < .41)
-    if (abs(delta) < 0.15 && !occupied && (g.settle > .46 ||
+    if (abs(delta) < 0.15 && !occupied && !blockedChair && (g.settle > .46 ||
         !nearPlayer({x:(g.anchor.x+seat.x)/2, y:p.y, z:(g.anchor.z+seat.z)/2})))
       g.settle = min(1, g.settle + dt * (g.lounge ? (i ? .47 : .51) : i === 2 ? 0.74 : i === 0 ? 0.39 : 0.315))
     const t = g.settle * g.settle * (3 - 2 * g.settle)
     p.lerpVectors(g.anchor, seat, g.lounge ? sm(.09,.86,g.settle) : i === 2 ? t : sm(0.035, 0.455, g.settle))
     p.y = g.anchor.y
+  }
+  if(adult && !g.santa){
+    const pull=g.lounge ? 0 : chairPull(i,g.settle)
+    if(g.pull!==pull){
+      places[guestSeats[i]].pull?.(pull)
+      g.pull=pull
+    }
+    if(g.lounge && !g.patio && U.seatPressure)
+      U.seatPressure.value.setComponent(i,sm(.66,.91,g.settle))
   }
   if(g.leaving && p.z>=0)g.inside=false
   if(g.santa){
@@ -1557,8 +1770,12 @@ function update(g, dt, player, h, slide, cat, robot) {
   if (dining) {
     const align = sm(0.035, 0.455, phase)
     const cushion = sm(0.8, 0.87, phase) * (1 - sm(0.87, 0.98, phase))
-    g.model.position.z += (g.i ? 0.235 : 0.26) * align * (1 - t)
-    g.model.position.y -= 0.027 * brace + 0.012 * cushion + 0.016 * sin(phase * PI * 9) ** 2 * (1 - align)
+    const open=passage[i]
+    g.model.position.z+=((g.i?.235:.26)-open)*align*(1-t)-g.pull*t
+    g.model.position.z+=(i?.012:.042)*t
+    g.hipsBone.rotateY(g.side*.054*brace)
+    g.spine.rotateX(.055*t)
+    g.model.position.y += (i?.011:.006)*t - 0.027 * brace - 0.006 * cushion - 0.016 * sin(phase * PI * 9) ** 2 * (1 - align)
     // Transfer weight onto each supporting leg before lowering onto the seat.
     const sway = (i ? -1 : 1) * sin(phase * PI * 9) * sm(0,.06,phase) * (1-sm(.35,.49,phase))
     g.model.position.x = .022 * sway
@@ -1569,15 +1786,22 @@ function update(g, dt, player, h, slide, cat, robot) {
       const rise = sm(.55,.83,phase) * (1-sm(.83,1,phase))
       g.spine.rotateX(.25*rise)
       g.head.rotateX(-.11*rise)
-      g.model.position.z += .046*rise
+      g.model.position.z += .024*rise
     }
     chairSteps(g, phase)
   } else if (g.lounge && phase) {
-    const lean = sm(.04,.38,phase) * (1-sm(.48,.9,phase))
+    const lean = sm(.035,.4,phase) * (1-sm(.51,.94,phase))
+    const support = sm(.66,.91,phase)
+    const load = (i?-.014:.018)*lean
+    g.model.position.x+=load
+    g.hipsBone.rotateZ(.93*load)
+    g.spine.rotateZ(-1.75*load)
+    g.hipsBone.rotateY((i?-.044:.039)*lean)
+    if(!g.patio)g.model.position.y+=.01*t-.016*support
     const settle = sm(.72,.86,phase) * (1-sm(.86,1,phase))
     g.model.position.y -= .045*lean + .014*settle
-    g.model.position.z += .05*lean
-    g.spine.rotateX((g.rising?.345:.29)*lean - .095*t)
+    g.model.position.z += (g.rising?.086:.061)*lean
+    g.spine.rotateX((g.rising?.39:.315)*lean - .095*t)
     g.chest.rotateX(.16*lean)
     g.head.rotateX(-.19*lean + .055*t)
   }
@@ -1634,6 +1858,7 @@ function update(g, dt, player, h, slide, cat, robot) {
     g.swingArms[0].rotateZ(-.05*fold)
     g.swingArms[1].rotateZ(.05*fold)
   }
+  if(g.awe || g.delight || g.anger)actingPose(g,t,stair||porch,inhale)
   if (stair || porch) climb(g, stair)
   else if (!phase && d < 10) groundStride(g,d)
   if(strike>=0)printBoot(g,strike,toCabin,U.tm.value)
@@ -1746,7 +1971,7 @@ function update(g, dt, player, h, slide, cat, robot) {
   if (g.lounge && t) {
     const ease = sm(.25,.91,phase), side = i ? 1 : -1
     g.chest.rotateZ(.028 * ease * sin(u * .41))
-    g.head.rotateY(side * .34 * glance * ease)
+    if(!g.patio)g.head.rotateY(side * .34 * glance * ease)
     g.head.rotateZ(.035 * ease * sin(u * .53))
   }
   if(g.patio && t){
@@ -1756,7 +1981,8 @@ function update(g, dt, player, h, slide, cat, robot) {
     const yaw=wrap(atan2(partner.p.x-p.x,partner.p.z-p.z)-g.yaw)
     const attention=clamp(yaw,-1.05,1.05)*(speaking ? 1 : listening ? .76 : 0)
     g.patioLook=T.MathUtils.damp(g.patioLook||0,attention,4.5,step)
-    const focus=g.patioLook*t
+    const focus=g.patioLook*t*(1-sm(0,.21,g.awe))
+    g.chest.rotateY(clamp(yaw,-1,1)*.22*g.peer*t)
     g.head.rotateY(.74*focus)
     g.chest.rotateY(.26*focus)
     g.head.rotateZ(.037*focus*sin(u*2.1))
@@ -1767,6 +1993,21 @@ function update(g, dt, player, h, slide, cat, robot) {
   }
   attentionPose(g,step,t,watchingNow,stair||porch,dialogueTarget)
   if (g.lounge && phase) sofaPose(g,phase)
+  if(dining && phase<.96 && phase>.18){
+    // Bring the palms forward over the knees during weight transfer,
+    // then hand control back to the authored idle and cutlery tracks.
+    const load=sm(.18,.54,phase)*(1-sm(.76,.96,phase))
+    const facing=g.body.getWorldQuaternion(ankleFrame)
+    for(let j=0;j<2;j++){
+      const sign=j?-1:1,arm=g.performArms[j]
+      readChain(arm)
+      const wrist=footGoal.set(.211*sign,(i?.719:.753)+.14*(1-t),
+        .156-.26*t).applyMatrix4(g.body.matrixWorld).lerp(ankle,1-load)
+      const pole=travelAxis.set(.72*sign,-.92,-.66).applyQuaternion(facing)
+      pole.lerp(correction.subVectors(legB,legA).normalize(),1-load)
+      plant(arm,wrist,pole,legA,legB,ankle,bootFrame)
+    }
+  }
   // Follow actual playback, not the time the exchange entered the queue.
   const speakingAtLanding = g.watch !== 'return' && (g.talking === 23 || g.talking === 24)
   if (speakingAtLanding || g.landingLook || g.landingPitch) {
@@ -1802,6 +2043,7 @@ function update(g, dt, player, h, slide, cat, robot) {
     const palm=body.getWorldQuaternion(new T.Quaternion()).multiply(new T.Quaternion().setFromEuler(new T.Euler(PI/2,0,0)))
     plant(arm,c.clone().lerp(wrist,reach),pole,a,b,c,q.slerp(palm,reach))
   }
+  if(g.hands && !g.tap && d<13)gestureHands(g,1-sm(9,13,d))
   if(watchingNow){
     g.head.rotateY(.053*sin(u*.89)*g.rest)
     g.head.rotateX((.033+.024*sin(u*2.5))*g.rest)
@@ -2007,7 +2249,13 @@ export function advanceFamily(dt, player, h, slide, cat, robot) {
   return (company||guests).some((g) => g.active && abs(g.p.z) < 1.9 && abs(g.p.x) < 1.5)
 }
 
+function releaseSeats(){
+  mountainFace=null
+  U.seatPressure?.value.set(0,0)
+  for(const id of guestSeats)places[id].pull?.(0)
+}
 export function endVisit(){
+  releaseSeats()
   titleAnimation?.cancel()
   titleAnimation=undefined
   party.dispose()
@@ -2025,6 +2273,7 @@ export function endVisit(){
   guests=guests?.map(g=>({...g}))
 }
 export function resetFamily(){
+  releaseSeats()
   titleAnimation?.cancel()
   titleAnimation=undefined
   party.dispose()
@@ -2056,6 +2305,7 @@ export function resetFamily(){
     g.voice.art.setScalar(0)
     g.voice.seconds=0
     g.mesh.userData.muscles.setScalar(0)
+    g.mesh.userData.affect.value.setScalar(0)
     g.voice.setScalar(0)
     g.mesh.userData.gaze.value.set(0,0)
     g.mesh.userData.convergence.value=0

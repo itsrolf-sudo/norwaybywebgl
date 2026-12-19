@@ -146,6 +146,15 @@ export function poseSanta(g, dt, clock, frustum) {
       sole = Math.min(sole, mesh.getVertexPosition(id, contact).y)
     model.position.y = -sole
   }
+  if(g.entered && !g.leaving){
+    // Sample once per mixer pose. All three viewers share the same target.
+    // During spins the support solve has already evaluated the skeleton.
+    g.eyePosition??=new T.Vector3()
+    if(g.action){
+      g.eyePosition.setFromMatrixPosition(g.head.matrixWorld)
+      g.eyePosition.y+=model.position.y
+    }else g.head.getWorldPosition(g.eyePosition)
+  }
   g.poseVersion++
   voicePose(g)
 }

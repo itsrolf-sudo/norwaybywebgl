@@ -11,6 +11,11 @@ import { camera, gl, scene, U } from './main.js'
 // Aligned with the gap beneath the mountain saddle from the patio. Coordinates are
 // in world space, independent of the rotated cabin and its collision grid.
 const origin = new T.Vector3(-41.61559, -11.25, 21.14802)
+// Retain a world-space reference even when the player looks away and
+// the troll mixer is culled. The guests can still see the mountain.
+const facePoint = origin.clone().add(new T.Vector3(0,19,0))
+let revealed=false
+export function gazeTarget(){return revealed && spawnTime!==undefined && retreatAt===undefined ? facePoint : null}
 const size = 11.39
 const center = origin.clone().add(new T.Vector3(0, .925 * size, 0))
 const bounds = new T.Sphere(center, 15.6)
@@ -277,7 +282,14 @@ async function prepare(){
     }
     model.visible=visible
     if(bending||!visible)breath.update(0,false)
-    if(!visible){last=-Infinity;return}
+    if(!visible){
+      // The head transform is stale when culled. Follow the same root
+      // trajectory with the measured standing height until it is posed.
+      facePoint.copy(bending?crouchBounds.center:center)
+      facePoint.y+=8.45
+      last=-Infinity
+      return
+    }
     const next=camera.position.distanceTo(center)>(far?72:80)
     if(elapsed-last<1/(next?15:30)&&far===next){
       if(!bending)breath.update(elapsed,true)
@@ -295,6 +307,7 @@ async function prepare(){
     lens.updateMatrixWorld()
     U.trollMatrix.value.multiplyMatrices(lens.projectionMatrix,lens.matrixWorldInverse)
     model.updateMatrixWorld(true)
+    facePoint.set(.007,.025,.41).applyMatrix4(joints[12].bone.matrixWorld)
     breath.vapor.visible=false
     cast()
     if(!bending)breath.update(elapsed,true)
@@ -349,6 +362,7 @@ export function encounter(time,guests){
   const elapsed=time-spawnTime
   // Only reverse the crouch pose. Idle animation and the mixer clock
   // keep advancing normally through the transition.
+  revealed=elapsed>crouchDuration-3.2
   const strength=T.MathUtils.smoothstep(elapsed,3,crouchDuration)
   mountainBreath(center,U.exterior.value?strength:0)
   if(elapsed<crouchDuration)return actor(elapsed,false,crouchDuration-elapsed)
@@ -363,6 +377,7 @@ export function resetEncounter(){
   crossed=false
 }
 export function endNight(){
+  revealed=false
   mountainBreath(null,0)
   actor?.(0,false)
   U.trollFade.value=0

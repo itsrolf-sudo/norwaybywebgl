@@ -107,7 +107,7 @@ for(const g of guests){
  g.p.copy(g.seat);g.p.y=g.anchor.y
  if(g.i!==2){
   g.returning=true
-  g.meal={arms:[null,{joints:["RightArm","RightForeArm","RightHand"].map(n=>g.model.getObjectByName(n))}],done:true,wineOnly:true,spine:g.model.getObjectByName('Spine'),morsel:new T.Mesh()}
+  g.meal={arms:g.performArms.map(joints=>({joints})),done:true,wineOnly:true,spine:g.model.getObjectByName('Spine'),morsel:new T.Mesh()}
  }
 }
 // Check the layered pose on the actual rigs during walking, standing, stairs,
@@ -121,6 +121,78 @@ function assertGuestPose(g) {
  for(const {bone} of g.pose){
    assert(abs(bone.quaternion.lengthSq()-1)<.00025, 'Invalid joint '+g.i+' '+bone.name)
  }
+}
+if(scenario.seats){
+ const player=point(12,-.2),v=new T.Vector3(),frame=new T.Matrix4()
+ frustum.intersectsSphere=()=>true
+ U.seatPressure={value:new T.Vector2()}
+ for(const g of guests.slice(0,2)){
+   const m=g.mesh
+   const ids=[...new Set(g.high.index.array)]
+   g.yaw=-g.side*PI/2
+   camera.position.copy(world(-6.95,1.21,-2.87))
+   // Sample the rendered skin including clothing, not just bone endpoints.
+   for(const reverse of [false,true]){
+     g.rising=reverse
+     g.watch=reverse?'react':null
+     g.riseAt=reverse?0:null
+     g.travel=reverse?.67:.16
+     for(let k=0;k<=32;k++){
+       g.settle=reverse?1-k/32:k/32
+       g.p.lerpVectors(g.anchor,g.seat,sm(.035,.455,g.settle))
+       g.p.y=g.anchor.y
+       clock+=.081
+       g.elapsed=.081
+       update(g,0,player,0,1)
+       assertGuestPose(g)
+       g.body.updateWorldMatrix(true,true)
+       frame.multiplyMatrices(toCabin,m.matrixWorld)
+       for(const id of ids){
+         m.getVertexPosition(id,v).applyMatrix4(frame)
+         if(v.y<.683 || v.y>.786 || abs(v.z+5.178)>1.484)continue
+         if(abs(v.x+6.943)<.5475)assert.fail('Table intersection '+[g.i,k,reverse,id,...v.toArray()])
+       }
+     }
+   }
+   g.rising=false
+   g.watch=g.riseAt=null
+   g.lounge=true
+   g.seat=point(2.24,g.i?-4.08:-2.88,.455)
+   g.anchor=point(1.6,g.seat.z)
+   g.yaw=-PI/2
+   for(let k=0;k<=60;k++){
+     g.settle=1-abs(30-k)/30
+     g.elapsed=.07
+     update(g,0,player,0,1)
+     assertGuestPose(g)
+     if(k%30===0)assert.equal(U.seatPressure.value.getComponent(g.i),k===30?1:0)
+   }
+ }
+ const target=new T.Vector3(-41,8,21)
+ partyProgress(false,false,target)
+ camera.position.copy(world(-2,1.5,3))
+ for(const g of guests.slice(0,2)){
+   g.patio=true
+   g.chairYaw=g.yaw=g.i?-.732:-1.189
+   g.seat=point(g.i?-3.19:-1.83,g.i?1.32:2.08,.34)
+   g.p.copy(g.seat);g.p.y=0
+   g.settle=1
+   g.anchor=g.p.clone()
+ }
+ for(let k=0;k<60;k++){
+   clock+=1/60
+   for(const g of guests.slice(0,2))update(g,1/60,player,0,1)
+   if(k===22)assert(guests[0].awe>0 && guests[1].awe===0)
+ }
+ for(const g of guests.slice(0,2)){
+   assertGuestPose(g)
+   assert(g.lookPoint.distanceTo(target)<.001 && g.mesh.userData.expression.value.z<0)
+ }
+ assert(guests[1].mesh.userData.affect.value.x>.1)
+ resetFamily()
+ assert(guests.every(g=>!g.awe && !g.hands && !g.anger && !g.delight))
+ console.log('Dining skin clearance, sofa loading, staggered mountain gaze and recovery passed')
+ return
 }
 if(scenario.eyes){
  // Use the real head bind transforms and clips, with all actors forced into
@@ -193,6 +265,7 @@ if(scenario.eyes){
 const dt=scenario.dt,player=point(-2.7,-.65)
 camera.position.copy(world(player.x,1.65,player.z))
 camera.lookAt(world(1,1,-1))
+const reactionsSeen=[0,0,0]
 let slide=0,start,off=false,watched=false,closest=10
 partyProgress(true,false)
 await scenario.ready
@@ -224,7 +297,10 @@ for(let frame=0;frame<140/dt;frame++){
    assert(finger.distanceTo(world(4,1.20,-.92))<.07)
  }
  if(scenario.exitBlock && now==='LEAVING')player.set(3.7,0,5)
- if(party.dancing())start??=clock
+ if(party.dancing()){
+   start??=clock
+   for(const g of guests)reactionsSeen[g.i]=max(reactionsSeen[g.i],g.hands*(g.i?g.delight:g.anger))
+ }
  if(guests.every(g=>g.watch==='watch'||g.watch==='speaker'))watched=true
  const actors=movingFamily()
  if((scenario.duration===38 && party.dancing()) || (now==='LEAVING' && actors[3]?.blend<1)){
@@ -263,6 +339,8 @@ if(scenario.duration<9 || scenario.early)assert(!events.some(e=>e[1]===23))
 if(party.exited)assert.deepEqual(events.filter(e=>e[1]===32).map(e=>e[2]),[[0,1]])
 if(scenario.duration>24){
  assert(watched && !off)
+ assert(reactionsSeen.every(v=>v>.5),String(reactionsSeen))
+ assert(guests[0].anger>.4 && guests.every(g=>g.hands<.01))
  assert.equal(speakerStops,1)
  assert(!speakerOn && !party.locked)
  const cue=events.find(e=>e[1]===35)
@@ -314,6 +392,7 @@ assert.equal(party.state,'WAITING_FOR_TROLL')
 `,
 )
 for (const scenario of [
+  {seats:true},
   {dt:1/60,eyes:true},
   {dt:1/30,on:true,sleep:true},
   { dt: 1 / 30, on: true, duration: 1 },

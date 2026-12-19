@@ -40,7 +40,7 @@ const gl={compileAsync:async()=>{},getRenderTarget(){},setRenderTarget(){},rende
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(46,2,.055,16500)
 const code=fs.readFileSync('troll.js','utf8').replace(/^import .*$/gm,'').replaceAll('export ','')
 const test=new Function('T','U','camera','scene','gl','MeshoptDecoder','GLTFLoader','KTX2Loader','fetch',
-  'const trackHeight=(x,z)=>-12+.2*(x+41),mountainBreath=()=>{},trollShadow="",resources={};'+code+';return {hasSpawned,readyForSanta,hasDeparted,encounter,resetEncounter,center,ready:()=>pending}')(
+  'const trackHeight=(x,z)=>-12+.2*(x+41),mountainBreath=()=>{},trollShadow="",resources={};'+code+';return {gazeTarget,hasSpawned,readyForSanta,hasDeparted,encounter,resetEncounter,center,ready:()=>pending}')(
   T,U,camera,scene,gl,MeshoptDecoder,Loader,Basis,async()=>new Response(lod))
 function tick(t,phase,face=true,guests){
   U.dusk.value=phase
@@ -92,6 +92,7 @@ for(let cycle=0;cycle<3;cycle++){
   }
   tick(32.8,1)
   assert(model.position.y>low+26)
+  assert(test.gazeTarget().distanceTo(model.getObjectByName("Head").getWorldPosition(new T.Vector3()))<6)
   assert(bent.angleTo(model.getObjectByName('LeftLeg').quaternion)>.9)
   assert.equal(mesh.geometry.index.count,41816*3)
   assert(vapor.visible && vapor.count===9)
@@ -100,6 +101,7 @@ for(let cycle=0;cycle<3;cycle++){
   const n=draws
   tick(33,1,false)
   assert(test.hasSpawned())
+  assert(test.gazeTarget().y>0)
   assert(!vapor.visible&&!model.visible&&draws===n&&U.trollFade.value===0)
   camera.position.z=test.center.z-90
   tick(36,1)
@@ -135,6 +137,7 @@ for(let cycle=0;cycle<3;cycle++){
   assert(model.position.y<start-26 && draws>before)
   tick(126.61,1,true,pair)
   assert(test.hasDeparted()&&!model.visible)
+  assert.equal(test.gazeTarget(),null)
   assert(!test.readyForSanta(128.60))
   assert(test.readyForSanta(128.62))
   const end=draws

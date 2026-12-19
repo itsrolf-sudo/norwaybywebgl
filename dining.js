@@ -1,5 +1,6 @@
 import * as T from 'three'
-import { Batch, cabinFrame, surface } from './geo.js'
+import { places, guestSeats } from './seating.js'
+import { Batch, cabinFrame, surface, obstacles } from './geo.js'
 
 // Sweep rounded sections along each member. The second texture coordinate
 // follows the fibre even where a rear stile bends into the crest.
@@ -163,6 +164,22 @@ export function installDining(mesh, placements) {
       .clone()
       .multiply(new T.Matrix4().makeRotationY((-s * Math.PI) / 2).setPosition(x, 0.02, z))
     chairs.setMatrixAt(index, m)
+    // Only the two guest chairs move. Translate along the chair's own
+    // rearward axis and move its collision bounds with the same offset.
+    const place=guestSeats.map(id=>places[id]).find(p=>p.side===s && Math.abs(z+5.128-p.row*.941)<.001)
+    if(place){
+      const bounds=obstacles.find(b=>b.x===x && b.z===z && b.w===.287)
+      const home=m.clone()
+      let current=0
+      place.pull=offset=>{
+        if(current===offset)return
+        current=offset
+        m.makeTranslation(0,0,-offset).premultiply(home)
+        chairs.setMatrixAt(index,m)
+        chairs.instanceMatrix.needsUpdate=true
+        if(bounds)bounds.x=x+s*offset
+      }
+    }
     const data = new Uint8Array(4 * position.count)
     const P = src.position.array,
       N = src.normal.array,
@@ -214,6 +231,8 @@ export function installDining(mesh, placements) {
     }
     g.setAttribute('seatLight' + index, new T.BufferAttribute(data, 4, true))
   })
+  chairs.computeBoundingSphere()
+  chairs.boundingSphere.radius+=.3
   chairs.renderOrder = mesh.renderOrder
   mesh.parent.add(chairs)
 }

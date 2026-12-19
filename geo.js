@@ -237,6 +237,7 @@ vec2 dishLight(int state){
   return texelFetch(biteLighting,ivec2(gl_VertexID%1556,(state-1)*2+gl_VertexID/1556),0).rg;
 }
 #endif
+uniform vec2 seatPressure;
 uniform vec3 tapAngles;
 uniform float flushPress;
 #ifdef DINING
@@ -290,6 +291,13 @@ void main(){
  casePoint=vec3(1.19-home.x,position.y+.0015,-10.40-home.y)/1.2;
  #endif
  #ifdef LODGE
+ // The two occupied zones on the channel-stitched green cushion.
+ if(surface.w==43. && w.y>.35 && w.y<.49){
+   vec2 sofa=mat2(.924909,-.380188,.380188,.924909)*(w.xz-vec2(6.32,-19.6));
+   vec2 dz=sofa.y+vec2(2.88,4.08);
+   vec2 load=1.-smoothstep(vec2(.09),vec2(.36),abs(dz));
+   w.y-=.016*dot(load,seatPressure)*(1.-smoothstep(.12,.31,abs(sofa.x-2.245)))*smoothstep(.35,.44,w.y);
+ }
  // Pom-pom, cord and bell share one pendulum pivot in scratcher space.
  if(surface.w==132. || surface.w==133.){
    float swing=.057*sin(tm*6.9+.22*sin(tm*.95))+.021*sin(tm*5.83);

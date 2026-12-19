@@ -90,6 +90,7 @@ add({
   pigTaken: 0, loafTaken: 0, lunchBase: V(.316,3.581,-7.838),
   robotPose: V(.59,-10.55,1),
   roomLights: new T.Vector2(1, 1), // Living room, kitchen
+  seatPressure: new T.Vector2(),
   tapAngles: V(0,0,0),
   // Cabin-local sliding offsets, fridge hinge axes and appliance travel.
   doorPose: new T.Vector4(0,1,0,-10.9),
@@ -314,7 +315,7 @@ function draw(t, previewPhase = false) {
     weatherDirty = false
   }
   if(!morning)nightVisitor?.encounter(t, explorer.movingFamily())
-  if(!morning && nightVisitor) explorer.partyProgress(nightVisitor.hasSpawned(),nightVisitor.readyForSanta(t))
+  if(!morning && nightVisitor) explorer.partyProgress(nightVisitor.hasSpawned(),nightVisitor.readyForSanta(t),nightVisitor.gazeTarget())
   updateDeer?.(t,!morning && nightVisitor?.hasSpawned())
   renderGuestShadows(gl,U,camera,software || scale<.85 || navigator.maxTouchPoints>0)
   gl.setRenderTarget(img)
