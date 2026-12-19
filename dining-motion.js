@@ -105,6 +105,8 @@ export function startDining(g) {
   const frame = new T.Matrix4().makeRotationY(-g.side*Math.PI/2)
     .setPosition(g.seat.x,0,g.seat.z).premultiply(cabinFrame)
   const m = (g.meal = {
+    plateCenter:new T.Vector3(0,.821,g.i?.589:.593),
+    glassCenter:new T.Vector3(-.211,.786,g.i?.722:.726),
     frame,inverse:frame.clone().invert(),rotation:new T.Quaternion().setFromRotationMatrix(frame),
     tools:[shadowMesh(parts.fork.caster),shadowMesh(parts.knife.caster)],
     glass:[shadowMesh(wineCaster(place))],
@@ -266,16 +268,19 @@ export function dine(g, dt, plant, restHands) {
   const side=(m.food===1 || m.food===4?-1:1)*(i?-1:1)
   const chew=sip?0:windowed(3.54,3.76,4.48+m.rhythm,5.1+.5*m.rhythm)
   const phase=(t-first)*(2*Math.PI/(second-first))
-  const cycle=phase+(.18+.72*m.rhythm)*Math.sin(phase)
+  // Slow into the two contact points and vary the recovery by side.
+  // These terms vanish at each sound cue, including sped-up meals.
+  const cycle=phase+(.18+.72*m.rhythm)*Math.sin(phase)+
+    (i?.093:-.076)*(1-Math.cos(phase))
   const grind=.5-.5*Math.cos(cycle)
   const jaw=chew*grind*(1-.26*ramp(4.24,4.9))
   const load=sip?0:windowed(1.54,1.85,2.31,2.59)
   const release=sip?.63*windowed(3.84,4.52,5.19,5.93):windowed(4.15,4.71,5.39,6.08)
-  m.taste=release
+  m.taste=release*(.79+.21*Math.cos(m.food*2.3+i+.42*m.wine))
   // Compress the working cheek on contact and transfer the load to
   // the other side on the next stroke. Keep the two sound markers.
   const working=Math.cos(phase*.5)
-  m.cheek=side*chew*(.79*Math.sin(cycle)+.29*working*(1-grind))
+  m.cheek=side*chew*(.77*Math.sin(cycle)+.42*working*(1-grind))
   m.pressure=chew*(.31+.64*(1-grind))
   m.swallow=swallow
   // Lead with the trunk. Keep the pelvis planted and the knife within reach.
@@ -326,7 +331,7 @@ export function dine(g, dt, plant, restHands) {
     if (prev < at && t >= at) tableSound(g.head.getWorldPosition(V()), kind)
   }
   if (sip) {
-    const base=origin.set(-.211,.786,i?.722:.726)
+    const base=m.glassCenter
     const yaw=Math.atan2(facing.x,facing.z)*raise
     q.setFromAxisAngle(up,yaw).multiply(turn.setFromAxisAngle(xAxis,-angle))
     pos.copy(base)
@@ -352,7 +357,7 @@ export function dine(g, dt, plant, restHands) {
     const transfer=ramp(2.28+m.rhythm,portion===4?3.52:2.78)
     portions.setComponent(i,Math.max(0,1-(m.food+transfer*portion)/foodUnits))
     const [x,z,color]=menu[m.food]
-    const center=i?.589:.593
+    const center=m.plateCenter.z
     const saw=(t-1.65)*(i ? 12.6 : 13.4)+m.rhythm
     const scoop=windowed(2.04+m.rhythm,2.39+m.rhythm,2.55,2.94)
     const cutX=x+m.offset*.32

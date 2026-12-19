@@ -153,14 +153,17 @@ export function poseMouth(mesh,voice,meal){
   const speech=voice.mandible>=0
   const lead=speech?Math.max(-.24,Math.min(.24,jaw-voice.mandible))*Math.min(1,9*jaw):0
   const lift=volume*(female?2.43:2.19)+1.92*breadth+1.13*fv+.54*tongue+.47*cheeks*volume
+  // Fricatives narrow the aperture at the incisors. Tongue contact
+  // raises the centre while leaving a short channel beside the teeth.
+  const dental=1-.34*fv
   const raise=seal*Math.max(0,lift+1.33*lead-.33*round*volume)
-  const drop=seal*Math.max(0,(female?10:10.6)*volume+1.13*round+2.55*breadth+
+  const drop=seal*dental*Math.max(0,(female?10:10.6)*volume+1.13*round+2.55*breadth+
     .64*tongue-.62*fv-1.33*lead)
   const radius=24.1+3.55*breadth+1.6*smile-10.8*round-2.3*fv
   aperture.set(raise,drop,radius,tongue)
-  const drive=speech?.31*volume+.69*voice.mandible:volume
+  const drive=speech?.31*volume+.69*voice.mandible*(1-.18*fv):volume
   hinge.set((female?.108:.114)*drive+.012*load,
-    1.19*lateral+1.27*chew,.76*press+.98*volume+.75*load+.44*round-.31*swallow,swallow)
+    1.19*lateral+1.49*chew,.76*press+.98*volume+.86*load+.44*round-.51*swallow,swallow)
   // Draw the lining and internal surfaces only when they can be seen.
   geometry.drawRange.count=detail>0 && aperture.x+aperture.y>.001?geometry.index.count:baseCount
 }
@@ -245,6 +248,11 @@ if(id>2.5){
   float rollOff=fold*clamp((x-.033+.43*q.y)*160.,-1.,1.)*tension*126.;
   objectNormal.xy-=vec2(side,.43)*rollOff*(1.-closure);
   shift.x+=side*(.00077*masseter*detail*(muscles.w+full)+.00049*cheek*front*full);
+  // The chin pad gathers under a closed lower lip. Release as the
+  // aperture opens. This does not move either side of the split seam.
+  float padLoad=front*chin*(1.-closure)*(1.-smoothstep(.021,.042,edge))*
+    (.6*nuance.w+.27*affect.y+.32*press);
+  shift.yz+=padLoad*vec2(.00156,.00094);
   float roll=1.-smoothstep(.0,.007,abs(edge-.004));
   shift.z+=front*lip*(.00445*roundLip-.0011*stretch+.00075*press+.0008*roll
         +.00044*speech.x-.00235*(1.-upper)*articulation.y*curve*(1.-smoothstep(.48,.8,press)));

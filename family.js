@@ -63,7 +63,8 @@ uniform vec4 speech, faceRig, expression;
 uniform vec3 lips;
 uniform vec4 sockets, lids;
 varying vec3 faceMM;
-uniform vec2 gaze, affect;
+uniform vec2 gaze;
+uniform vec3 affect;
 uniform float unitScale, blink, press, convergence, lidFollow;
 uniform vec4 lipLine, muscles, articulation, nuance;
 varying float crease;
@@ -95,6 +96,16 @@ if(detail>0. && abs(q.x)<.069 && q.y>-.088 && q.y<.113 && q.z>-.074){
     // the globe while the fragment aperture completes the closure.
     ${lidSkin}
   }
+  // Keep the bridge still. The nostril wings roll out and slightly up
+  // with the breath, without pulling the lip seam or the tip of the nose.
+  #ifdef GUEST_GROOM
+    if(q.y>.009 && q.y<.041 && x<.026){
+      vec2 wing=(vec2(x,q.y)-vec2(.014,.024))*vec2(85.,64.);
+      float flare=max(0.,1.-dot(wing,wing))*front*affect.z;
+      faceDelta.xy+=vec2(sign(q.x)*.00138,.00077)*flare;
+      objectNormal.xy+=vec2(sign(q.x),1.)*wing*(.17*flare);
+    }
+  #endif
   if(q.y<.056 && lipLine.w>0.){
     ${mouthMotion}
   }else if(q.y<.056){
@@ -197,7 +208,8 @@ varying vec4 strandFrame;
 varying vec3 faceMM;
 uniform vec4 sockets, lids, irisTint, expression;
 uniform mat3 headAxes;
-uniform vec2 gaze, affect;
+uniform vec2 gaze;
+uniform vec3 affect;
 uniform float blink, convergence, press, pupilRadius, lidFollow;
 uniform samplerCube eyeSky;
 uniform sampler2D eyePigment, skinPatch, follicles, skinRegions;
@@ -484,7 +496,7 @@ function speechMaterial(mesh, i, textures) {
   // Centre height, Cupid's bow, corner drop and adult half-width, in mm.
   const mouth=mesh.userData.mouth
   const lipLine=mouth?.line || new T.Vector4(0,0,1.8,0)
-  const affect=mesh.userData.affect={value:new T.Vector2()}
+  const affect=mesh.userData.affect={value:new T.Vector3()}
   const gaze = mesh.userData.gaze = { value: new T.Vector2() }
   const blink = mesh.userData.blink = { value: 0 }
   const expression = mesh.userData.expression = { value: new T.Vector4(0,0,0,1) }
@@ -646,7 +658,8 @@ function socialState(i){
     notice:0, objectUntil:0, until:0, cooldown:0, curiosity:0,
     heard:null, peak:0, responseAt:-10, nextResponse:0, answer:0, warmth:0,
     asideAt:-10, nextAside:0, aside:0, direction:1, quiet:0, phrase:0,
-    nextIdle:0, idleAt:-10, idle:0, reaction:0}
+    nextIdle:0, idleAt:-10, idle:0, reaction:0, mirth:0, arch:0, halfSmile:0,
+    upset:0, shock:0, checking:false, sawPlayer:false, seek:0, gesture:0, accent:0, trail:0}
 }
 function socialRand(s){
   s.seed=(Math.imul(s.seed,1664525)+1013904223)>>>0
@@ -692,6 +705,80 @@ export function noticeUse(hit){
   }
 }
 
+// All beats are offsets into the existing voice recordings. Keep the
+// intention between lines even when the actor is outside the frustum.
+function argument(g,man,dt){
+  const s=g.social
+  const id=man.talking,sec=man.voice.seconds
+  // If the line is interrupted and departure never starts, release the
+  // transient pose. Only the actual departure carries tension forward.
+  if(id!==27 && !g.farewell && dialogueStage<12){
+    const fade=Math.exp(-dt*10)
+    s.upset*=fade
+    s.shock*=fade
+    s.seek*=fade
+    s.accent*=fade
+    s.trail*=fade
+    s.gesture*=fade
+    s.checking=false
+    if(s.upset<.0001)s.upset=s.shock=s.seek=s.accent=s.trail=s.gesture=0
+    return
+  }
+  const startled=id===27 ? sm(.04,.32,sec)*(1-sm(.5,1.09,sec)) : 0
+  const weight=man.voice.art.w
+  const protest=id===27 ? sm(.67,1.13,sec)*(.48+.26*sm(2.87,3.46,sec)) :
+    id===28 ? .8+.12*sm(1.78,2.38,sec) : id===30 ? .91 : .58
+  // Her intake of breath follows his outburst. Concern lingers through
+  // the walk, then softens for the apology before the final reprimand.
+  const apology=g.talking===36
+  const worry=apology ? .25+.47*sm(6.06,8.54,g.voice.seconds) :
+    .38+.38*protest+.17*weight
+  s.upset=T.MathUtils.damp(s.upset,g.i?worry:min(1,protest+.23*weight),g.i?4.1:6.3,dt)
+  s.shock=T.MathUtils.damp(s.shock,startled,g.i?6:12,dt)
+  // Two short glances for reassurance, only with a clear sight line.
+  if(g.i){
+    const glance=id===27 ? sec>1.68 && sec<2.31 : id===28 && sec>2.18 && sec<2.94
+    if(glance && !s.checking)s.sawPlayer=canNotice(g,camera.position)
+    s.checking=glance
+    s.seek=T.MathUtils.damp(s.seek,glance && s.sawPlayer?1:0,12,dt)
+    return
+  }
+  // A stressed word initiates the hand lift. Release before pushing off
+  // the chair. The walking gesture below has no effect on the foot solve.
+  const hit=id===27 ? sm(.88,1.38,sec)*(1-sm(1.51,2,sec))+
+      sm(3.12,3.48,sec)*(1-sm(3.76,4.3,sec)) :
+    id===28 ? sm(.03,.38,sec)*(1-sm(.58,1.2,sec)) : 0
+  s.gesture=T.MathUtils.damp(s.gesture,hit*(.65+.35*weight),13,dt)
+  s.accent=T.MathUtils.damp(s.accent,weight*protest,11,dt)
+  s.trail=T.MathUtils.damp(s.trail,s.accent,4,dt)
+}
+
+function argumentPose(g,stairs){
+  const s=g.social,load=s.upset
+  const still=stairs?.23:1
+  const breath=sin(clock*2.73+.31*sin(clock*1.17))
+  if(g.i){
+    const recoil=still*(.084*s.shock+.03*load)
+    g.chest.rotateX(-recoil)
+    g.head.rotateZ(.048*load-.089*s.seek)
+    g.neck.rotateX(.039*load-.057*s.shock)
+    return
+  }
+  const thrust=still*(s.accent-s.trail)
+  g.chest.rotateX(.089*thrust-.028*load*breath)
+  g.head.rotateX(.16*thrust-.095*s.shock)
+  g.head.rotateY(.055*still*s.trail)
+  for(let j=0;j<2;j++){
+    const arm=g.performArms[j]
+    arm[0].parent.rotateX(.074*load*(1-.39*breath))
+    if(g.leaving && !stairs){
+      // Brace the elbows and tighten the hands through the last retort.
+      arm[1].rotateX(-.12*load-(j?.18:.055)*s.accent)
+      articulateHand(g,j,load,.39+.31*s.accent,.04)
+    }
+  }
+}
+
 function socialPose(g,partner,dt,t,stairs,d){
   const s=g.social,now=clock
   const available=!g.watch && !stairs && !g.farewell && !g.tap && !g.rising && g.awe<.04
@@ -708,7 +795,7 @@ function socialPose(g,partner,dt,t,stairs,d){
   }
   const speaking=g.talking!=null
   const listening=!speaking && partner.active && !partner.gone && partner.talking!=null &&
-    abs(partner.p.y-g.p.y)<.85 && distance(partner.p,g.p)<4 && !g.watch
+    abs(partner.p.y-g.p.y)<.85 && distance(partner.p,g.p)<4 && (!g.watch || g.farewell)
   const id=listening?partner.talking:null
   const strength=listening?max(partner.voice.art.w,partner.voice.y*.77):0
   if(s.heard!==id){
@@ -754,6 +841,14 @@ function socialPose(g,partner,dt,t,stairs,d){
   }
   const idle=now-s.idleAt
   s.idle=s.idleSign*sm(0,.29,idle)*(1-sm(.43,1.12,idle))
+  // A quick unilateral brow cue precedes a slower, uneven smile.
+  const open=available && !s.upset && !g.meal?.held
+  const light=open ? max(0,s.warmth)*nod : 0
+  const beat=sm(0,.116,idle)*(1-sm(.17,.42,idle))
+  const ease=1-Math.exp(-dt*9)
+  s.arch+=((open?s.idleSign*beat*.45:0)+.39*nod-s.arch)*ease
+  s.halfSmile+=((open?max(0,s.idle)*(.14+.15*max(0,s.direction)):0)+.33*light-s.halfSmile)*ease
+  s.mirth+=(sm(.021,.24,light)*(g.i?.91:.63)-s.mirth)*(1-Math.exp(-dt*(light?10:3.8)))
   const load=(g.meal?.held || stairs || g.tap) ? .16 : g.gait>.5 ? .55 : 1
   const weight=load*(1-sm(5.2,9.2,d))
   const dip=(nod-.27*recovery)*weight
@@ -762,6 +857,11 @@ function socialPose(g,partner,dt,t,stairs,d){
   g.head.rotateZ((g.i?-.029:.022)*(dip+.73*s.curiosity*weight))
   g.chest.rotateX((.026*dip+.022*(g.listen||0)*weight)*t)
   g.chest.rotateY(.013*s.direction*s.aside*t*weight)
+  if(s.mirth>.005){
+    const chuckle=weight*s.mirth
+    g.chest.rotateX(.031*chuckle*sin(23*elapsed))
+    g.head.rotateX(-.072*chuckle)
+  }
   s.reaction=nod
 }
 
@@ -774,12 +874,16 @@ function mealAttention(g){
   const partner=guests[1-g.i]
   const notice=clock>=s.notice && clock<s.until
   const exchange=partner.talking!=null || notice
-  if(!exchange && m.rhythm<-.045)return
-  const start=m.sip?3.55:3.74
+  // On quieter beats check the other item before the next reach.
+  const checkPlace=!exchange && m.rhythm<-.045
+  const start=m.sip?3.81:3.74
   const end=m.sip?4.22:4.71
   if(m.t<=start || m.t>=end)return
   const gaze=sm(start,start+.16,m.t)*(1-sm(end-.21,end,m.t))
-  if(notice && partner.talking==null){
+  if(checkPlace){
+    playerView.copy(m.sip?m.plateCenter:m.glassCenter).applyMatrix4(m.frame)
+    if(!m.sip)playerView.y+=.126
+  }else if(notice && partner.talking==null){
     playerView.copy(clock<s.objectUntil?s.object:camera.position)
   }else faceTarget(playerView,partner)
   g.lookPoint.lerp(playerView,gaze)
@@ -836,6 +940,12 @@ function attentionPose(g,dt,t,watching,stairs,dialogueTarget) {
       !dining && guests[2].active && abs(guests[2].p.y-g.p.y)<1 && distance(g.p,guests[2].p)<4){
     faceTarget(target,guests[2])
     follow=inChair?.68:.41
+  } else if(social?.upset && !stairs && !dining && !g.rising && (g.playerFocus||0)<.1 &&
+      (partner.talking!=null || inChair) && distance(partner.p,g.p)<4){
+    faceTarget(target,partner)
+    if(social.seek>.001)target.lerp(camera.position,social.seek)
+    follow=inChair?.58:.28
+    weight=inChair?1:.7
   } else if(dining){
     // The fork and glass will supply their moving targets after hand IK.
     weight=0
@@ -912,29 +1022,29 @@ function expressionPose(g,dt,d) {
   const dismay=g.dismay||0
   const joy=g.delight, alarm=g.awe+(g.surprise||0), anger=g.anger+.38*dismay
   const affect=data.affect.value
-  const laugh=joy*(.54+.46*sin(clock*(adult?7.7:9.4)))*sm(-.43,.43,sin(clock*2.4+g.i))
+  const laugh=(adult?.49*g.social.mirth:0)+joy*(.54+.46*sin(clock*(adult?7.7:9.4)))*sm(-.43,.43,sin(clock*2.4+g.i))
   const free=!g.releaseVoice && g.talking==null && !(g.meal && !g.meal.done && !g.meal.paused && g.meal.t>=0)
   const s=g.social
   const breathGap=adult ? min(1,5*s.phrase)*sm(.095,.21,s.quiet)*(1-sm(.26,.47,s.quiet)) : 0
-  const part=free ? alarm*(g.i?.29:.077)+laugh*(adult?.32:.38) : 0
-  const rest=adult && free && d<3 ? .024*(1-sm(1.6,3,d))*sm(.52,.96,sin(clock*(g.i?1.86:1.66)+g.i))*(1-anger) : 0
+  const part=free ? (adult?.16*s.shock:0)+alarm*(g.i?.29:.077)+laugh*(adult?.32:.38) : 0
+  const rest=adult && free && !s.upset && d<3 ? .024*(1-sm(1.6,3,d))*sm(.52,.96,sin(clock*(g.i?1.86:1.66)+g.i))*(1-anger) : 0
   affect.x=g.talking!=null ? .052*breathGap :
     T.MathUtils.damp(affect.x,part+rest,12,dt)
-  affect.y=g.talking!=null?0:T.MathUtils.damp(affect.y,free?.69*anger:0,8,dt)
+  affect.y=g.talking!=null?0:T.MathUtils.damp(affect.y,free?min(.93,.69*anger+(adult?.33*s.upset:0)):0,8,dt)
   if(adult){
     // Fast articulators are tied to the audio clock. Slower muscle groups
     // have different attack/release rates and persist across syllables.
     const m=data.muscles
     const partner=guests[1-g.i]
     const response=moods[partner.talking]
-    const listening=!mood && response && !g.watch && distance(partner.p,g.p)<4
+    const listening=!mood && response && (!g.watch || g.farewell) && distance(partner.p,g.p)<4
     const attending=listening ? partner.voice.art.w : 0
     const side=g.i ? 1 : -1
     const breath=sin(clock*(g.i?1.86:1.66)+g.i*2.3)
     const accent=art.w
     const pitch=art.z
     const stress=mood ? max(emphasis,.91*accent) : 0
-    const tension=max(anger*.87,alarm*(g.i?.06:.37),mood ? max(0,-mood[1])*stress : 0)
+    const tension=max((g.i?.33:.99)*s.upset,anger*.87,alarm*(g.i?.06:.37),mood ? max(0,-mood[1])*stress : 0)
     const spokenLaugh=mood ? max(0,mood[0])*stress : 0
     if(mood){
       // Warmth and frustration modulate different groups. Let the
@@ -973,10 +1083,22 @@ function expressionPose(g,dt,d) {
       smile+=mood[0]*.19*s.phrase
       brow+=.15*mood[1]*s.phrase+.16*breathGap
     }
-    const smirk=side*(.24*notice+.44*positive+.32*spokenLaugh+.35*joy+
-      .36*aftertaste-.33*anger+.22*s.idle+.15*accent)
-    const knit=.4*concern+.21*notice+.19*responseBeat+.29*dismay-.22*tension+.13*s.idle
+    const restraint=1-.86*s.upset
+    smile+=s.halfSmile*restraint-.37*s.upset
+    brow+=.31*s.arch+.18*s.mirth+.16*positive*responseBeat
+    if(s.upset){
+      if(g.talking===36)smile+=.24*(1-sm(1.15,1.72,g.voice.seconds))
+      else smile=min(smile,-.22*s.upset)
+      brow+=g.i?.61*s.shock-.16*s.upset:1.18*s.shock-.32*s.upset
+    }
+    const smirk=side*(.63*s.halfSmile*restraint+.21*s.mirth+.24*notice+.44*positive+
+      .32*spokenLaugh+.35*joy+.36*aftertaste-.33*anger+.22*s.idle+.15*accent)
+    const knit=(g.i?.76:-.39)*s.upset+.4*concern+.21*notice+.19*responseBeat+.29*dismay-.22*tension+.13*s.idle
     const working=eating ? g.meal.cheek||0 : 0
+    // Alar dilation follows inhalation, vocal stress and jaw tension.
+    const flare=.09+.09*breath+.22*breathGap+.15*stress+.08*swallow+
+      .49*tension+.24*s.accent+.22*s.shock
+    affect.z+=(min(1,flare)-affect.z)*ease
     n.x+=(smirk-n.x)*ease
     n.y+=(knit-n.y)*ease
     n.z+=(working*(.59+.68*bite)-n.z)*(1-Math.exp(-dt*23))
@@ -984,8 +1106,8 @@ function expressionPose(g,dt,d) {
     const excursion=bite ? .58*working :
       energy*(.37*side+.43*pitch+.26*sin(clock*4.11+side))*(1-g.voice.press.value)
     const asym=side*(.06*breath+(.22+.14*side)*pitch+.21*accent+.22*attending)
-    m.x+=(asym+.25*dismay+.24*alarm-.17*anger+.18*joy-m.x)*ease
-    m.y+=((.28*bite+.17*swallow+.24*positive+.47*spokenLaugh+.34*max(0,smile)+.17*tension+.29*joy+.14*laugh)-m.y)*(1-Math.exp(-dt*6.1))
+    m.x+=(side*(.46*s.arch+.21*s.halfSmile)+asym+.25*dismay+.24*alarm-.17*anger+.18*joy-m.x)*ease
+    m.y+=((.15*s.mirth+.28*bite+.17*swallow+.24*positive+.47*spokenLaugh+.34*max(0,smile)+.17*tension+.29*joy+.14*laugh)-m.y)*(1-Math.exp(-dt*6.1))
     m.z+=(excursion-m.z)*(1-Math.exp(-dt*14))
     m.w+=(tension-m.w)*ease
     smile+=.025*breath
@@ -1038,7 +1160,7 @@ function expressionPose(g,dt,d) {
       vergence=min(1.02,lever*halfSpan*(1-lateral*lateral))*w
     }else vergence=min(.69,lever*30)*w
   }
-  if(adult && !g.watch && !g.meal?.held){
+  if(adult && !g.watch && !g.meal?.held && !s.upset){
     const s=g.social
     horizontal+=.00185*s.direction*s.aside
     vertical-=.00119*s.aside
@@ -1114,7 +1236,7 @@ function expressionPose(g,dt,d) {
     // brow opens the eye. Keep tension and cheek lift low-pass filtered.
     face.z=clamp(face.z+.052+.123*data.muscles.y+.041*data.muscles.w
       -.108*max(0,face.y)+.055*g.voice.press.value+.073*data.nuance.w
-      +.062*max(0,face.x)+.052*joy+.064*laugh,-.21,.45)
+      -.21*s.shock+.065*s.mirth+.062*max(0,face.x)+.052*joy+.064*laugh,-.21,.45)
   }
   // Sometimes bring a due blink forward into a large gaze shift or
   // the gap after a reply. Preserve the refractory period and paired blink.
@@ -2215,7 +2337,7 @@ const toCabin=cabinFrame.clone().invert()
 // actor so turning back to a guest never restarts a surprise or applause.
 function reactions(g,dt){
   const i=g.i, santa=company?.[3]
-  if(!santa && !g.patio && !g.awe && !g.anger && !g.delight && !g.hands)return
+  if(!g.social?.upset && !santa && !g.patio && !g.awe && !g.anger && !g.delight && !g.hands)return
   const outside=mountainFace && g.patio && g.p.z>.22 && !g.rising
   if(outside){
     g.discovery??=clock+(i?.51:.18)
@@ -2242,12 +2364,14 @@ function reactions(g,dt){
   const watching=g.watch==='watch' && dancing
   if(watching)g.watchAt??=clock
   const reaction=santa?.entered && !santa.leaving && (i!==2 || g.p.y<.35)
-  if(reaction || g.delight || g.anger){
+  if(reaction || g.delight || g.anger || g.social?.upset){
     if(i===0){
       // Even after the room quiets down, he remains visibly put out.
-      const anger=dancing ? .10+.84*max(sm(1.45,7.8,clock-(g.watchAt??clock)),
-        1-sm(.5,3.6,party.interventionIn)) :
-        g.danceAt!=null ? (g.farewell?.86:.54) : reaction?.12:0
+      let anger=g.danceAt!=null ? .54 : reaction?.12:0
+      if(dancing)anger=.10+.84*max(sm(1.45,7.8,clock-(g.watchAt??clock)),
+        1-sm(.5,3.6,party.interventionIn))
+      else if(g.social.upset && (g.danceAt!=null || g.farewell))
+        anger=.41+.57*g.social.upset-.29*g.social.shock
       g.anger=T.MathUtils.damp(g.anger,anger,2.4,dt)
       if(!anger && g.anger<.001)g.anger=0
     }else{
@@ -2282,7 +2406,7 @@ function actingPose(g,t,stairs,inhale){
   if(g.anger){
     const strength=g.anger
     const age=clock-(g.danceAt??clock)
-    const shake=sm(.55,.96,sin(1.55*age-.4))
+    const shake=(1-g.social.upset)*sm(.55,.96,sin(1.55*age-.4))
     const sigh=sm(.52,.99,sin(age*.99))*(1-g.voice.y)
     const imbalance=stairs||g.tap ? 0 : strength*(1-t)*sin(1.78*clock+.39*sin(clock*2.7))
     g.spine.rotateZ(.046*imbalance)
@@ -2433,7 +2557,8 @@ function seatedHands(g,grip=0,sip=false){
     const change=sm(.78,1,wave)
     const emphasis=accent*(j===g.i?1:.42)
     const shift=(.005*wave+.011*change+.009*emphasis)*contact
-    const lift=contact*(.004*change+.007*emphasis)
+    const protest=j && !woman && !lounge && !grip ? g.social.gesture*sm(.89,1,phase) : 0
+    const lift=contact*(.004*change+.007*emphasis+.087*protest)
     // A tangent plane through the upper trouser seam. Follow each leg
     // separately through chair travel, heel plants and sloping seats.
     leg[1].getWorldPosition(lapAxis)
@@ -2459,7 +2584,7 @@ function seatedHands(g,grip=0,sip=false){
       goal.lerp(guard,1-contact)
       goal.y+=(lounge?.097:.071)*sin(PI*contact)
     }
-    const slope=support.pitch[j]+.006*change
+    const slope=support.pitch[j]+.006*change-.28*protest
     palmY.copy(lapAxis).addScaledVector(lapSide,-sign*(.19+.02*wave))
       .addScaledVector(lapUp,-slope*contact-.25*(1-contact)).normalize()
     palmZ.copy(lapUp).lerp(lapY,1-contact).negate().addScaledVector(lapSide,-sign*(lounge?.038:.015)*contact)
@@ -2483,7 +2608,7 @@ function seatedHands(g,grip=0,sip=false){
     const twist=.72*arm[2].quaternion.y*arm[2].quaternion.w*weight
     arm[1].rotateY(twist)
     arm[2].quaternion.premultiply(lapTwist.setFromAxisAngle(lapY,-twist))
-    const flex=.2+.16*change+.3*emphasis+.24*(1-contact)
+    const flex=min(1,.2+.16*change+.3*emphasis+.24*(1-contact)+.59*protest)
     const fingers=g.lap[j]
     for(let n=0;n<fingers.length;n++){
       const {bone,rest,flex:curled}=fingers[n]
@@ -2834,13 +2959,17 @@ function update(g, dt, player, h, slide, cat, robot) {
       g.releaseVoice=false
     }
   }
+  if(adult && (g.social.upset || g.farewell || guests[0].talking===27))argument(g,guests[0],dt)
   const refill = g.meal?.seconds && (g.meal.newFood || g.meal.newWine)
   const strike=p.z>6 ? plantCrossing(travelBefore,g.travel) : -1
   g.castVisible=body.visible || shadowInView(g,frustum)
   g.shadowTime=clock
   if (strike<0 && !g.castVisible && g.talking !== 36 && g.talking !== 37 && g.talking !== 35 && g.talking !== 34 && g.talking !== 11 && g.talking !== 14 && g.talking !== 15 && g.talking !== 16 && g.talking !== 17 && !refill && (g.talking === 27 || g.watch || !g.meal || g.meal.done || g.meal.paused)) return
   const handling = d < 4 && g.meal && !g.meal.done && g.meal.t >= 0
-  const closeAction=d<5.5 && (speaking || handling || g.blinkIn<.29)
+  // Keep slow listener poses on the seated cadence. Reserve full-rate
+  // updates for short startle, blink, speech and contact movements.
+  const closeAction=d<5.5 && (speaking || handling || g.blinkIn<.29 ||
+    (adult && g.social.shock>.14))
   const interval = !body.visible ? .095 : d>14 ? .05 : d>9 || (phase===1 && !closeAction) ? .032 : 0
   if (strike<0 && g.elapsed < interval) {
     if(g.hair?.live && d<4.8){
@@ -2960,6 +3089,7 @@ function update(g, dt, player, h, slide, cat, robot) {
     g.swingArms[1].rotateZ(.05*fold)
   }
   if(g.awe || g.delight || g.anger)actingPose(g,t,stair||porch,inhale)
+  if(adult && g.social.upset)argumentPose(g,stair||porch)
   if(g.sway || g.protest || g.surprise)danceBody(g)
   if (stair || porch) climb(g, stair)
   else if (!phase && d < 10) groundStride(g,d)
@@ -3056,7 +3186,7 @@ function update(g, dt, player, h, slide, cat, robot) {
     g.chest.rotateY(.2*g.playerYaw*focus)
     if (g.talking===27 || g.talking===28 || g.talking===30 || g.talking===35) {
       g.chest.rotateX(.045*focus)
-      g.head.rotateY(.075*focus*sin(u*7.2))
+      g.head.rotateY(.075*focus*(1-g.social.upset)*sin(u*7.2))
     }
     g.head.rotateY((.8*g.playerYaw-.13*sin(u*.71)*t)*focus)
     g.head.rotateX((-.78*g.playerPitch+.022*sin(u*3.1))*focus)
@@ -3145,7 +3275,7 @@ function update(g, dt, player, h, slide, cat, robot) {
     // Accent, delayed acknowledgement and soft release. Keep these above
     // the body mixer but before the meal solver, so the glass meets the lips.
     const other=guests[1-i]
-    const listener=!speaking && other.talking!=null && !g.watch && distance(g.p,other.p)<4
+    const listener=!speaking && other.talking!=null && (!g.watch || g.farewell) && distance(g.p,other.p)<4
     const accent=g.voice.art.w
     const pitch=g.voice.art.z
     const attention=listener ? other.voice.art.w : 0

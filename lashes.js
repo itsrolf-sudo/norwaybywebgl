@@ -63,7 +63,11 @@ export const lidSkin=`
       faceDelta.y+=forehead*(.00095*lift+.00042*muscles.x*sign(q.x)+.00124*concern);
       faceDelta.z+=arch*(.00051*lift+.00086*concern-.00046*muscles.w);
       faceDelta.y+=field*(1.-smoothstep(3.,15.,abs(eye.y-17.)))*(.00148*lift-.00082*outside*brow);
-      faceDelta.x-=arch*q.x*.019*muscles.w*(1.-outside);
+      // Draw the brows medially on effort, pinning the eye corners.
+      float pinch=arch*muscles.w*(1.-outside);
+      faceDelta.x-=pinch*sign(q.x)*.00159;
+      faceDelta.y-=pinch*.00074;
+      faceDelta.z+=pinch*.00063;
       float lower=mask*(1.-smoothstep(4.,14.,abs(eye.y+9.)));
       faceDelta.y+=lower*(.00139*muscles.y+.00051*sign(q.x)*nuance.x);
       faceDelta.z+=lower*.00067*muscles.y;

@@ -61,7 +61,7 @@ const cabinFrame=new T.Matrix4().makeRotationY(-.39).setPosition(6.32,0,-19.6)
 const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),sm=(a,b,x)=>clamp((x-a)/(b-a))**2*(3-2*clamp((x-a)/(b-a)))
 const navigation=(()=>{${nav};return navigation})()
 let mealDriver
-const guestBreath=()=>noop,cabinSkin=noop,walkSound=noop,voicePose=()=>0,advanceEvening=noop,playDisposal=noop,dine=(...args)=>{assert(!party.replying);return mealDriver?.(...args)},servingDialogue=()=>noop,guestGlassEmpty=()=>outOfWine,wineExhausted=()=>outOfWine
+const guestBreath=()=>noop,cabinSkin=noop,walkSound=noop,voicePose=g=>g.sample?.()||0,advanceEvening=noop,playDisposal=noop,dine=(...args)=>{assert(!party.replying);return mealDriver?.(...args)},servingDialogue=()=>noop,guestGlassEmpty=()=>outOfWine,wineExhausted=()=>outOfWine
 const speakerTime=()=>speakerOn ? clock-200+(scenario.on?32.85:0) : 0
 let speakerOn=scenario.on,speakerStops=0,starts=0
 const toggleSpeaker=()=>{
@@ -95,6 +95,8 @@ const exchange=(people,id,valid)=>{
    }})
  }
 }
+${read('speech')}
+${read('sound').slice(read('sound').indexOf('function sample(data'),read('sound').indexOf('async function line('))}
 ${read('guest-prints')}
 ${read('seating')}
 const {guestGeometry,shadowInView,setGuestCasters}=(()=>{${read('guest-shadows')};return {guestGeometry,shadowInView,setGuestCasters}})()
@@ -130,7 +132,7 @@ for(const g of guests){
 // reaching the speaker and sitting again, including lower update rates.
 function assertGuestPose(g) {
  const face=g.mesh.userData.expression.value
- assert(Number.isFinite(g.voice.art.lengthSq()+g.mesh.userData.muscles.lengthSq()))
+ assert(Number.isFinite(g.voice.art.lengthSq()+g.mesh.userData.muscles.lengthSq()+g.mesh.userData.affect.value.lengthSq()))
  assert(Math.abs(face.x)<=1 && Math.abs(face.y)<=1)
  assert(Number.isFinite(face.lengthSq()+g.mesh.userData.gaze.value.lengthSq()+g.voice.lengthSq()))
  assert(face.w>=0 && face.w<=1 && g.blink.value>=0 && g.blink.value<=1)
@@ -692,15 +694,64 @@ if(scenario.social){
    response=max(response,b.social.reaction)
  }
  assert(response>.63 && b.social.warmth>.1)
- assert(b.mesh.userData.expression.value.x>.04)
+ assert(b.mesh.userData.expression.value.x>.04 && b.social.mirth>.035)
  a.talking=null
  b.talking=27
  for(let n=0;n<38;n++){b.voice.art.w=.9;tick()}
  assert(a.social.warmth<-.25)
  assert(a.mesh.userData.nuance.y>.04)
  b.talking=null
+ // Play both sides of the argument on the seated rigs using the actual
+ // recording curves, including the transition into the departure state.
+ const [man,woman]=guests
+ man.danceAt=clock-45
+ camera.position.copy(world(-6.95,1.52,-3.35))
+ const v=man.voice
+ const track=Buffer.from(speech[27],'base64'),keys=Buffer.from(delivery[27],'base64')
+ man.talking=27
+ let inhale=0,look=0,hand=0,firstBrow=0,lateBrow=0,peakTension=0
+ for(let n=0;n<266;n++){
+   v.seconds=n/60
+   const key=v.seconds*50
+   v.art.setScalar(0)
+   man.sample=()=>sampleSpeech(v,track,keys,4*Math.floor(key),key%1)
+   tick()
+   if(n<40){
+     inhale=max(inhale,woman.social.shock)
+     firstBrow=max(firstBrow,man.mesh.userData.expression.value.y)
+   }
+   if(n>120){
+     lateBrow=min(lateBrow,man.mesh.userData.expression.value.y)
+     peakTension=max(peakTension,man.mesh.userData.muscles.w)
+   }
+   if(n===89)checkLap(man,[true,false])
+   if(n===124)assert(woman.lookPoint.distanceTo(camera.position)<.09)
+   if(n===193)assert(woman.lookPoint.distanceTo(man.eyePosition)<.05)
+   hand=max(hand,man.social.gesture)
+   look=max(look,woman.social.seek)
+   if(v.press.value>=.8){
+     const gap=man.mesh.userData.mouth.aperture
+     assert.equal(gap.x+gap.y,0)
+   }
+ }
+ assert(inhale>.6 && look>.83 && hand>.54,'Missing startle, player glance or hand accent '+[inhale,look,hand])
+ assert(firstBrow>.09 && lateBrow<-.55 && peakTension>.67,'Missing escalation '+[firstBrow,lateBrow,peakTension])
+ man.talking=null
+ man.sample=null
+ for(const g of [man,woman]){g.farewell=true;g.watch='farewell';g.meal.departed=true}
+ woman.talking=29
+ for(let n=0;n<60;n++){
+   woman.voice.art.w=n<20?.86:.06
+   tick()
+ }
+ assert(man.social.heard===29 && man.anger>.67 && man.mesh.userData.expression.value.x<-.25)
+ assert(woman.social.upset>.4 && woman.mesh.userData.nuance.y>.16)
+ assert(man.mesh.userData.affect.value.z>.23)
+ console.log('Outburst articulation, listener response, gesture and sustained anger passed')
  resetFamily()
  for(const g of guests.slice(0,2)){
+   assert.equal(g.social.upset+g.social.gesture+g.social.seek+g.social.mirth,0)
+   assert.equal(g.mesh.userData.affect.value.lengthSq(),0)
    assert(g.social.until===0 && g.social.warmth===0 && g.social.reaction===0)
    assert.equal(g.mesh.userData.nuance.lengthSq(),0)
  }
@@ -1072,6 +1123,7 @@ if(scenario.duration===38){
  for(const speed of peak)assert(speed>1.26*1.15 && speed<=1.26*1.17+.0001)
  assert.deepEqual(events.slice(-7).map(e=>e[1]),[27,28,29,30,31,37,36])
  assert(guests.every(g=>g.gone))
+ assert(guests[0].anger>.65 && guests[1].social.upset>.4)
 }
 if(scenario.duration===38){
   for(let j=0;j<10;j++)advanceFamily(dt,player,0,slide,null,null)

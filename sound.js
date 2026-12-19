@@ -700,7 +700,11 @@ function sampleSpeech(voice,track,delivery,offset,t){
   const contact=seal>.48 ? Math.max(seal,.92*sample(track,prior+3,t),.94*sample(track,next+3,t)) : seal
   voice.press.value=seal+(contact-seal)*Math.max(0,Math.min(1,(seal-.48)*5))
   const free=active*(1-seal)*(1-.72*art.y)
-  voice.z=round+.31*free*Math.max(0,anticipatory-round)
+  // Anticipate the next rounded vowel across a short tongue consonant.
+  // Leave rests, dental contact and closed lips to the recording.
+  const ahead=sample(track,Math.min(track.length-8,next+4)+1,t)
+  const prep=Math.max(anticipatory,.68*ahead)
+  voice.z=round+(.31+.13*art.x)*free*Math.max(0,prep-round)
   voice.w=wide+.23*free*Math.max(0,trail-wide)*(1-voice.z)
   return jaw
 }
