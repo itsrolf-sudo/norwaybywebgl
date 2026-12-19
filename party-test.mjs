@@ -693,7 +693,7 @@ if(scenario.seats){
    g.rising=false
    g.watch=g.riseAt=null
    g.lounge=true
-   g.seat=point(2.24,g.i?-4.08:-2.88,.455)
+   g.seat=point(g.i?2.225:2.265,g.i?-4.08:-2.88,.455)
    g.anchor=point(1.6,g.seat.z)
    g.yaw=-PI/2
    g.rest=1
@@ -721,16 +721,45 @@ if(scenario.seats){
  for(const g of guests.slice(0,2)){
    g.patio=true
    g.chairYaw=g.yaw=g.i?-.732:-1.189
-   g.seat=point(g.i?-3.19:-1.83,g.i?1.32:2.08,.34)
-   g.p.copy(g.seat);g.p.y=0
-   g.settle=1
-   g.anchor=g.p.clone()
-   for(let k=4;k<=10;k++){
-     g.settle=k/10
+   const axis=point(sin(g.yaw),cos(g.yaw))
+   g.seat=point(g.i?-3.19:-1.826,g.i?1.319:2.076,.34).addScaledVector(axis,.076)
+   g.anchor=g.seat.clone().addScaledVector(axis,.794)
+   g.anchor.y=0
+   const chairSpace=new T.Matrix4().makeRotationY(g.yaw).setPosition(g.seat.x,0,g.seat.z).invert().multiply(toCabin)
+   for(let k=1;k<40;k++){
+     g.rising=k>20
+     g.riseAt=g.rising?0:null
+     g.settle=1-abs(k-20)/20
+     g.p.lerpVectors(g.anchor,g.seat,sm(.09,.86,g.settle))
+     g.p.y=0
      g.elapsed=.07
      update(g,0,player,0,1)
-     checkLap(g)
+     assertGuestPose(g)
+     if(g.settle>=.4 && k%2===0)checkLap(g)
+     let lowest=1
+     for(const [j,leg] of g.legs.entries()){
+       leg[2].getWorldPosition(v).applyMatrix4(chairSpace)
+       lowest=min(lowest,v.y-g.soles[j])
+       if(k>=7 && k<=20)assert(abs(v.z-(j===g.i?.588:.5592))<.004,'Deck drift '+[g.i,k,j,v.z])
+     }
+     assert(abs(lowest)<.012,'Deck foot contact '+[g.i,k,lowest])
+     if(g.settle<.6)continue
+     const m=g.mesh
+     m.updateMatrixWorld()
+     frame.multiplyMatrices(chairSpace,m.matrixWorld)
+     let gap=1
+     for(let id=0;id<m.geometry.attributes.position.count;id++){
+       m.getVertexPosition(id,v).applyMatrix4(frame)
+       if(abs(v.x)<.294 && v.z>-.22 && v.z<.34)gap=min(gap,v.y-.34-.22*v.z)
+       if(abs(v.x)>.304 && abs(v.x)<.44 && v.z>-.486 && v.z<.354)
+         assert(v.y>.60 || v.y<.568,'Armrest intersection '+[g.i,k,id])
+     }
+     assert(gap>-.005 && (k!==20 || gap<.009),'Sloped seat contact '+[g.i,k,gap])
    }
+   g.rising=false
+   g.riseAt=null
+   g.p.copy(g.seat);g.p.y=0
+   g.settle=1
  }
  partyProgress(false,false,target)
  const bun=guests[1].hair.locks[10]

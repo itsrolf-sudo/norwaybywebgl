@@ -2433,9 +2433,12 @@ function chairPull(i,phase){
 }
 // Divide the final yaw into short alternating steps. One sole keeps its
 // heading and anchor through each arc while the other clears the rug.
+// Preserve the measured ankle when interpolating a foot target. Mutating
+// that sample before plant() changes the apparent length of the shin.
+const supportFoot=new T.Vector3()
 const pivotAxis=new T.Vector3(0,1,0),pivotFrame=new T.Quaternion()
 function turnAtChair(g){
-  const error=wrap(g.yaw+g.side*PI/2)
+  const error=wrap(g.yaw-(g.patio?g.chairYaw:g.lounge?-PI/2:-g.side*PI/2))
   const amount=abs(error)/.55
   const facing=g.body.getWorldQuaternion(ankleFrame)
   for(let j=0;j<2;j++){
@@ -2449,7 +2452,7 @@ function turnAtChair(g){
     const lift=base<0?0:.041*sin(PI*step)
     const leg=g.legs[j]
     readChain(leg)
-    const target=footGoal.set(.112*sign,g.soles[j]+lift,.032*sign).applyQuaternion(q)
+    const target=footGoal.set((g.lounge?.135*g.scale:.112)*sign,g.soles[j]+lift,(g.lounge?.06*g.scale:.032)*sign).applyQuaternion(q)
       .add(correction.setFromMatrixPosition(g.body.matrixWorld)).lerp(ankle,1-g.rest)
     const forward=travelAxis.set(0,0,1).applyQuaternion(q)
     plant(leg,target,forward,legA,legB,ankle,bootFrame.slerp(q.multiply(g.boots[j]),g.rest))
@@ -2457,22 +2460,22 @@ function turnAtChair(g){
 }
 function chairSteps(g, phase) {
   const facing = g.body.getWorldQuaternion(ankleFrame)
-  const forward = travelAxis.set(0,0,1).applyQuaternion(facing)
+  const forward = travelAxis.set(.055*g.adjust,0,1).applyQuaternion(facing)
   for(let side=0; side<2; side++){
     const leg=g.legs[side]
     readChain(leg,phase>=.12)
     const a=legA,b=legB,c=ankle
     const lead = side === (g.side > 0 ? 1 : 0)
     const start = lead ? 0.025 : 0.135
-    const first = sm(start, start + 0.125, phase),
-      second = sm(start + 0.22, start + 0.345, phase)
+    const first = sm(start, start + 0.11, phase),
+      second = sm(start + 0.22, start + 0.33, phase)
     const stride = 0.5 * (first + second)
     const lift = sin(PI * first) + sin(PI * second)
     const lateral = g.side * (side ? -1 : 1)
     const z = g.anchor.z + (g.seat.z - g.anchor.z) * stride + lateral * 0.112
     // Lift one boot at a time as the chair slides in. Keep the earlier
     // sidesteps independent of the travelling cushion.
-    const scoot=lead?sm(.72,.89,phase):sm(.83,1,phase)
+    const scoot=lead?sm(.72,.86,phase):sm(.86,1,phase)
     const reach=(g.i?.28:.31)+(lead?.025:-.025)-passage[g.i]*(1-scoot)
     const height=g.p.y+g.soles[side]+.067*lift+.034*sin(PI*scoot)
     const target=footGoal.set(g.seat.x-g.side*reach,height,z).applyMatrix4(cabinFrame)
@@ -2480,10 +2483,10 @@ function chairSteps(g, phase) {
     if(blend<1 && g.rest>.001){
       const sign=side?-1:1
       const support=correction.set(g.anchor.x-g.side*.032*sign,g.p.y+g.soles[side],g.anchor.z+.112*lateral).applyMatrix4(cabinFrame)
-      c.lerp(support,g.rest)
+      supportFoot.copy(c).lerp(support,g.rest)
       bootFrame.slerp(soleFrame.copy(facing).multiply(g.boots[side]),g.rest)
     }
-    target.lerp(c, 1 - blend)
+    target.lerp(g.rest>.001 && blend<1?supportFoot:c, 1 - blend)
     const sole=soleFrame.copy(facing).multiply(g.boots[side])
     plant(leg, target, forward, a, b, c, blend===1 ? sole : bootFrame.slerp(sole,blend))
   }
@@ -2558,34 +2561,33 @@ function sofaPose(g, phase) {
     readChain(leg)
     const a=legA,b=legB,c=ankle
     const shift = index === g.i ? 0 : .12
-    const weight = sm(shift, shift+(g.patio?.18:.144), phase)
+    const weight = shift ? sm(.145,g.patio?.316:.284,phase) : sm(0,.145,phase)
     // Draw each foot back under the knees before loading it. Lift only
     // the moving boot. Keep the opposite foot planted during the transfer.
-    const tuck=g.rising && !g.patio ? 1-sm(.78-shift,.99-shift,phase) : 0
-    const forward = travelAxis.set(.12 * sign, 0, 1).applyQuaternion(facing)
+    const tuck=g.rising ? 1-sm(.84-shift,.99-shift,phase) : 0
+    const forward = travelAxis.set(.12 * sign+.075*g.adjust, 0, 1).applyQuaternion(facing)
     if (weight < 1) forward.lerp(correction.subVectors(b,a).normalize(), 1-weight)
     const height=g.p.y + g.soles[index] + .042 * sin(PI*weight)
-    const target=footGoal.set(1.795 + .46 * shift,height,g.seat.z + sign * (g.i ? .123 : .16))
-    if(tuck){
-      target.x+=(index===g.i?.059:.037)*tuck
-      target.y+=.023*sin(PI*tuck)
-    }
+    const target=footGoal
     if(g.patio){
-      const yaw=g.chairYaw, reach=.53-.36*shift
+      const yaw=g.chairYaw, reach=.588-.24*shift-.036*tuck
       target.set(g.seat.x+sin(yaw)*reach+cos(yaw)*sign*.134,
-        height,g.seat.z+cos(yaw)*reach-sin(yaw)*sign*.134)
+        height+.018*sin(PI*tuck),g.seat.z+cos(yaw)*reach-sin(yaw)*sign*.134)
+    }else{
+      const reach=(g.i?.430:.470)-.46*shift-(index===g.i?.059:.037)*tuck
+      target.set(g.seat.x-reach,height+.023*sin(PI*tuck),g.seat.z+sign*(g.i?.123:.16))
     }
     // During the handoff from walking, the supporting boot stays on the
     // floor at the approach anchor while the other follows a short arc.
-    if(!g.patio && weight<1){
-      const stand=correction.set(g.anchor.x-sign*.06*g.scale,
-        g.p.y+g.soles[index],g.anchor.z+sign*.135*g.scale)
-      stand.applyMatrix4(cabinFrame)
-      c.lerp(stand,g.rest)
+    if(weight<1){
+      const stand=correction.set(sign*.135*g.scale,g.soles[index],sign*.06*g.scale)
+        .applyQuaternion(facing).add(supportFoot.copy(g.anchor).applyMatrix4(cabinFrame))
+      supportFoot.copy(c).lerp(stand,g.rest)
       target.y+=.032*sin(PI*weight)*(1-weight)
     }
-    target.applyMatrix4(cabinFrame).lerp(c,1-weight)
-    const lock=g.patio?weight:weight+(1-weight)*g.rest
+    target.applyMatrix4(cabinFrame)
+    if(weight<1)target.lerp(supportFoot,1-weight)
+    const lock=weight+(1-weight)*g.rest
     const q = bootFrame.slerp(soleFrame.copy(facing).multiply(g.boots[index]), lock)
     plant(leg, target, forward, a, b, c, q)
   }
@@ -2870,7 +2872,7 @@ function seatedHands(g,grip=0,sip=false){
     const wave=sin(clock*interval+j*3.74+g.i*1.26+.39*sin(clock*.61+j))
     const change=sm(.78,1,wave)
     const emphasis=accent*(j===g.i?1:.42)
-    const brace=lounge && !deck && g.rising ? sm(.32,.62,phase)*(1-sm(.76,.97,phase)):0
+    const brace=g.pressure
     const shift=(.005*wave+.011*change+.009*emphasis+.012*brace)*contact
     const protest=j && !woman && !lounge && !grip ? g.social.gesture*sm(.89,1,phase) : 0
     const guardHand=deck && woman && j===0 ? .057*g.flinch : 0
@@ -2929,7 +2931,7 @@ function seatedHands(g,grip=0,sip=false){
     const twist=.72*arm[2].quaternion.y*arm[2].quaternion.w*weight
     arm[1].rotateY(twist)
     arm[2].quaternion.premultiply(lapTwist.setFromAxisAngle(lapY,-twist))
-    const flex=min(1,.2+.16*change+.3*emphasis+.24*(1-contact)+.59*protest)
+    const flex=clamp(.2+.16*change+.3*emphasis+.24*(1-contact)+.59*protest-.13*brace+.06*g.adjust*sign)
     const fingers=g.digits[j]
     for(let n=0;n<fingers.length;n++){
       const {bone,rest,flex:curled}=fingers[n]
@@ -3254,6 +3256,7 @@ function update(g, dt, player, h, slide, cat, robot) {
     p.y = g.anchor.y
   }
   if(adult && !g.santa){
+    if(!g.settle && g.satAt!=null)g.satAt=null
     const pull=g.lounge ? 0 : chairPull(i,g.settle)
     if(g.pull!==pull){
       places[guestSeats[i]].pull?.(pull)
@@ -3274,8 +3277,9 @@ function update(g, dt, player, h, slide, cat, robot) {
     g.gait=T.MathUtils.damp(g.gait||0,sm(0,adult?1.5:1.15,speed),10,dt)
     if(!next)g.speed=0
   }
-  const chairTurn=adult && !g.lounge && !g.watch && !next && !g.leaving && !standingUp && !g.waitingPath && g.settle<.13
-  const sofaStand=adult && g.lounge && !g.patio && !next && g.settle<.33 && abs(delta)<.35
+  const chairTurn=adult && !g.lounge && (!g.watch || g.watch==='return' || g.watch==='react') &&
+    !next && !g.leaving && !g.waitingPath && g.settle<.19
+  const sofaStand=adult && g.lounge && !next && !g.waitingPath && g.settle<.33
   g.rest = T.MathUtils.damp(g.rest, chairTurn || sofaStand || watchingNow || (g.leaving && !next) || next && g.wait > .08 && !stair && !porch ? 1 : 0, 9, dt)
   const phase = g.settle
   const dining = i < 2 && !g.lounge && phase > 0
@@ -3358,6 +3362,20 @@ function update(g, dt, player, h, slide, cat, robot) {
   g.model.position.x=0
   g.model.position.z = 0.22 * t * g.scale
   g.model.position.y = t * (seat.y - p.y - 0.51 * g.scale)
+  if(adult && phase){
+    // Load the hands just before the hips leave the support. The meal
+    // departure uses departAt rather than the later riseAt cue.
+    const release=g.lounge?.97:.95
+    g.pressure=standingUp || g.rising ? sm(g.lounge?.31:.47,.67,phase)*(1-sm(.76,release,phase)) : 0
+    g.adjust=0
+    if(phase===1)g.satAt??=clock
+    if(phase<.74)g.satAt=null
+    if(g.satAt!=null && phase>.74){
+      const age=clock-g.satAt
+      const beat=age*(i?.96:.81)+i*1.57
+      g.adjust=sm(.74,1,phase)*sm(.38,1.1,age)*sin(beat)*sm(.32,.98,sin(.56*beat+.61))
+    }
+  }
   if (dining) {
     const align = sm(0.035, 0.455, phase)
     const cushion = sm(0.8, 0.87, phase) * (1 - sm(0.87, 0.98, phase))
@@ -3369,6 +3387,10 @@ function update(g, dt, player, h, slide, cat, robot) {
     g.model.position.y += (i?.011:.006)*t - 0.027 * brace - 0.006 * cushion - 0.016 * sin(phase * PI * 9) ** 2 * (1 - align)
     // Transfer weight onto each supporting leg before lowering onto the seat.
     const sway = (i ? -1 : 1) * sin(phase * PI * 9) * sm(0,.06,phase) * (1-sm(.35,.49,phase))
+    // Soften the supporting knee during the lateral step, especially
+    // as the trailing boot passes the front corner of the chair.
+    g.model.position.y-=.016*sm(.04,.13,phase)*(1-sm(.16,.23,phase))
+    g.model.position.y-=(i?.022:.017)*sm(.21,.343,phase)*(1-sm(.35,.46,phase))
     g.model.position.x = .022 * sway
     g.chest.rotateZ(-.035 * sway)
     // Hips start the descent, shoulders follow, then unload after contact.
@@ -3394,15 +3416,15 @@ function update(g, dt, player, h, slide, cat, robot) {
     }
     chairSteps(g, phase)
   } else if (g.lounge && phase) {
-    const push=g.rising && !g.patio
+    const push=g.rising
     const lead=i?.032:0
     const lean=push ? sm(.045,.41,phase)*(1-sm(.65-lead,.99,phase)) :
       sm(.035,.4,phase)*(1-sm(.51,.94,phase))
     const support=g.patio?0:cushionLoad(g)
-    const transfer=g.patio?0:sm(.02,.21,phase)*(1-sm(.23,.53,phase))
+    const transfer=sm(.02,.21,phase)*(1-sm(.23,.53,phase))
     const load=(i?-.014:.018)*lean+(i?.019:-.023)*transfer
-    if(!g.patio){
-      const brace=lean*(push?1:.65)
+    {
+      const brace=lean*(push?1:.65)*(g.patio?.84:1)
       g.chest.rotateY((i?.052:-.068)*brace)
       g.neck.rotateX(-.069*brace)
       g.hipsBone.rotateY((i?.06:-.074)*transfer)
@@ -3412,13 +3434,22 @@ function update(g, dt, player, h, slide, cat, robot) {
         shoulder.rotateZ((j?-1:1)*.055*brace)
       }
     }
+    g.model.position.y-=(i?.02:.01)*sm(0,.095,phase)*(1-sm(.21,.32,phase))
     g.model.position.x+=load
     g.hipsBone.rotateZ(.93*load)
     g.spine.rotateZ(-1.75*load)
     g.hipsBone.rotateY((i?-.044:.039)*lean)
     if(!g.patio)g.model.position.y+=.01*t-.016*support
     const settle = (push?0:1)*sm(.72,.86,phase) * (1-sm(.86,1,phase))
-    g.model.position.y -= .045*lean + .014*settle
+    // The patio planks slope up 22% under the thigh. Keep the contact
+    // height under the load-bearing part of the leg, with no cushion sink.
+    if(g.patio){
+      g.model.position.z+=(i?.067:.08)*t
+      g.model.position.y+=.22*(i?.17:.18)*t+.011*sm(.56,.75,phase)*(1-sm(.76,.98,phase))
+      // Clear the raised front rail as the shins draw back under load.
+      if(push)g.model.position.y+=.032*sm(.57,.721,phase)*(1-sm(.79,.94,phase))
+    }
+    g.model.position.y -= .045*lean + (g.patio?0:.014)*settle
     g.model.position.z += (g.rising?.086:.061)*lean
     g.spine.rotateX((g.rising?.39:.315)*lean - .095*t)
     g.chest.rotateX(.16*lean)
@@ -3427,6 +3458,21 @@ function update(g, dt, player, h, slide, cat, robot) {
   // Distribute weight through the pelvis before the leg solve. Hands and
   // boots are constrained afterwards, including when reversing out of a seat.
   const inhale=sin(2*PI*breathing)
+  if(adult && phase){
+    const brace=g.pressure, shift=g.adjust
+    const calm=1-.52*g.awe-.38*g.anger
+    const drift=shift*calm
+    g.hipsBone.rotateZ(.012*drift)
+    g.spine.rotateZ(-.033*drift)
+    g.chest.rotateY(.039*drift)
+    g.neck.rotateZ(.018*drift)
+    g.head.rotateX(.017*drift-.025*brace)
+    for(let j=0;j<2;j++){
+      const shoulder=g.performArms[j][0].parent
+      shoulder.rotateX(.058*brace+.018*drift)
+      shoulder.rotateZ((j?-1:1)*(.012*t*inhale*calm+.026*brace))
+    }
+  }
   const shiftTime=clock*(i===0?.69:i===1?.77:.92)+i*2.27
   const balance=sin(shiftTime+.52*sin(shiftTime*.47))*g.rest*(1-t)
   if(g.rest>.001){
@@ -3482,7 +3528,7 @@ function update(g, dt, player, h, slide, cat, robot) {
   if(g.sway || g.protest || g.surprise)danceBody(g)
   if(g.march)marchPose(g,cycle,d)
   if (stair || porch) climb(g, stair)
-  else if(chairTurn && !phase && d<10)turnAtChair(g)
+  else if((chairTurn || sofaStand) && !phase && d<10)turnAtChair(g)
   else if (!phase && d < 10) groundStride(g,d)
   if(strike>=0)printBoot(g,strike,toCabin,U.tm.value)
   const u = clock + i * 2
