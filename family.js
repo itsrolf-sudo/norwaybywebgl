@@ -751,7 +751,7 @@ function bearing(g, reach) {
 }
 const wrap = (angle) => atan2(sin(angle), cos(angle))
 
-// Both adult scans have hair welded into the Head skin. Add four pivots to
+// Both adult scans have hair welded into the Head skin. Add local pivots to
 // the existing palette before its first upload. All three index streams
 // (near, distant and depth) already share these normalized byte weights.
 function hairRig(mesh,head,bindHead,i){
@@ -779,20 +779,23 @@ function hairRig(mesh,head,bindHead,i){
     probe.y-=i?.06685:.06825
     probe.z+=i?.0133:.024
     const section={bone,rest:bone.quaternion.clone(),lever,probe,frequency,decay,
+      omega:Math.sqrt(frequency*frequency-decay*decay),
       angle:new T.Vector3(),rate:new T.Vector3(),position:new T.Vector3(),speed:new T.Vector3()}
     locks.push(section)
     return section
   }
   if(i){
-    const left=lock(-88,38,-54,-8,-40,-7,18,8)
-    lock(-96,-2,-61,2,-43,2,21,8.7,left)
-    const right=lock(88,38,-54,10,-39,-8,19.7,8.6)
-    lock(98,-1,-62,-4,-44,2,23,9,right)
+    const left=lock(-88,38,-54,-8,-40,-7,15.5,8.8)
+    lock(-96,-2,-61,2,-43,2,19.2,9.4,left)
+    const right=lock(88,38,-54,10,-39,-8,17.1,9.2)
+    lock(98,-1,-62,-4,-44,2,21,10.2,right)
   }else{
     lock(-76,107,-100,-42,11,13,31,15)
     lock(76,109,-99,43,13,12,34,16)
-    lock(0,148,-77,-22,48,37,29,14)
+    const crown=lock(0,148,-77,-22,38,68,25,13)
     lock(0,109,-202,-5,-12,-66,36,17)
+    // The loose curl on his right hangs well below the crown.
+    lock(-43,162,-14,-25,-52,9,17.8,9.3,crown)
   }
   skeleton.init()
 
@@ -822,14 +825,22 @@ function hairRig(mesh,head,bindHead,i){
       // Blend the side waves into the quiff and nape, keeping the
       // forehead, ears and the inner volume of the cut firmly attached.
       const side=sm(80,119,r)*sm(55,105,y)
+      // Separate the free forelock from the brow using the gap in the
+      // scan in front of the temple. The tip inherits the crown rotation.
+      const fringe=x< -26 && z> -31 && y>100
+        ? sm(-21-10*sm(135,160,y),-12+10*sm(115,149,y),z)
+          *sm(43-17*sm(119,151,y),53,-x)*(1-sm(133,174,y)) : 0
       const crown=sm(141,202,y)
       const back=sm(202,268,-z)*sm(26,77,y)
-      const total=Math.round((1-(1-side)*(1-crown)*(1-back))*255)
+      // Nape and forelock regions are disjoint. Reuse the fourth joint
+      // slot so the original GPU skinning and depth shaders stay intact.
+      const end=back+fringe
+      const total=Math.round((1-(1-side)*(1-crown)*(1-end))*255)
       if(!total)continue
-      const scale=total/(side+crown+back)
+      const scale=total/(side+crown+end)
       const wave=Math.round(scale*side)
       const top=min(total-wave,Math.round(scale*crown))
-      skinIndex.setXYZW(k,scalp,first+(x<0?0:1),first+2,first+3)
+      skinIndex.setXYZW(k,scalp,first+(x<0?0:1),first+2,first+(fringe?4:3))
       skinWeight.setXYZW(k,(255-total)/255,wave/255,top/255,(total-wave-top)/255)
     }
   }
@@ -838,7 +849,8 @@ function hairRig(mesh,head,bindHead,i){
 
 const hairPoint=new T.Vector3(),hairSpeed=new T.Vector3(),hairForce=new T.Vector3()
 const torque=new T.Vector3(),swing=new T.Quaternion(),hairLocal=new T.Matrix3()
-const shoulder=new T.Vector3(),collar=new T.Vector3()
+const shoulder=new T.Vector3(),collar=new T.Vector3(),tipPoint=new T.Vector3()
+const localDown=new T.Vector3()
 function restHair(hair){
   if(!hair.live)return
   hair.live=false
@@ -847,6 +859,33 @@ function restHair(hair){
     s.rate.setScalar(0)
     s.speed.setScalar(0)
     s.bone.quaternion.copy(s.rest)
+  }
+}
+
+// A swept shoulder capsule from the neck to the sleeve. Test the bent
+// end, not its rest position. Keep everything in world metres until the
+// correction, then slide over the knit in the head's forward direction.
+function clearCollar(g,side,root,angle,rate,axes){
+  const arm=g.performArms[side>0?0:1][0]
+  arm.parent.updateWorldMatrix(false,false)
+  collar.setFromMatrixPosition(g.neck.matrixWorld)
+  shoulder.copy(arm.position).applyMatrix4(arm.parent.matrixWorld).sub(collar)
+  // Small-angle arc lengths for the 82 mm lock and 43 mm tip.
+  tipPoint.set(.082*root.z+.043*angle.z,0,-.082*root.x-.043*angle.x)
+    .multiplyScalar(g.scale).applyMatrix3(axes).add(hairPoint).sub(collar)
+  const along=clamp(tipPoint.dot(shoulder)/max(.0001,shoulder.lengthSq()))
+  tipPoint.addScaledVector(shoulder,-along)
+  const contact=1-sm(.104,.136,tipPoint.length()/g.scale)
+  if(contact>0){
+    const bound=.16-.38*contact, clearance=.155*contact-.10
+    if(angle.x>bound){
+      angle.x=bound
+      rate.x=min(rate.x,0)
+    }
+    if(side*angle.z<clearance){
+      angle.z=side*clearance
+      rate.z=side*max(0,side*rate.z)
+    }
   }
 }
 
@@ -859,11 +898,22 @@ function moveHair(g,dt,d){
   // are measured together without feeding the simulated swing back in.
   const axes=g.mesh.userData.headAxes
   hairLocal.copy(axes).transpose()
+  // Gravity minus the load already present in the upright scan. Separate
+  // the sustained pitch of a reach from the brief impulses of a footfall.
+  localDown.set(0,-9.81,0).applyMatrix3(hairLocal)
+  localDown.y+=9.81
   const outside=sm(-.55,1.15,g.p.z)
   h.exposure=h.live?T.MathUtils.damp(h.exposure,outside,4,dt):outside
-  const gust=h.exposure && h.exposure*(2.35+.86*sin(clock*1.12+g.p.x*.22+g.p.z*.29)+.43*sin(clock*3.8+g.p.x))
-  const crosswind=gust*(.275+.18*sin(clock*1.8))
-  const detail=1-sm(4.8,9,d), filter=1-Math.exp(-dt*23)
+  let gust=0,crosswind=0
+  if(h.exposure>.001){
+    // Share the moving tree canopy's world-space phase and clock.
+    const t=U.tm.value, p=g.eyePosition
+    const wave=sin(p.x*.22+p.z*.29+t*1.12)
+    const eddy=cos(p.y*1.76+p.x*.41+t*1.003)
+    gust=h.exposure*(3.15+1.25*wave+.77*sin(3.71*t+p.z*.63+eddy))
+    crosswind=gust*(.27+.33*eddy+.18*sin(2.13*t+p.x*.25))
+  }
+  const detail=1-sm(4.8,9,d), filter=1-Math.exp(-dt*19)
   for(let j=0;j<h.locks.length;j++){
     const s=h.locks[j], angle=s.angle, rate=s.rate
     hairPoint.copy(s.probe).multiplyScalar(g.scale).applyMatrix3(axes).add(g.eyePosition)
@@ -872,60 +922,51 @@ function moveHair(g,dt,d){
     s.position.copy(hairPoint)
     hairForce.subVectors(s.speed,hairSpeed).multiplyScalar(filter/dt).clampLength(0,12)
     s.speed.lerp(hairSpeed,filter)
-    // Match the prevailing +X/+Z winter wind. Even inside, walking
-    // creates relative airflow. Gravity is relative to the upright style.
     hairForce.addScaledVector(s.speed,-.68)
     hairForce.x+=gust
     hairForce.z+=crosswind
-    hairForce.y-=9.81
     hairForce.applyMatrix3(hairLocal)
-    hairForce.y+=9.81
-    torque.crossVectors(s.lever,hairForce)
+    const tip=j%2,side=j<2?-1:1
     if(g.i===1){
-      const tip=j%2, side=j<2?-1:1
-      torque.multiplyScalar(tip?.014:.018)
-      // The outer joint lags the bend above it. Inward travel is
-      // limited by measured cheek clearance; the ends below the jaw
-      // have more freedom. Deflect forward over a raised sweater.
-      if(tip){
-        torque.addScaledVector(h.locks[j-1].angle,.32)
-        const arm=g.performArms[side>0?0:1][0]
-        // Spine2 is already current from the eye pose. Only refresh
-        // its shoulder child, not the entire ancestor chain per lock.
-        arm.parent.updateWorldMatrix(false,false)
-        shoulder.copy(arm.position).applyMatrix4(arm.parent.matrixWorld)
-        collar.setFromMatrixPosition(g.neck.matrixWorld).lerp(shoulder,.53)
-        const contact=1-sm(.086,.129,hairPoint.distanceTo(collar))
-        torque.x-=.16*contact
-        torque.z+=side*.07*contact
-      }
+      // Independent compliance at the two temples. Let the ends trail
+      // the roots, with extra freedom forward and less toward the ear.
+      hairForce.addScaledVector(localDown,tip?1.8:2.15)
+      torque.crossVectors(s.lever,hairForce).multiplyScalar((tip?.017:.021)*(side<0?1.06:.94))
+      if(tip)torque.addScaledVector(h.locks[j-1].angle,.30)
       const inward=tip?.085:(side<0?.022:.057)
-      torque.z=side*clamp(side*torque.z,-inward,tip?.123:.10)
-      torque.x=clamp(torque.x,tip?-.17:-.117,tip?.095:.071)
+      torque.z=side*clamp(side*torque.z,-inward,tip?.145:.119)
+      torque.x=clamp(torque.x,tip?-.224:-.205,tip?.102:.085)
       torque.y=0
-    }else torque.multiplyScalar(.0075).clampLength(0,.054)
+    }else{
+      // Stiff sides and nape, softer swept crown, free end over the brow.
+      const curl=j===4, crown=j===2
+      hairForce.addScaledVector(localDown,curl?1.22:1)
+      torque.crossVectors(s.lever,hairForce)
+        .multiplyScalar(curl?.022:crown?.012:.0075).clampLength(0,curl?.133:crown?.072:.054)
+    }
 
-    // Exact underdamped spring response for a constant target over dt.
-    // Stable at the lower seated/remote pose cadence as well as 60+ Hz.
-    const f=s.frequency,k=s.decay,omega=Math.sqrt(f*f-k*k)
+    // Exact damped response at both the near and distant pose cadences.
+    const f=s.frequency,k=s.decay,omega=s.omega
     const loss=Math.exp(-k*dt), c=loss*cos(omega*dt), v=loss*sin(omega*dt)/omega
     angle.sub(torque)
     hairSpeed.copy(angle)
     angle.multiplyScalar(c+k*v).addScaledVector(rate,v).add(torque)
     rate.multiplyScalar(c-k*v).addScaledVector(hairSpeed,-f*f*v)
     if(g.i===1){
-      const side=j<2?-1:1
-      const limit=j%2?.094:(side<0?.026:.061)
+      // Enforce cheek clearance on the integrated pose, removing only
+      // inward velocity so the curls can still swing along the face.
+      const limit=tip?.094:(side<0?.026:.061)
       if(side*angle.z< -limit){
         angle.z=-side*limit
         rate.z=side*max(0,side*rate.z)
       }
+      if(tip)clearCollar(g,side,h.locks[j-1].angle,angle,rate,axes)
     }
     const length=angle.length()
     s.bone.quaternion.copy(s.rest)
     if(length>1e-7){
       torque.copy(angle).multiplyScalar(1/length)
-      swing.setFromAxisAngle(torque,min(length,g.i?.205:.078)*detail)
+      swing.setFromAxisAngle(torque,min(length,g.i?.26:j===4?.155:.078)*detail)
       s.bone.quaternion.multiply(swing)
     }
   }

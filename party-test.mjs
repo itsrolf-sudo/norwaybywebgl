@@ -203,10 +203,10 @@ if(scenario.hair){
  assert.equal(guests[2].hair,null)
  for(const g of guests.slice(0,2)){
    const {locks}=g.hair,m=g.mesh,{position,skinWeight,skinIndex}=g.high.attributes
-   assert.equal(locks.length,4)
+   assert.equal(locks.length,g.i?4:5)
    assert.equal(g.low.attributes.skinWeight,skinWeight)
    assert.equal(g.depthMesh.attributes.skinIndex,skinIndex)
-   const moving=[],base=new T.Vector3(),posed=new T.Vector3()
+   const moving=[],tips=[],base=new T.Vector3(),posed=new T.Vector3()
    const bind=m.skeleton.boneInverses[m.skeleton.bones.indexOf(g.head)].clone().multiply(m.bindMatrix)
    const first=m.skeleton.bones.indexOf(locks[0].bone)
    for(let k=0;k<position.count;k++){
@@ -216,8 +216,14 @@ if(scenario.hair){
      assert(abs(sum-1)<1e-6)
      base.fromBufferAttribute(position,k).multiply(m.scale).add(m.position)
      const y=base.y-mouthHeight[g.i]
-     if(g.i)assert(abs(base.x)>.076 && y<.044 && y>-.052)
-     else assert(abs(base.x)>.08 || y>.141 || base.z<mouthDepth[0]-.202)
+     if(g.i){
+       assert(abs(base.x)>.076 && y<.044 && y>-.052)
+       if(y<-.040)tips.push(k)
+     }else{
+       const forelock=base.x<-.052 && y>.104 && base.z>mouthDepth[0]-.012
+       if(forelock && y<.115)tips.push(k)
+       assert(forelock || abs(base.x)>.08 || y>.141 || base.z<mouthDepth[0]-.202)
+     }
    }
    assert(moving.length>600)
    function displacement(){
@@ -249,24 +255,75 @@ if(scenario.hair){
    const high=swingAt(120)
    for(const hz of [60,30]){
      const low=swingAt(hz)
-     for(let j=0;j<4;j++)assert(low[j].distanceTo(high[j])<.018)
+     for(let j=0;j<locks.length;j++)assert(low[j].distanceTo(high[j])<.018)
    }
    assert(locks[0].angle.distanceTo(locks[g.i?2:1].angle)>.0001)
+   for(let j=0;j<120;j++)moveHair(g,1/60,1)
+   assert(displacement()<.0001)
+   // A sustained forward lean should swing the tips even after all
+   // acceleration dies away. Straightening must release them smoothly.
+   const lean=.39
+   axes.set(1,0,0,0,cos(lean),-sin(lean),0,sin(lean),cos(lean))
+   for(let j=0;j<90;j++)moveHair(g,1/60,1)
+   if(g.i){
+     assert(locks[0].angle.x<-.14 && locks[2].angle.x<-.14)
+     assert(abs(locks[0].angle.x-locks[2].angle.x)>.01)
+     assert(displacement()>.016 && displacement()<.028)
+   }else{
+     assert(locks[4].angle.x<-.07)
+     assert(locks[4].angle.length()>2*locks[1].angle.length())
+   }
+   // Check the skinned end vertices in scan space. An animated joint
+   // alone does not guarantee that the fine hair is actually bound to it.
+   assert(tips.length>8)
+   scene.updateMatrixWorld(true)
+   const frame=bind.clone().invert().multiply(g.head.matrixWorld.clone().invert()).multiply(m.matrixWorld)
+   for(const id of tips){
+     base.fromBufferAttribute(position,id)
+     m.getVertexPosition(id,posed).applyMatrix4(frame)
+     const travel=(posed.z-base.z)*m.scale.z
+     assert(travel>(g.i?.014:.003) && travel<(g.i?.028:.009),'Tip travel '+[g.i,id,travel])
+   }
+   axes.identity()
+   moveHair(g,1/60,1)
+   assert(locks[g.i?0:4].angle.x<-.04)
    for(let j=0;j<120;j++)moveHair(g,1/60,1)
    assert(displacement()<.0001)
    g.p.z=2
    for(let j=0;j<80;j++){
      clock+=1/60
+     U.tm.value=clock
      moveHair(g,1/60,1)
      if(!j)assert(g.hair.exposure<.1)
    }
    assert(g.hair.exposure>.99)
    const outside=displacement()
    assert(outside>.0001 && outside<(g.i?.024:.009))
+   const wind=locks[g.i?0:4].angle.clone()
+   for(let j=0;j<120;j++){
+     U.tm.value+=1/60
+     moveHair(g,1/60,1)
+   }
+   assert(wind.distanceTo(locks[g.i?0:4].angle)>.003)
+   moveHair(g,1/60,8.95)
+   assert(displacement()<.0001)
+   g.p.z=-2
+   for(let j=0;j<150;j++)moveHair(g,1/60,1)
+   assert(g.hair.exposure<.001 && displacement()<.0001)
+   if(g.i){
+     // Force contact at the moving collar, once on each side. Neither
+     // penetration velocity nor a kick toward the face should survive.
+     for(const side of [-1,1]){
+       hairPoint.setFromMatrixPosition(g.neck.matrixWorld)
+       const angle=new T.Vector3(.08,0,-side*.06),rate=new T.Vector3(1,0,-side)
+       clearCollar(g,side,new T.Vector3(),angle,rate,axes)
+       assert(angle.x<0 && side*angle.z>0 && rate.lengthSq()===0)
+     }
+   }
    moveHair(g,.14,1)
    assert(!g.hair.live && displacement()<1e-6)
  }
- console.log('Hair skin, root anchoring, 30/60/120 Hz turns, settling, exposure and reset passed')
+ console.log('Hair skin, root anchoring, 30/60/120 Hz turns, lean, settling, gusts, LOD and reset passed')
  return
 }
 if(scenario.seats){
