@@ -145,7 +145,7 @@ export function poseMouth(mesh,voice,meal){
   const {y:cheeks,z:lateral,w:frown}=data.muscles
   const press=voice.press.value
   const seal=1-T.MathUtils.smoothstep(press,.48,.8)
-  const chew=meal?.cheek||0,load=meal?.pressure||0,swallow=meal?.swallow||0
+  const grind=meal?.grind||0,load=meal?.pressure||0,swallow=meal?.swallow||0
   const volume=Math.min(1.06,(jaw+part)*(1+.085*accent-.115*frown))
   const breadth=stretch*(1-.48*round)
   // Vowels recruit the upper lip before the inertial mandible peaks.
@@ -163,7 +163,7 @@ export function poseMouth(mesh,voice,meal){
   aperture.set(raise,drop,radius,tongue)
   const drive=speech?.31*volume+.69*voice.mandible*(1-.18*fv):volume
   hinge.set((female?.108:.114)*drive+.012*load,
-    1.19*lateral+1.49*chew,.76*press+.98*volume+.86*load+.44*round-.51*swallow,swallow)
+    1.19*lateral+1.63*grind,.76*press+.98*volume+.86*load+.44*round-.51*swallow,swallow)
   // Draw the lining and internal surfaces only when they can be seen.
   geometry.drawRange.count=detail>0 && aperture.x+aperture.y>.001?geometry.index.count:baseCount
 }
@@ -247,7 +247,9 @@ if(id>2.5){
   // paired lip border still so its two sides meet cleanly on closure.
   float rollOff=fold*clamp((x-.033+.43*q.y)*160.,-1.,1.)*tension*126.;
   objectNormal.xy-=vec2(side,.43)*rollOff*(1.-closure);
-  shift.x+=side*(.00077*masseter*detail*(muscles.w+full)+.00049*cheek*front*full);
+  shift.x+=side*(.00077*masseter*detail*(muscles.w+full+.49*nuance.w)+.00049*cheek*front*full);
+  // A small working-side bulge below the cheekbone, clear of the lip seam.
+  shift.z+=masseter*detail*(.00141*max(0.,full)+.00053*nuance.w);
   // The chin pad gathers under a closed lower lip. Release as the
   // aperture opens. This does not move either side of the split seam.
   float padLoad=front*chin*(1.-closure)*(1.-smoothstep(.021,.042,edge))*

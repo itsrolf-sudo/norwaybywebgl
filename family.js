@@ -81,10 +81,12 @@ faceMM=q*1000.;
 float detail=expression.w;
 // Couple the hyoid lift to the swallow, below the mandibular hinge.
 if(hinge.w>0. && q.y<-.068 && q.y>-.168 && abs(q.x)<.033 && q.z>-.116){
+  // The larynx rolls up under the jaw, then releases into the neck.
+  float band=q.y+.124-.021*hinge.w;
   float throat=(1.-smoothstep(.008,.031,abs(q.x)))*smoothstep(-.116,-.071,q.z)*
-    (1.-smoothstep(.009,.042,abs(q.y+.114)));
-  faceDelta.yz+=vec2(.0045,.00172)*(detail*hinge.w*throat);
-  objectNormal.y+=(q.y+.114)*2.9*detail*hinge.w*throat;
+    (1.-smoothstep(.007,.034,abs(band)));
+  faceDelta.yz+=vec2(.0045,.00194)*(detail*hinge.w*throat);
+  objectNormal.y+=band*3.6*detail*hinge.w*throat;
 }
 if(detail>0. && abs(q.x)<.069 && q.y>-.088 && q.y<.113 && q.z>-.074){
   float x=abs(q.x);
@@ -906,8 +908,8 @@ function mealAttention(g){
   const exchange=partner.talking!=null || notice
   // On quieter beats check the other item before the next reach.
   const checkPlace=!exchange && m.rhythm<-.045
-  const start=m.sip?3.81:3.74
-  const end=m.sip?4.22:4.71
+  const start=m.sip?3.81:3.74+.46*m.rhythm
+  const end=m.sip?4.22:4.71+.75*m.rhythm
   if(m.t<=start || m.t>=end)return
   const gaze=sm(start,start+.16,m.t)*(1-sm(end-.21,end,m.t))
   if(checkPlace){
@@ -1238,15 +1240,20 @@ function expressionPose(g,dt,d) {
     const effort=free && !eating && g.settle ? g.pressure*(1-.85*g.awe) : 0
     brow-=(g.i?.097:.14)*effort
     const working=eating ? g.meal.cheek||0 : 0
+    // The cheek retains the bite through jaw closure, then relaxes
+    // asymmetrically on the breath after the swallow.
+    const release=eating ? g.meal.recovery||0 : 0
+    smile+=release*(g.i?.084:.054)*feeling
+    brow+=.069*release-.064*bite
     // Alar dilation follows inhalation, vocal stress and jaw tension.
     const flare=.09+.09*breath+.22*breathGap+.15*stress+.08*swallow+
       .087*effort+.49*tension+.23*determination+.24*s.accent+.22*s.shock
     affect.z+=(min(1,flare)-affect.z)*ease
     n.x+=(smirk-n.x)*ease
     n.y+=(knit-n.y)*ease
-    n.z+=(working*(.59+.68*bite)-n.z)*(1-Math.exp(-dt*23))
+    n.z+=(working*(.72+.69*bite)-n.z)*(1-Math.exp(-dt*18))
     n.w+=(.40*swallow+.28*bite+.33*tension+.24*anger-n.w)*ease
-    const excursion=bite ? .58*working :
+    const excursion=bite ? .56*g.meal.grind :
       energy*(.37*side+.43*pitch+.26*sin(clock*4.11+side))*(1-g.voice.press.value)
     const asym=side*(.06*breath+(.22+.14*side)*pitch+.21*accent+.22*attending)
     m.x+=(side*(.46*s.arch+.21*s.halfSmile)+asym+.25*dismay+.24*alarm-.17*anger+.18*joy-m.x)*ease
@@ -2880,11 +2887,11 @@ function fingerPoses(arm,pose,j,seated){
   }
   return fingers
 }
-function seatedHands(g,grip=0,sip=false){
+function seatedHands(g,leftGrip=0,sip=false,rightGrip=leftGrip){
   const phase=g.settle
   const lounge=g.lounge,deck=g.patio,woman=g.i===1
   const blend=sm(0,.40,phase)
-  if(!blend || (!sip && grip>=.94))return
+  if(!blend || (!sip && leftGrip>=.94 && rightGrip>=.94))return
   const face=g.body.getWorldQuaternion(ankleFrame)
   const forward=lapForward.set(0,0,1).applyQuaternion(face)
   const shape=lapProfiles[g.i]
@@ -2892,11 +2899,13 @@ function seatedHands(g,grip=0,sip=false){
   const interval=woman?1.11:.94
   const accent=clamp((g.beat||0)+.55*(g.followBeat||0))
   for(let j=0;j<2;j++){
+    const grip=j?rightGrip:leftGrip
     const weight=blend*(sip&&!j?1:1-sm(.12,.94,grip))
     if(!weight)continue
     const sign=j?-1:1,arm=g.performArms[j],leg=g.legs[j]
     const wave=sin(clock*interval+j*3.74+g.i*1.26+.39*sin(clock*.61+j))
     const change=sm(.78,1,wave)
+    const reposition=g.freeSide===j ? g.reseat*(deck?1:sm(.78,1,phase))*(1-grip) : 0
     const emphasis=accent*(j===g.i?1:.42)
     const brace=g.pressure
     // Stagger the palms. On the push up, keep the brace in contact
@@ -2904,10 +2913,12 @@ function seatedHands(g,grip=0,sip=false){
     const loadPhase=phase+(j===g.i?.013:-.013)+.043*brace
     const contact=deck ? sm(.42,.75,phase) :
       lounge ? sm(.385,.67,loadPhase) : sm(.475,.743,loadPhase)
-    const shift=(.005*wave+.011*change+.009*emphasis+.012*brace)*contact
+    const shift=(.005*wave+.011*change+.009*emphasis+.012*brace+
+      (lounge?.024:.011)*reposition)*contact
     const protest=j && !woman && !lounge && !grip ? g.social.gesture*sm(.89,1,phase) : 0
     const guardHand=deck && woman && j===0 ? .057*g.flinch : 0
-    const lift=.002*brace+contact*(.004*change+.007*emphasis+.087*protest+guardHand)*(1-brace)
+    const lift=.002*brace+contact*(.004*change+.007*emphasis+.087*protest+guardHand+
+      .004*reposition+.021*reposition*(1-reposition))*(1-brace)
     // A tangent plane through the upper trouser seam. Follow each leg
     // separately through chair travel, heel plants and sloping seats.
     leg[1].getWorldPosition(lapAxis)
@@ -2945,11 +2956,13 @@ function seatedHands(g,grip=0,sip=false){
     // Chair-local targets on the two horizontal oak arm boards. Keep
     // wrists fixed as the pelvis travels, then lift over the thigh.
     let rail=0
-    if(deck && phase>.29 && phase<1){
+    if(deck && phase>.29 && (phase<1 || reposition)){
       const lag=j===g.i?0:.032
       const on=sm(.31+lag,.595+lag,phase)
       const off=sm(.804+lag,.965+lag,phase)
-      rail=on*(1-off)
+      // A resting hand already on the rail can press directly into
+      // the rise, without swinging back to the lap for a single frame.
+      rail=on*(1-off*(1-reposition))
       if(rail>0){
         const yaw=g.chairYaw, x=sign*(woman?.372:.356),z=woman?.222:.177
         const wrist=footGoal.set(g.seat.x+cos(yaw)*x+sin(yaw)*z,
@@ -2985,7 +2998,8 @@ function seatedHands(g,grip=0,sip=false){
     for(let n=0;n<fingers.length;n++){
       const {bone,rest,flex:curled}=fingers[n]
       const target=weight===1?bone.quaternion:lapTurn
-      target.copy(rest).slerp(curled,flex)
+      const curl=flex+reposition*(1-rail)*(n<3?-.067:n>=9?.094:.026)
+      target.copy(rest).slerp(curled,clamp(curl))
       if(weight<1)bone.quaternion.slerp(target,weight)
     }
   }
@@ -3417,12 +3431,34 @@ function update(g, dt, player, h, slide, cat, robot) {
     const release=g.lounge?.97:.95
     g.pressure=standingUp || g.rising ? sm(g.lounge?.31:.47,.67,phase)*(1-sm(.76,release,phase)) : 0
     g.adjust=0
-    if(phase===1)g.satAt??=clock
-    if(phase<.74)g.satAt=null
+    if(phase<.74){
+      g.satAt=null
+      g.reseat=0
+    }
+    if(phase===1 && g.satAt==null){
+      g.satAt=clock
+      g.reseat=0
+      g.freeSide=g.patio?1-i:i
+      g.shiftAt=clock+(g.patio?(i?2.59:1.56):i?1.93:1.17)
+    }
     if(g.satAt!=null && phase>.74){
       const age=clock-g.satAt
       const beat=age*(i?.96:.81)+i*1.57
-      g.adjust=sm(.74,1,phase)*sm(.38,1.1,age)*sin(beat)*sm(.32,.98,sin(.56*beat+.61))
+      // Short, irregular changes of support separated by longer rests.
+      // Preserve the last hand choice as a rise begins, then let the
+      // ordinary transfer take over before the next step.
+      if(phase===1){
+        const elapsed=clock-g.shiftAt
+        const hold=g.patio?2.7:g.lounge?1.83:1.27
+        g.reseat=sm(0,i?.66:.79,elapsed)*(1-sm(hold,hold+.76,elapsed))
+        if(elapsed>hold+.76){
+          g.freeSide=1-g.freeSide
+          g.shiftAt=clock+(i?3.21:4.15)+1.45*sin(beat)
+        }
+      }
+      const roll=(g.freeSide?1:-1)*g.reseat
+      const sway=sin(beat)*sm(.32,.98,sin(.56*beat+.61))
+      g.adjust=sm(.74,1,phase)*sm(.38,1.1,age)*(.74*sway+.61*roll)
     }
   }
   if (dining) {
@@ -3521,6 +3557,19 @@ function update(g, dt, player, h, slide, cat, robot) {
     const brace=g.pressure, shift=g.adjust
     const calm=1-.52*g.awe-.38*g.anger
     const drift=shift*calm
+    // The lower spine initiates the breath. Clavicles lag the ribs,
+    // with the neck counterbalancing the small pitch of the torso.
+    if(phase>.74){
+      const support=sm(.74,1,phase)
+      const ribs=support*(.78*inhale+.22*sin(4*PI*breathing-.46))
+      const breath=support*sin(2*PI*breathing+.52)
+      const relax=g.lounge && !g.patio ? 1.26 : 1
+      g.spine.rotateX(-.014*breath+.024*drift*relax)
+      g.chest.rotateX(-.018*ribs*relax)
+      g.neck.rotateX(.016*ribs-.013*drift)
+      g.neck.rotateY((i?.033:-.038)*drift)
+      g.head.rotateZ((i?.034:.024)*drift*relax)
+    }
     // Hunch slightly against the cold on the inhale, without redirecting
     // the eyes or interfering with the brace and the troll reaction.
     const cold=g.patio ? sm(.83,1,phase)*(.63+.26*inhale+.11*drift)*(1-g.flinch) : 0
@@ -3535,7 +3584,7 @@ function update(g, dt, player, h, slide, cat, robot) {
     g.head.rotateX(.017*drift-.025*brace)
     for(let j=0;j<2;j++){
       const shoulder=g.performArms[j][0].parent
-      shoulder.rotateX(.058*brace+.018*drift+.063*cold)
+      shoulder.rotateX(.058*brace+(j?.033:-.029)*drift+.063*cold)
       shoulder.rotateZ((j?-1:1)*(.012*t*inhale*calm+.026*brace+.045*cold))
     }
   }

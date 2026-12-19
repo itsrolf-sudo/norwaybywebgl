@@ -144,6 +144,16 @@ const bowlGrip = {
   Pinky: [0.64, 0.75, 0.61],
   Thumb: [1.15, .51, .18],
 }
+// Wrist corrections measured against each skinned palm and the rounded
+// handles. Each key stores pitch, yaw and roll in radians followed by
+// the offset of the handle in hand space (metres). Blend the contact,
+// not the finger bones in world space, as the fork rolls over.
+const grips=[
+  { fork:[-.227,.226,.202,-.013,.009,.007], knife:[-.144,.228,.124,-.006,.010,.008],
+    bite:[.158,-.099,.205,-.003,-.004,-.008] },
+  { fork:[-.093,.248,-.011,.0035,-.010,.012], knife:[-.095,-.241,-.241,-.002,.004,.001],
+    bite:[.14,.048,-.055,-.0005,-.012,-.0084] }
+]
 // Shared working set. The IK solver consumes the targets synchronously.
 const wrist=new T.Vector3(), target=new T.Vector3(), pole=new T.Vector3(), gripAxis=new T.Vector3()
 const a=new T.Vector3(), b=new T.Vector3(), c=new T.Vector3()
@@ -156,6 +166,12 @@ function solve(g, side, grip, weight, curl, roll, plant, glass, lift, flex) {
   const sign = side ? -1 : 1
   const arc = Math.sin(weight * Math.PI)
   const clavicle=shoulder.parent
+  // Let the clavicle lead the working arm and drop the elbow as the
+  // fork rolls in. Both adjustments precede the wrist constraint.
+  if(!glass){
+    clavicle.rotateZ(sign*(.058*roll-.045*flex)*weight)
+    clavicle.rotateX((.047*lift+.041*flex-.072*roll)*weight)
+  }
   const advance = glass ? (g.i ? .47 : .13)*(1-roll) : -sign*(.066+.024*flex)*(1-.6*roll)
   gripAxis.copy(up).applyQuaternion(clavicle.parent.getWorldQuaternion(turn).invert())
   clavicle.quaternion.premultiply(turn.setFromAxisAngle(gripAxis,advance*sm(0,.78,weight)))
@@ -177,11 +193,23 @@ function solve(g, side, grip, weight, curl, roll, plant, glass, lift, flex) {
   } else {
     // Roll the fork from an overhand cut to the side of the hand for
     // delivery. The knife hand stays low, with the index along the spine.
-    const pronation = sign*(.18+.46*roll+.05*flex)*lift
-    angles.set(.028-.171*lift-.36*roll,-sign*(.24+.26*lift+.69*roll),pronation,'YXZ')
+    const profile=grips[g.i],work=side?profile.knife:profile.fork,bite=profile.bite
+    const close=sm(.26,.92,lift)*(1-roll)
+    const pronation=sign*(.18+.35*roll+.058*flex)*lift
+    angles.set(.028-.171*lift-.14*roll+.049*flex+close*work[0]+roll*bite[0],
+      -sign*(.24+.26*lift+.78*roll)+close*work[1]+roll*bite[1],
+      pronation+close*work[2]+roll*bite[2],'YXZ')
     palm.setFromEuler(angles).multiply(turn.setFromAxisAngle(xAxis,Math.PI/2))
-    wrist.set(sign*.004,g.i?.117:.142,.048-(g.i?.011:.014)*lift)
+    wrist.set(sign*.004+close*work[3]+roll*bite[3],
+      (g.i?.117:.142)+close*work[4]+roll*bite[4],
+      .048-(g.i?.011:.014)*lift+close*work[5]+roll*bite[5])
       .applyQuaternion(palm).negate().add(grip)
+    // Pick up the exposed rear of the handle outside the curved plate
+    // rim. Roll into a closer working grip only as the utensil lifts.
+    const edge=1-sm(0,.48,lift)
+    wrist.z-=(g.i?.027:.04)*edge
+    wrist.x+=sign*(g.i?.011:.018)*edge
+    wrist.y+=.005*edge
   }
   orientation.copy(m.rotation).multiply(palm)
   // The palm must rise above the near table edge before reaching forward.
@@ -190,7 +218,8 @@ function solve(g, side, grip, weight, curl, roll, plant, glass, lift, flex) {
   target.copy(c).lerp(wrist.applyMatrix4(m.frame),weight)
   target.y+=.158*arc*(1-weight)
   target.addScaledVector(gripAxis.set(0,0,1).transformDirection(m.frame),-.124*arc*(1-weight))
-  pole.set(sign*(.76-.21*roll+.055*Math.sin(Math.PI*roll)+.04*flex),glass?-.74:-.88,-.21)
+  pole.set(sign*(.76-.21*roll+.055*Math.sin(Math.PI*roll)+.04*flex),
+    glass?-.74:-.88-.28*roll-.095*flex,glass?-.21:-.21+.092*roll)
     .transformDirection(m.frame)
   gripAxis.subVectors(b,a).normalize().lerp(pole,sm(0,.72,weight))
   plant(joints,target,gripAxis,a,b,c,handPose.slerp(orientation,weight))
@@ -203,13 +232,13 @@ function solve(g, side, grip, weight, curl, roll, plant, glass, lift, flex) {
   if(!g.castVisible || !curl)return
   for(let j=0;j<fingers.length;j++){
     const [joint,tool,bowl]=fingers[j]
-    const delay=(j%3)*.052+(j>=12?.055:0)
+    const delay=(j%3)*.052+(j>=12?.055:0)+(glass?0:j<12?.012*j:0)
     joint.quaternion.slerp(glass?bowl:tool,sm(delay,1,curl))
     if(glass && g.i && j===9)joint.rotateX(-.14*curl)
     if(!glass && lift){
-      if(j<3)joint.rotateX(lift*(side?.09:.16)+flex*.044)
-      else if(j>=12)joint.rotateX(lift*.05)
-      else if(flex)joint.rotateX(flex*.021)
+      if(j<3)joint.rotateX(lift*(side?.09:.16)+flex*.044+roll*(j===0?.045:.33))
+      else if(j>=12)joint.rotateX(lift*.05+.029*flex+.036*roll)
+      else joint.rotateX(flex*.021+roll*(j<6?.077:.04))
     }
   }
 }
@@ -224,7 +253,7 @@ function relative(m,from,to) {
 
 export function dine(g, dt, plant, restHands) {
   const m = g.meal
-  m.taste = m.cheek = m.pressure = m.swallow = 0
+  m.taste = m.cheek = m.pressure = m.swallow = m.grind = m.recovery = 0
   // An already plated refill stays visible until the request finishes.
   if (g.commentPending && m.done) return
   if (g.talking === 12 || g.talking === 13 || g.talking >= 25) return
@@ -258,52 +287,75 @@ export function dine(g, dt, plant, restHands) {
     curl = windowed(.39,.93,5.15,5.69)
   const lift = windowed(1, 1.6, 4.35, 4.95)
   m.held=lift>0 ? (sip?m.glass:m.tools) : null
-  const raise = sip ? windowed(1.32, 2.49, 3.85, 4.65) : windowed(2.38 + m.rhythm, 3.26, 3.59, 4.49)
-  const swallow = sip ? windowed(3.1, 3.39, 3.48, 3.91) : windowed(5.04, 5.29, 5.38, 5.84)
+  // Keep the script clock and its eight portion units independent of the
+  // performance. A small forkful can linger on the plate or at the lips.
+  const portion=sip?0:portionSize(m)
+  const biteSize=(portion-1)/3
+  const workingSide=(m.food===1 || m.food===4?-1:1)*(i?-1:1)
+  const pace=m.rhythm*9
+  const reachBias=m.offset*32
+  const start=2.38+m.rhythm
+  const retreat=3.57+.038*biteSize+.024*pace
+  const raise = sip ? windowed(1.32, 2.49, 3.85, 4.65) :
+    windowed(start,3.23+.023*pace,retreat,4.41+.068*reachBias)
   const cut = windowed(1.53, 1.74, 2.19, 2.38)
   const consume = ramp(3.25, 3.53)
-  // Contact at the two existing chew sounds. The power stroke shifts
-  // across the working side and slows as the bite is broken down.
   const first=3.84+.3*m.rhythm, second=4.43+.4*m.rhythm
-  const side=(m.food===1 || m.food===4?-1:1)*(i?-1:1)
-  const chew=sip?0:windowed(3.54,3.76,4.48+m.rhythm,5.1+.5*m.rhythm)
-  const phase=(t-first)*(2*Math.PI/(second-first))
-  // Slow into the two contact points and vary the recovery by side.
-  // These terms vanish at each sound cue, including sped-up meals.
-  const cycle=phase+(.18+.72*m.rhythm)*Math.sin(phase)+
-    (i?.093:-.076)*(1-Math.cos(phase))
-  const grind=.5-.5*Math.cos(cycle)
-  const jaw=chew*grind*(1-.26*ramp(4.24,4.9))
+  const swallowAt=5.03+.086*biteSize+.063*pace
+  // Close on both actual sound markers. Slow the last recovery stroke
+  // on a larger bite, without accumulating phase error between frames.
+  let jaw=0
+  if(!sip && t>3.54 && t<swallowAt+.054){
+    const after=Math.max(0,t-second)
+    const phase=2*Math.PI*((t-first)/(second-first)-after*after*(.18+.17*biteSize))
+    const cycle=phase+(.19+.095*pace)*Math.sin(phase)+
+      (i?.093:-.076)*(1-Math.cos(phase))
+    const open=.5-.5*Math.cos(cycle)
+    const chew=windowed(3.54,3.755,swallowAt-.32,swallowAt+.054)
+    const force=chew*(.93+.14*biteSize+.058*reachBias)*(1-(.34-.17*biteSize)*ramp(4.31,5.09))
+    const stroke=Math.sin(cycle)
+    // Chin travels out on opening, across on closing. The cheek retains
+    // the food for a beat after contact instead of copying jaw rotation.
+    jaw=force*open
+    m.grind=workingSide*force*(.83*stroke+.23*open)
+    m.cheek=workingSide*force*(.67*Math.cos(.5*phase)*(1-.51*open)+.47*stroke)
+    m.pressure=force*(.28+.69*(1-open))
+  }
+  const swallow=sip?windowed(3.1,3.39,3.48,3.91):
+    windowed(swallowAt,swallowAt+.235,swallowAt+.31,5.84)
   const load=sip?0:windowed(1.54,1.85,2.31,2.59)
   const release=sip?.63*windowed(3.84,4.52,5.19,5.93):windowed(4.15,4.71,5.39,6.08)
   m.taste=release*(.79+.21*Math.cos(m.food*2.3+i+.42*m.wine))
-  // Compress the working cheek on contact and transfer the load to
-  // the other side on the next stroke. Keep the two sound markers.
-  const working=Math.cos(phase*.5)
-  m.cheek=side*chew*(.77*Math.sin(cycle)+.42*working*(1-grind))
-  m.pressure=chew*(.31+.64*(1-grind))
   m.swallow=swallow
-  // Lead with the trunk. Keep the pelvis planted and the knife within reach.
+  m.recovery=sip?0:windowed(5.31,5.74,5.8,6.1)
+  // Separate the cutting lean, small nod into the bite and recovery.
+  // The knife still has to reach its place as the fork comes down.
   const reach = windowed(0, 0.83, 5.15, 6.1)
+  const bite=sip?0:windowed(2.72+.35*m.rhythm,3.21,3.36,3.81)
+  const unwind=sip?0:windowed(3.46,3.99,4.12,4.78)
   const lean = reach * (sip
     ? (i ? 0.65 : 0.52) * (1 - 0.83 * raise ** 1.42)
-    : (i ? 0.48 : 0.33) - 0.085 * raise)
+    : (i ? .48 : .33)+(.046+.018*reachBias)*load-(i?.116:.092)*raise+
+       .039*bite-.053*unwind-.052*release)
   const shift = reach * (sip ? -0.074 : 0.021 + m.offset) * (1 - raise)
-  m.spine.rotateX(0.71 * lean)
-  m.middle.rotateX(0.19 * lean)
+  const rock=sip?0:(i?.043:-.037)*load+(.028+.018*reachBias)*raise
+  m.spine.rotateX(.71*lean-.025*bite)
+  m.middle.rotateX(.19*lean+.025*bite)
+  m.middle.rotateY(rock)
   m.middle.rotateZ(-shift+.017*load-(sip?0:.014*release))
   m.spine.rotateY((i?-.036:.044)*load+(sip?0:.019*release))
-  g.chest.rotateZ(.012*m.cheek + (i?.014:-.018)*swallow)
+  g.chest.rotateZ(-.54*rock+.012*m.cheek + (i?.014:-.018)*swallow)
   g.chest.rotateX(0.10 * lean + 0.012 * jaw)
   g.chest.rotateY((sip ? 0.32 : 0.032) * reach * (1 - raise))
   const pitch = (sip ? 0.34 : 0.4) * reach - lean - (sip ? 0.37 : 0.07) * raise - 0.058 * swallow
   // Anticipate the reach, then let the head level as the glass or fork
   // reaches the mouth. Solve the grip from the resulting lip position.
   const prepare = ramp(.02,.61) * (1-raise) * (1-ramp(4.96,5.85))
-  m.neck.rotateY((sip ? -.19 : .027)*prepare)
+  m.neck.rotateY((sip ? -.19 : .027)*prepare-.57*rock)
+  m.neck.rotateX(.038*bite-.036*unwind+.019*m.recovery)
   g.head.rotateY((sip ? -.22 : .012)*prepare)
   m.neck.rotateX(0.45 * pitch + .026 * swallow + .037*prepare)
-  m.neck.rotateZ((i ? -.011 : .012) * jaw)
+  m.neck.rotateZ((i ? -.011 : .012)*jaw+(i?.028:-.021)*bite+.013*m.grind)
   // Hold the low rim against the lips through the entire swallow. The
   // wrist turns farther as the same measured pour drains out of the bowl.
   const remainingWine=sip?Math.max(0,1-(m.wine+sipSize(m)*ramp(2.91,3.47))/sips):0
@@ -312,17 +364,18 @@ export function dine(g, dt, plant, restHands) {
   g.head.rotateX(0.55 * pitch - 0.012 * jaw - 0.13 * angle + .019 * swallow)
   g.head.rotateY(m.offset * 2 * hold * (1 - raise))
   if (!speaking && g.talking == null) {
-    const intake=windowed(2.88+.36*m.rhythm,3.21,3.35,3.57)
+    const intake=windowed(2.87+.36*m.rhythm,3.21,3.34+.018*biteSize,3.58)
     g.voice.x = sip ? .16*raise*(1-.46*swallow) :
-      (.81+.018*portionSize(m))*intake+(i?.297:.339)*jaw
+      (.81+.018*portion)*intake+(i?.315:.35)*jaw+.037*m.recovery
     g.voice.z = sip ? .56*raise : .09*swallow+.06*intake
     g.voice.w = sip ? 0 : .075*release
     g.voice.press.value=sip ? (.24+.22*swallow)*contact :
-      (.85+.125*m.pressure)*windowed(3.37,3.57,5.12,5.49)
+      (.85+.13*m.pressure)*windowed(3.37,3.57,swallowAt+.17,swallowAt+.53)
   }
-  // Establish support after torso motion, before either grip takes over.
-  // The free left hand stays planted throughout a right-handed sip.
-  restHands(g,hold,sip)
+  // Each wrist leaves the thigh on its own clock. The free left
+  // hand stays supported throughout a right-handed sip.
+  const bladeHold=sip?hold:windowed(.061,.94,5.11,5.94)
+  restHands(g,hold,sip,bladeHold)
   g.head.updateWorldMatrix(true, false)
   const frame=m.frame
   lip.copy(m.lips).applyMatrix4(g.head.matrixWorld).applyMatrix4(m.inverse)
@@ -353,12 +406,19 @@ export function dine(g, dt, plant, restHands) {
     event(3, 'sip')
     event(4.94, 'glass')
   } else {
-    const portion = portionSize(m)
     const transfer=ramp(2.28+m.rhythm,portion===4?3.52:2.78)
     portions.setComponent(i,Math.max(0,1-(m.food+transfer*portion)/foodUnits))
     const [x,z,color]=menu[m.food]
     const center=m.plateCenter.z
-    const saw=(t-1.65)*(i ? 12.6 : 13.4)+m.rhythm
+    // Let the existing two knife sounds land on the forward strokes.
+    const saw=(t-1.65)*(2*Math.PI/.49)
+    const rockBlade=cut*Math.sin(saw)
+    const sawStroke=cut*Math.cos(saw)
+    const drawBack=ramp(3.49,3.81)
+    const carry=Math.sin(Math.PI*raise)
+    // Dispatch the knife a little behind the supporting fork. Ease off
+    // the grip in the reverse order, only once both handles are down.
+    const bladeCurl=windowed(.47,.977,5.03,5.59)
     const scoop=windowed(2.04+m.rhythm,2.39+m.rhythm,2.55,2.94)
     const cutX=x+m.offset*.32
     for(let side=0;side<2;side++){
@@ -367,31 +427,30 @@ export function dine(g, dt, plant, restHands) {
       origin.set(knife?-.19:.198,.801,center-.051)
       // Pin the working end rather than the wrist. The blade rocks about
       // its edge while the tines hold the selected piece against the plate.
-      const park=knife?windowed(2.23,2.97,4.2,4.59):0
-      const yaw=knife?.43+.086*cut*Math.cos(saw):-.54-.12*scoop
-      const pitch=knife?.37+.059*cut*Math.cos(saw):.40+.084*load-.16*scoop
+      const park=knife?windowed(2.23,2.91+.08*pace,4.11,4.59):0
+      const yaw=knife?.43+.086*rockBlade:-.54-.12*scoop
+      const pitch=knife?.37+.059*rockBlade:.40+.084*load-.16*scoop
       const turnUp=knife?0:raise
-      angles.set((pitch*(1-turnUp)-.235*turnUp)*lift,
-        (yaw*(1-turnUp)+(-2.68+m.offset*2)*turnUp)*lift,
+      angles.set((pitch*(1-turnUp)-(.346+.03*reachBias)*turnUp)*lift,
+        (yaw*(1-turnUp)+(-2.59+m.offset*2)*turnUp)*lift,
         (knife?1.23:.11-.24*scoop-.18*raise)*lift,'YXZ')
       q.setFromEuler(angles)
       aim.set(0,0,len).applyQuaternion(q)
       end.set(cutX+(knife?-.039:.004)+.008*scoop,
         (knife?.828:.821)+.024*(1-load)+.012*scoop,
-        center+z+(knife?.016*Math.sin(saw)*cut:-.011*scoop))
+        center+z+(knife?(.016+.004*pace)*sawStroke:-.011*scoop))
       if(knife){
         end.x-=.057*park
         end.z-=.056*park
         end.y+=.032*park
       }else{
-        // Withdraw along the same arc only after lip closure. The morsel
-        // sits just ahead of the tines, which stop outside the lip seam.
-        const arc=Math.sin(raise*Math.PI)
-        const gap=.007-.002*consume+.013*ramp(3.48,3.72)
+        // Clear the lips along their normal before turning the wrist
+        // down. The unloaded fork returns lower and wider than it rose.
+        const gap=.007-.002*consume+.027*drawBack
         end.lerp(vertex.copy(lip).addScaledVector(facing,gap),raise)
-        end.y+=.049*arc-.003*raise
-        end.z+=(.104+.65*m.offset)*arc
-        end.x+=(.057+m.offset)*arc
+        end.y+=(.056-.034*drawBack)*carry-.002*raise
+        end.z+=(.092+.65*m.offset-.022*drawBack)*carry
+        end.x+=(.057+m.offset+.026*drawBack)*carry
       }
       pos.copy(origin).lerp(end.sub(aim),lift)
       pos.y+=.051*Math.sin(lift*Math.PI)
@@ -412,7 +471,7 @@ export function dine(g, dt, plant, restHands) {
       }
       if(lift || (prev<4.95 && t>=4.95))
         move(knife?parts.knife:parts.fork,relative(m,origin,pos))
-      solve(g,side,pos,hold,curl,knife?0:raise,plant,null,lift,knife?cut:load)
+      solve(g,side,pos,knife?bladeHold:hold,knife?bladeCurl:curl,knife?0:raise,plant,null,lift,knife?cut:load)
     }
     event(1.65, 'cut')
     event(2.14, 'cut')

@@ -159,7 +159,7 @@ function checkLap(g,resting=[true,true]){
  g.body.updateWorldMatrix(true,true)
  mesh.updateMatrixWorld()
  const frame=g.body.matrixWorld.clone().invert().multiply(mesh.matrixWorld)
- const leg=[], cells=new Map(), gap=[Infinity,Infinity]
+ const leg=[], cells=new Map(), gap=[Infinity,Infinity],rail=[Infinity,Infinity]
  const bin=x=>Math.floor(x*40)
  for(const id of new Set(index.array)){
    const name=mesh.skeleton.bones[attributes.skinIndex.getX(id)].name
@@ -167,6 +167,8 @@ function checkLap(g,resting=[true,true]){
    if(!/Hand/.test(name))continue
    const j=name.startsWith('Left')?0:1
    const p=mesh.getVertexPosition(id,new T.Vector3()).applyMatrix4(frame)
+   if(g.patio && abs(p.x)>.304 && abs(p.x)<.44 && p.z>-.486 && p.z<.354)
+     rail[j]=min(rail[j],p.y-.60)
    if(resting[j])assert(p.x*(j?-1:1)>.005,'Hands crossed '+[g.i,g.settle,name])
    const cell=bin(p.z)*128+bin(p.x)
    if(!cells.has(cell))cells.set(cell,[])
@@ -190,19 +192,23 @@ function checkLap(g,resting=[true,true]){
  for(let j=0;j<2;j++){
    const info=[g.i,j,g.lounge,g.patio,g.settle,gap[j]]
    assert(gap[j]>=-.0005,'Hand penetrated trousers '+info)
-   if(resting[j] && g.settle===1)assert(gap[j]<.018,'Unsupported hand '+info)
+   if(g.patio)assert(rail[j]>=0,'Hand through patio armrest '+[...info,rail[j],g.reseat])
+   if(g.patio && g.freeSide===j && g.reseat>0){
+     if(g.reseat===1)assert(rail[j]<.009,'Idle palm off armrest '+[...info,rail[j]])
+   }else if(resting[j] && g.settle===1)assert(gap[j]<.018,'Unsupported hand '+info)
  }
 }
 if(scenario.dining){
- // Exercise the production meal solver on both GLBs. One measured point per
- // batch is enough to check the actual render transforms and return to rest.
+ // Exercise the production solver on both GLBs. Carry the tip and
+ // handle endpoints through the same transform as the rendered batch.
  const V=(...p)=>new T.Vector3(...p),diners=[],portions=new T.Vector2()
- const placeParts=[],glass=new T.Matrix4(),tableSound=noop,wineCaster=()=>new T.BufferGeometry()
+ const sounds=[]
+ const placeParts=[],glass=new T.Matrix4(),tableSound=(_,kind)=>sounds.push(kind),wineCaster=()=>new T.BufferGeometry()
  let ml
  const moveGuestGlass=(i,pose)=>glass.copy(pose)
  const drink=(i,amount)=>{assert(amount<=ml+1e-6);ml=amount}
- function tool(pt){
-   const rest=pt.toArray()
+ function tool(pt,heel,neck){
+   const rest=[...pt.toArray(),...heel.toArray(),...neck.toArray()]
    return [rest,[0,1,0]].map(v=>({attr:new T.BufferAttribute(new Float32Array(v),3),first:0,rest:v}))
  }
  const {startDining,dine:motion}=(()=>{
@@ -216,7 +222,8 @@ if(scenario.dining){
  for(const g of guests.slice(0,2)){
    const {i,side}=g
    const at=(x,y,z)=>world(-6.948+side*x,y,-4.187+side*z)
-   const fork=tool(at(.2065,.801,.198)),knife=tool(at(.193,.801,-.19))
+   const utensil=(end,x)=>tool(at(end,.801,x),at(.423,.801,x),at(.277,.801,x))
+   const fork=utensil(.2065,.198),knife=utensil(.193,-.19)
    placeParts[i]={fork,knife}
    const rim=at(.166+.03725,1.006,-.211)
    camera.position.copy(world(-6.95,1.2,-3.3))
@@ -288,10 +295,28 @@ if(scenario.dining){
          chewAngle=max(chewAngle,hinge.x)
        }
        if([3,12,92,169,180,183].includes(k))checkLap(g,[sip,false])
-       if(k%3===0){
+       const nearRim=!sip && ((k>=23 && k<=42) || (k>=138 && k<=160))
+       if(k%3===0 || nearRim || k===100){
          scene.updateMatrixWorld(true)
+         if(!sip && (k===60 || k===100)){
+           for(const [hand,tool] of [['LeftHand',fork],['RightHand',knife]]){
+             const attr=tool[0].attr
+             const line=new T.Line3(V().fromBufferAttribute(attr,1),V().fromBufferAttribute(attr,2))
+             const contact=V(),digits=new Set()
+             for(const id of ids){
+               const name=mesh.skeleton.bones[index.getX(id)].name
+               if(!name.startsWith(hand) || name===hand)continue
+               mesh.getVertexPosition(id,p).applyMatrix4(mesh.matrixWorld)
+               if(line.closestPointToPoint(p,true,contact).distanceTo(p)<.0135)
+                 digits.add(name.slice(0,-1))
+             }
+             assert(digits.size>=2,'Loose utensil '+[i,hand,k,...digits])
+           }
+         }
          for(const id of ids){
            mesh.getVertexPosition(id,p).applyMatrix4(mesh.matrixWorld).applyMatrix4(toCabin)
+           if(p.y>.786 && p.y<.812 && Math.hypot(p.x+6.948-side*.299,p.z+4.187)<.153)
+             assert.fail('Hand in plate '+[i,sip,k,id,...p.toArray()])
            if(p.y>.683 && p.y<.786 && abs(p.x+6.943)<.5475 && abs(p.z+5.178)<1.484)
              assert.fail('Hand through table '+[i,sip,k,id,...p.toArray()])
          }
@@ -308,6 +333,42 @@ if(scenario.dining){
        assert.equal(portions.getComponent(i),.875)
        for(const part of [fork,knife])assert(p.fromBufferAttribute(part[0].attr,0).distanceTo(V(...part[0].rest))<1e-5)
      }
+     assert(!m.held && !m.morsel.visible)
+   }
+   // Sample fast second helpings and slower forkfuls at different frame
+   // rates. Count actual audio callbacks and inspect the final lip frame.
+   for(const [food,speed,hz,rhythm] of [[1,1.34,60,-.089],[2,1.43,30,0],[4,1.57,24,.089]]){
+     Object.assign(m,{food,t:0,speed,rhythm,offset:rhythm/4,sip:false,wine:0,done:false,
+       secondPlate:food===4,paused:false})
+     sounds.length=0
+     let last=1,peak=0,seen=0,swallowed=false,recovered=false
+     const dt=1/hz
+     for(let k=0;k<6.3*hz/speed;k++){
+       clock+=dt
+       update(g,dt,player,0,1)
+       const t=m.t
+       if(t<0 || m.food!==food)break
+       const amount=portions.getComponent(i)
+       assert(amount<=last && amount>=0)
+       last=amount
+       if(t>=3.26 && t<3.53){
+         lip.copy(g.lipPoint).applyMatrix4(g.head.matrixWorld)
+         assert(p.fromBufferAttribute(fork[0].attr,0).distanceTo(lip)<.011)
+         assert(m.morsel.visible)
+         seen++
+       }
+       if(t>3.55)assert(!m.morsel.visible)
+       if(t>3.74 && t<4.91){
+         assert.equal(aperture.x+aperture.y,0)
+         peak=max(peak,abs(hinge.y))
+       }
+       if(m.swallow>.93)swallowed=true
+       if(m.recovery>.93 && swallowed)recovered=true
+     }
+     assert(seen>1 && peak>.68 && recovered)
+     assert.deepEqual(sounds,['cut','cut','chew','chew','cut'])
+     assert.equal(m.food,food+(food===1?1:food))
+     assert.equal(last,1-m.food/8)
      assert(!m.held && !m.morsel.visible)
    }
  }
@@ -818,17 +879,21 @@ if(scenario.seats){
  }
  assert(startleSwing>.04 && startleSwing<.228)
  assert(guests[1].mesh.userData.affect.value.x>.1)
- const glances=[0,0]
+ const glances=[0,0],braced=[0,0]
  for(let k=0;k<200;k++){
    U.tm.value=clock+=1/60
    target.y=8+3*sin(k*.024)
    for(const g of guests.slice(0,2)){
      update(g,1/60,player,0,1)
      glances[g.i]=max(glances[g.i],g.peer)
-     if(k%30===0)checkLap(g,[!(g.i && g.flinch>.1),true])
+     if(k%30===0 || g.reseat===1 && !braced[g.i]){
+       checkLap(g,[!(g.i && g.flinch>.1),true])
+       if(g.reseat===1)braced[g.i]++
+     }
    }
  }
  for(const g of guests.slice(0,2)){
+   assert(braced[g.i]>0,'Guest never rested a hand on the armrest')
    assert(glances[g.i]>.74 && g.peer<.01)
    assert(g.lookPoint.distanceTo(target)<.09)
    assert(new T.Vector3(0,0,1).applyMatrix3(g.mesh.userData.headAxes)
