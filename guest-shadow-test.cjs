@@ -59,6 +59,27 @@ async function rig(i) {
   assert.ok(depthMesh.index.count<48000)
   const ids=new Set(depthMesh.index.array)
   const bonesByIndex=mesh.skeleton.bones
+  if(i===0){
+    // A successful GLB decode can still leave unbound fingers or a stale
+    // motion clip. Check both retargeted clips against the loaded skeleton.
+    const names=new Set(bonesByIndex.map(b=>b.name))
+    assert.equal(names.size,52)
+    for(const [name,seconds] of [['human_000056',35/30],['human_000089',31/30]]){
+      const motion=animations.find(a=>a.name===name)
+      assert.ok(motion && Math.abs(motion.duration-seconds)<1e-5)
+      const targets=new Set(motion.tracks.map(k=>k.name))
+      for(const bone of names)assert.ok(targets.has(bone+'.quaternion'),name+' missing '+bone)
+      assert.ok(targets.has('Hips.position'))
+    }
+    const {skinWeight,skinIndex}=high.attributes
+    const weights=new T.Vector4(),ids=new T.Vector4()
+    for(let k=0;k<skinWeight.count;k++){
+      weights.fromBufferAttribute(skinWeight,k)
+      ids.fromBufferAttribute(skinIndex,k)
+      assert.ok(Math.abs(weights.manhattanLength()-1)<1e-5)
+      assert.ok(Math.max(ids.x,ids.y,ids.z,ids.w)<bonesByIndex.length)
+    }
+  }
   const pos=high.attributes.position
   const key=k=>[pos.getX(k),pos.getY(k),pos.getZ(k)].join(',')
   const coords=new Set(Array.from(ids,key))

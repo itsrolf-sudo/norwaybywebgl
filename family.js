@@ -42,15 +42,15 @@ const distance = (a, b) => hypot(a.x - b.x, a.z - b.z)
 const point = (x, z, y = 0) => new T.Vector3(x, y, z)
 // The scans have a single continuous face, no eye or jaw joints. Work in
 // metres in the original bind pose. Skinning then carries the entire result.
-const mouthHeight = [1.709,1.685,1.656]
-const mouthDepth = [.139,.134,.112]
+const mouthHeight = [1.692,1.685,1.656]
+const mouthDepth = [.122,.134,.112]
 const faceUniforms = `
 uniform vec4 speech, faceRig, expression;
 uniform vec3 lips;
 uniform vec4 sockets, lids;
 varying vec3 faceMM;
 uniform vec2 gaze;
-uniform float unitScale, blink, press;
+uniform float unitScale, blink, press, cornerRise;
 varying float crease;
 `
 const faceMotion = `
@@ -78,7 +78,7 @@ if(detail>0. && abs(q.x)<.069 && q.y>-.088 && q.y<.113 && q.z>-.074){
   }
   if(q.y<.056){
     float width=x/faceRig.x;
-    float seam=q.y-.0018*smoothstep(.42,1.15,width);
+    float seam=q.y-cornerRise*smoothstep(.42,1.15,width);
     float lip=(1.-smoothstep(.54,1.42,width))*(1.-smoothstep(.003,.019,abs(seam)));
     float jaw=(1.-smoothstep(-.012,.003,seam))*smoothstep(-.088,-.044,q.y);
     float open=speech.x*jaw*(1.-smoothstep(.75,1.65,width));
@@ -188,14 +188,14 @@ function speechMaterial(mesh, i) {
   const shade = material.onBeforeCompile
   const origin = new T.Vector3(0,mouthHeight[i],mouthDepth[i]).sub(mesh.position)
   // Half width, hinge elevation, setback, maximum opening in radians.
-  const rig = [new T.Vector4(.026,.031,.097,.079),new T.Vector4(.023,.028,.088,.069),
+  const rig = [new T.Vector4(.032,.033,.099,.076),new T.Vector4(.023,.028,.088,.069),
     new T.Vector4(.023,.026,.083,.074)][i]
-  const sockets = [new T.Vector4(-32,58.4,32,58.4),new T.Vector4(-29.6,68.9,38.5,69.3),
+  const sockets = [new T.Vector4(-36.6,67.9,36.2,68.6),new T.Vector4(-29.6,68.9,38.5,69.3),
     new T.Vector4(-42,81.4,42,81.3)][i]
   // Half-width, upper and lower excursion, canthus slope.
-  const lids = [new T.Vector4(14.2,3.5,2.97,-1.15),new T.Vector4(14.0,4.05,3.43,.48),
+  const lids = [new T.Vector4(16.1,5.05,4.7,-.55),new T.Vector4(14.0,4.05,3.43,.48),
     new T.Vector4(17.65,5.15,4.62,1.1)][i]
-  const iris = [new T.Vector4(.033,.049,.051,6.12),new T.Vector4(.057,.03,.017,6.33),
+  const iris = [new T.Vector4(.047,.039,.031,6.76),new T.Vector4(.057,.03,.017,6.33),
     new T.Vector4(.043,.027,.018,7.69)][i]
   const headAxes = mesh.userData.headAxes = new T.Matrix3()
   const convergence = mesh.userData.convergence = {value:0}
@@ -203,6 +203,7 @@ function speechMaterial(mesh, i) {
     shade(shader)
     Object.assign(shader.uniforms,{
       speech:{value:voice}, press:voice.press, expression, gaze, blink,
+      cornerRise:{value:i===0 ? -.0016 : .0018},
       lips:{value:origin}, unitScale:{value:mesh.scale.x}, faceRig:{value:rig},
       sockets:{value:sockets}, lids:{value:lids}, irisTint:{value:iris},headAxes:{value:headAxes},convergence
     })
@@ -511,11 +512,6 @@ async function prepare() {
       sit.weight = 0
       const mesh = model.getObjectByProperty('isSkinnedMesh', true)
       mesh.frustumCulled = false
-      // Keep the original normal strength and packed PBR response on the restored guests.
-      if (i === 0) {
-        mesh.material.normalScale.multiplyScalar(0.56)
-        mesh.material.metalness = 0
-      }
       cabinSkin(mesh.material, null)
       const high = mesh.geometry
       const {low,depthMesh}=guestGeometry(high,data,MeshoptDecoder)
@@ -560,8 +556,8 @@ async function prepare() {
         .applyMatrix4(mesh.skeleton.boneInverses[mesh.skeleton.bones.indexOf(head)])
       const bindHead=new T.Matrix4().multiplyMatrices(
         mesh.skeleton.boneInverses[mesh.skeleton.bones.indexOf(head)],mesh.bindMatrix)
-      const localEyes=new T.Vector3(i===1?.00445:0,mouthHeight[i]+[.0584,.0691,.08135][i],
-        mouthDepth[i]-[.025,.018,.025][i]).sub(mesh.position).divide(mesh.scale).applyMatrix4(bindHead)
+      const localEyes=new T.Vector3([-.0002,.00445,0][i],mouthHeight[i]+[.06825,.0691,.08135][i],
+        mouthDepth[i]-[.024,.018,.025][i]).sub(mesh.position).divide(mesh.scale).applyMatrix4(bindHead)
       people.push({
         localEyes,eyePosition:new T.Vector3(),lookPoint:new T.Vector3(),
         eyeBind:new T.Matrix3().setFromMatrix4(new T.Matrix4().extractRotation(bindHead)),
@@ -1560,14 +1556,17 @@ function update(g, dt, player, h, slide, cat, robot) {
   }
   if(g.tap){
     const reach=sm(0,.67,g.tap)*(1-sm(.76,1.34,g.tap))
-    g.chest.rotateX(.16*reach)
-    g.head.rotateX(.21*reach)
+    // Transfer weight through the spine so the shorter arm reaches the rim
+    // without stretching the elbow or shifting the planted feet.
+    g.spine.rotateX(.185*reach)
+    g.chest.rotateX(.29*reach)
+    g.head.rotateX(.045*reach)
     const arm=g.meal.arms[1].joints
     const a=arm[0].getWorldPosition(new T.Vector3())
     const b=arm[1].getWorldPosition(new T.Vector3())
     const c=arm[2].getWorldPosition(new T.Vector3())
     // Approach the sloped rim from above, leaving room for the fingers.
-    const wrist=world(3.90,1.26-.061*sm(.5,.68,g.tap),-.86)
+    const wrist=world(3.86,1.29-.061*sm(.5,.68,g.tap),-.877)
     const pole=b.clone().sub(a).normalize().lerp(new T.Vector3(-.42,-1,-.24).transformDirection(body.matrixWorld),reach)
     const q=arm[2].getWorldQuaternion(new T.Quaternion())
     const palm=body.getWorldQuaternion(new T.Quaternion()).multiply(new T.Quaternion().setFromEuler(new T.Euler(PI/2,0,0)))
