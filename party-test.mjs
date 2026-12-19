@@ -61,7 +61,7 @@ const cabinFrame=new T.Matrix4().makeRotationY(-.39).setPosition(6.32,0,-19.6)
 const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),sm=(a,b,x)=>clamp((x-a)/(b-a))**2*(3-2*clamp((x-a)/(b-a)))
 const navigation=(()=>{${nav};return navigation})()
 let mealDriver
-const guestBreath=()=>noop,cabinSkin=noop,walkSound=noop,voicePose=()=>0,advanceEvening=noop,playDisposal=noop,dine=(...args)=>{assert(!party.replying);mealDriver?.(...args)},servingDialogue=()=>noop,guestGlassEmpty=()=>outOfWine,wineExhausted=()=>outOfWine
+const guestBreath=()=>noop,cabinSkin=noop,walkSound=noop,voicePose=()=>0,advanceEvening=noop,playDisposal=noop,dine=(...args)=>{assert(!party.replying);return mealDriver?.(...args)},servingDialogue=()=>noop,guestGlassEmpty=()=>outOfWine,wineExhausted=()=>outOfWine
 const speakerTime=()=>speakerOn ? clock-200+(scenario.on?32.85:0) : 0
 let speakerOn=scenario.on,speakerStops=0,starts=0
 const toggleSpeaker=()=>{
@@ -119,7 +119,7 @@ for(const g of guests){
   g.meal={arms:g.performArms.map((joints,j)=>{
     const fingers=['Index','Middle','Ring','Pinky','Thumb'].flatMap(d=>[1,2,3].map(n=>{
       const bone=g.model.getObjectByName((j?'Right':'Left')+'Hand'+d+n)
-      g.pose.push({bone,rotation:bone.quaternion.clone()})
+      assert(g.pose.some(entry=>entry.bone===bone))
       return [bone]
     }))
     return {joints,fingers}
@@ -136,6 +136,47 @@ function assertGuestPose(g) {
  assert(face.w>=0 && face.w<=1 && g.blink.value>=0 && g.blink.value<=1)
  for(const {bone} of g.pose){
    assert(abs(bone.quaternion.lengthSq()-1)<.00025, 'Invalid joint '+g.i+' '+bone.name)
+ }
+}
+// Test-only vertical intersection against skinned trouser triangles. Bucket
+// hand vertices so this checks fingertips as well as the heel of the palm.
+function checkLap(g,resting=[true,true]){
+ const mesh=g.mesh, {index,attributes}=g.high
+ g.body.updateWorldMatrix(true,true)
+ mesh.updateMatrixWorld()
+ const frame=g.body.matrixWorld.clone().invert().multiply(mesh.matrixWorld)
+ const leg=[], cells=new Map(), gap=[Infinity,Infinity]
+ const bin=x=>Math.floor(x*40)
+ for(const id of new Set(index.array)){
+   const name=mesh.skeleton.bones[attributes.skinIndex.getX(id)].name
+   if(/Leg/.test(name))leg[id]=mesh.getVertexPosition(id,new T.Vector3()).applyMatrix4(frame)
+   if(!/Hand/.test(name))continue
+   const j=name.startsWith('Left')?0:1
+   const p=mesh.getVertexPosition(id,new T.Vector3()).applyMatrix4(frame)
+   if(resting[j])assert(p.x*(j?-1:1)>.005,'Hands crossed '+[g.i,g.settle,name])
+   const cell=bin(p.z)*128+bin(p.x)
+   if(!cells.has(cell))cells.set(cell,[])
+   cells.get(cell).push({p,j})
+ }
+ const ray=new T.Ray(new T.Vector3(),new T.Vector3(0,-1,0)),hit=new T.Vector3()
+ for(let n=0;n<index.count;n+=3){
+   const a=leg[index.getX(n)],b=leg[index.getX(n+1)],c=leg[index.getX(n+2)]
+   if(!a || !b || !c)continue
+   for(let x=bin(min(a.x,b.x,c.x));x<=bin(max(a.x,b.x,c.x));x++){
+     for(let z=bin(min(a.z,b.z,c.z));z<=bin(max(a.z,b.z,c.z));z++){
+       const group=cells.get(z*128+x)
+       if(!group)continue
+       for(const {p,j} of group){
+         ray.origin.set(p.x,2,p.z)
+         if(ray.intersectTriangle(a,b,c,false,hit))gap[j]=min(gap[j],p.y-hit.y)
+       }
+     }
+   }
+ }
+ for(let j=0;j<2;j++){
+   const info=[g.i,j,g.lounge,g.patio,g.settle,gap[j]]
+   assert(gap[j]>=-.0005,'Hand penetrated trousers '+info)
+   if(resting[j] && g.settle===1)assert(gap[j]<.018,'Unsupported hand '+info)
  }
 }
 if(scenario.dining){
@@ -232,6 +273,7 @@ if(scenario.dining){
          right=max(right,hinge.y)
          chewAngle=max(chewAngle,hinge.x)
        }
+       if([3,12,92,169,180,183].includes(k))checkLap(g,[sip,false])
        if(k%3===0){
          scene.updateMatrixWorld(true)
          for(const id of ids){
@@ -494,6 +536,8 @@ if(scenario.seats){
        update(g,0,player,0,1)
        assertGuestPose(g)
        g.body.updateWorldMatrix(true,true)
+       if(g.settle>=.4 && k%4===0)checkLap(g)
+       m.updateMatrixWorld()
        frame.multiplyMatrices(toCabin,m.matrixWorld)
        for(const id of ids){
          m.getVertexPosition(id,v).applyMatrix4(frame)
@@ -513,11 +557,11 @@ if(scenario.seats){
      g.elapsed=.07
      update(g,0,player,0,1)
      assertGuestPose(g)
+     if(g.settle>=.4 && k%3===0)checkLap(g)
      if(k%30===0)assert.equal(U.seatPressure.value.getComponent(g.i),k===30?1:0)
    }
  }
  const target=new T.Vector3(-41,8,21)
- partyProgress(false,false,target)
  camera.position.copy(world(-2,1.5,3))
  for(const g of guests.slice(0,2)){
    g.patio=true
@@ -526,10 +570,18 @@ if(scenario.seats){
    g.p.copy(g.seat);g.p.y=0
    g.settle=1
    g.anchor=g.p.clone()
+   for(let k=4;k<=10;k++){
+     g.settle=k/10
+     g.elapsed=.07
+     update(g,0,player,0,1)
+     checkLap(g)
+   }
  }
+ partyProgress(false,false,target)
  for(let k=0;k<60;k++){
    clock+=1/60
    for(const g of guests.slice(0,2))update(g,1/60,player,0,1)
+   if(k%10===0)for(const g of guests.slice(0,2))checkLap(g)
    if(k===22)assert(guests[0].awe>0 && guests[1].awe===0)
  }
  for(const g of guests.slice(0,2)){
@@ -539,7 +591,7 @@ if(scenario.seats){
  assert(guests[1].mesh.userData.affect.value.x>.1)
  resetFamily()
  assert(guests.every(g=>!g.awe && !g.hands && !g.anger && !g.delight))
- console.log('Dining skin clearance, sofa loading, staggered mountain gaze and recovery passed')
+ console.log('Hand contact, dining skin clearance, sofa loading, staggered mountain gaze and recovery passed')
  return
 }
 if(scenario.social){

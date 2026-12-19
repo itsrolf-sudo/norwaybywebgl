@@ -1657,6 +1657,7 @@ async function prepare() {
       people.push({
         hair:i<2?hairRig(mesh,head,bindHead,i):null,
         social:i<2?socialState(i):null,
+        lap:i<2?performArms.map((arm,j)=>seatedFingers(arm,pose,j)):null,
         localEyes,eyePosition:new T.Vector3(),lookPoint:new T.Vector3(),
         eyeBind:new T.Matrix3().setFromMatrix4(new T.Matrix4().extractRotation(bindHead)),
         eyeSeed:19733+38131*i,fixUntil:0,microUntil:0,playerCheck:3+i*1.73,
@@ -2146,8 +2147,6 @@ function leaveTable(g) {
 // Set one foot a little farther forward and let the knees open slightly.
 function sofaPose(g, phase) {
   const facing = g.body.getWorldQuaternion(ankleFrame)
-  const rest = sm(.22,.67,phase)
-  const press=sm(.25,.58,phase)*(1-sm(.63,.94,phase))
   for(let index=0;index<2;index++){
     const sign = index ? -1 : 1
     const leg=g.legs[index]
@@ -2167,18 +2166,6 @@ function sofaPose(g, phase) {
     target.applyMatrix4(cabinFrame).lerp(c,1-weight)
     const q = bootFrame.slerp(soleFrame.copy(facing).multiply(g.boots[index]), weight)
     plant(leg, target, forward, a, b, c, q)
-    if (!rest) continue
-    // Keep the seated clip's palm orientation, bringing each wrist down
-    // onto the thigh as the torso settles against the backrest.
-    const arm = g.performArms[index]
-    readChain(arm)
-    // Slide forward on the thighs under load, then let go as the
-    // legs extend. Keep the hand off the armrest of the deck chair.
-    target.set(sign * (g.i ? .144 : .171), (g.i ? .619 : .649) - (g.patio ? .094 : 0)+.079*press,
-      .116 + shift * .31+.153*press).applyMatrix4(g.body.matrixWorld)
-    const pole = forward.set(.62 * sign,-.82,-.91).applyQuaternion(facing)
-    if (rest < 1) pole.lerp(correction.subVectors(b,a).normalize(), 1-rest)
-    plant(arm,target.lerp(c,1-rest),pole,a,b,c,bootFrame)
   }
 }
 
@@ -2343,6 +2330,126 @@ function danceBody(g){
     const shoulder=g.performArms[j][0].parent
     shoulder.rotateZ(sign*(.095*shrug+.038*catchBeat)+.047*side)
     shoulder.rotateX(.062*turn*sign-.04*down)
+  }
+}
+
+// Seated palm support. Work in the solved hip-to-knee frame, in metres.
+// The contact band on each scan is measured over the clothed thigh, not
+// the joint centre. +Y is along the digits and +Z faces out of the palm.
+const lapAxis=new T.Vector3(),lapUp=new T.Vector3(),lapSide=new T.Vector3()
+const lapHip=new T.Vector3(),lapGoal=new T.Vector3(),lapForward=new T.Vector3()
+const lapTurn=new T.Quaternion(),lapTwist=new T.Quaternion()
+// Left/right wrist clearance and palm slope over the trousers. Values
+// include the skin below each wrist joint and the curled finger pads.
+// Different seat heights change which part of the thigh supports the hand.
+const lapProfiles=[
+  {radius:[.147,.149],offset:.039,
+    chair:{reach:0,    pad:[.008,.007],pitch:[-.065,-.065]},
+    sofa: {reach:.062, pad:[.033,.035],pitch:[.109,.095]},
+    patio:{reach:.106, pad:[.045,.047],pitch:[.183,.179]}},
+  {radius:[.117,.119],offset:.026,
+    chair:{reach:.050, pad:[.020,.018],pitch:[.004,.033]},
+    sofa: {reach:.091, pad:[.032,.032],pitch:[.116,.135]},
+    patio:{reach:.106, pad:[.038,.037],pitch:[.168,.180]}}
+]
+const lapY=new T.Vector3(0,1,0)
+function seatedFingers(arm,pose,j){
+  const fingers=[]
+  const side=j?'Right':'Left',sign=j?-1:1
+  for(const [digit,name] of ['Index','Middle','Ring','Pinky','Thumb'].entries()){
+    for(let joint=0;joint<3;joint++){
+      const bone=arm[2].getObjectByName(side+'Hand'+name+(joint+1))
+      if(!bone)continue
+      pose.push({bone,rotation:bone.quaternion.clone()})
+      const thumb=digit===4
+      const bend=thumb ? [-.07,.12,.10][joint] : (.086+digit*.021)*[.77,1.28,.84][joint]
+      const spread=joint?0:sign*(thumb?.47:(1.48-digit)*.048)
+      const rest=new T.Quaternion().setFromEuler(new T.Euler(bend,0,spread))
+      const flex=rest.clone().multiply(new T.Quaternion().setFromAxisAngle(
+        new T.Vector3(1,0,0),thumb?.055:.033+digit*.009))
+      fingers.push({bone,rest,flex})
+    }
+  }
+  return fingers
+}
+function seatedHands(g,grip=0,sip=false){
+  const phase=g.settle
+  const lounge=g.lounge,deck=g.patio,woman=g.i===1
+  const blend=sm(0,.40,phase)
+  if(!blend || (!sip && grip>=.94))return
+  const contact=lounge?sm(.42,.75,phase):sm(.54,.84,phase)
+  const face=g.body.getWorldQuaternion(ankleFrame)
+  const forward=lapForward.set(0,0,1).applyQuaternion(face)
+  const shape=lapProfiles[g.i]
+  const support=deck?shape.patio:lounge?shape.sofa:shape.chair
+  const interval=woman?1.11:.94
+  const accent=clamp((g.beat||0)+.55*(g.followBeat||0))
+  for(let j=0;j<2;j++){
+    const weight=blend*(sip&&!j?1:1-sm(.12,.94,grip))
+    if(!weight)continue
+    const sign=j?-1:1,arm=g.performArms[j],leg=g.legs[j]
+    const wave=sin(clock*interval+j*3.74+g.i*1.26+.39*sin(clock*.61+j))
+    const change=sm(.78,1,wave)
+    const emphasis=accent*(j===g.i?1:.42)
+    const shift=(.005*wave+.011*change+.009*emphasis)*contact
+    const lift=contact*(.004*change+.007*emphasis)
+    // A tangent plane through the upper trouser seam. Follow each leg
+    // separately through chair travel, heel plants and sloping seats.
+    leg[1].getWorldPosition(lapAxis)
+    lapHip.setFromMatrixPosition(leg[0].matrixWorld)
+    lapAxis.sub(lapHip).normalize().lerp(forward,1-contact).normalize()
+    lapSide.crossVectors(lapY,lapAxis)
+    if(lapSide.lengthSq()<.01)lapSide.set(1,0,0).applyQuaternion(face)
+    else lapSide.normalize()
+    lapUp.crossVectors(lapAxis,lapSide).normalize()
+    const height=shape.radius[j]+support.pad[j]+lift
+    const goal=lapGoal.copy(lapHip).addScaledVector(lapAxis,support.reach+shift)
+      .addScaledVector(lapUp,height).addScaledVector(lapSide,sign*shape.offset)
+    if(!lounge){
+      // Limit forward travel including the full length of the fingers.
+      const depth=correction.subVectors(goal,footGoal.setFromMatrixPosition(g.body.matrixWorld)).dot(forward)
+      goal.addScaledVector(forward,-max(0,depth-(woman?.112:.105)))
+    }
+    // Lift clear of the furniture while stepping in, then settle on the
+    // thighs. Reversing the same arc lets the palms push off on rising.
+    if(contact<1){
+      const guard=footGoal.set(sign*(woman?.263:.283),(woman?.985:1.058)-.13*phase,
+        lounge?.244:.147-.18*sm(.51,.8,phase)).applyMatrix4(g.body.matrixWorld)
+      goal.lerp(guard,1-contact)
+      goal.y+=(lounge?.097:.071)*sin(PI*contact)
+    }
+    const slope=support.pitch[j]+.006*change
+    palmY.copy(lapAxis).addScaledVector(lapSide,-sign*(.19+.02*wave))
+      .addScaledVector(lapUp,-slope*contact-.25*(1-contact)).normalize()
+    palmZ.copy(lapUp).lerp(lapY,1-contact).negate().addScaledVector(lapSide,-sign*(lounge?.038:.015)*contact)
+    palmX.crossVectors(palmY,palmZ).normalize()
+    palmZ.crossVectors(palmX,palmY)
+    soleFrame.setFromRotationMatrix(ikFrame.makeBasis(palmX,palmY,palmZ))
+    readChain(arm,weight===1)
+    const pole=travelAxis.set(sign*(deck?.47:.63),-.9,-.69).applyQuaternion(face)
+    if(weight<1){
+      goal.lerp(ankle,1-weight)
+      // Sweep around the outside of the thigh before the fingers turn down.
+      const swing=sm(0,g.rising?.114:.081,phase)*(1-sm(.165,.34,phase))
+      if(swing){
+        const side=correction.subVectors(goal,footGoal.setFromMatrixPosition(g.body.matrixWorld)).dot(lapSide)*sign
+        goal.addScaledVector(lapSide,sign*swing*max(0,(woman?.339:.333)-side))
+      }
+      pole.lerp(correction.subVectors(legB,legA).normalize(),1-weight)
+      soleFrame.slerp(bootFrame,1-weight)
+    }
+    plant(arm,goal,pole,legA,legB,ankle,soleFrame)
+    const twist=.72*arm[2].quaternion.y*arm[2].quaternion.w*weight
+    arm[1].rotateY(twist)
+    arm[2].quaternion.premultiply(lapTwist.setFromAxisAngle(lapY,-twist))
+    const flex=.2+.16*change+.3*emphasis+.24*(1-contact)
+    const fingers=g.lap[j]
+    for(let n=0;n<fingers.length;n++){
+      const {bone,rest,flex:curled}=fingers[n]
+      const target=weight===1?bone.quaternion:lapTurn
+      target.copy(rest).slerp(curled,flex)
+      if(weight<1)bone.quaternion.slerp(target,weight)
+    }
   }
 }
 
@@ -2946,21 +3053,6 @@ function update(g, dt, player, h, slide, cat, robot) {
   }
   attentionPose(g,step,t,watchingNow,stair||porch,dialogueTarget)
   if (g.lounge && phase) sofaPose(g,phase)
-  if(dining && phase<.96 && phase>.18){
-    // Bring the palms forward over the knees during weight transfer,
-    // then hand control back to the authored idle and cutlery tracks.
-    const load=sm(.18,.54,phase)*(1-sm(.76,.96,phase))
-    const facing=g.body.getWorldQuaternion(ankleFrame)
-    for(let j=0;j<2;j++){
-      const sign=j?-1:1,arm=g.performArms[j]
-      readChain(arm)
-      const wrist=footGoal.set(.211*sign,(i?.719:.753)+.14*(1-t),
-        .156-.26*t).applyMatrix4(g.body.matrixWorld).lerp(ankle,1-load)
-      const pole=travelAxis.set(.72*sign,-.92,-.66).applyQuaternion(facing)
-      pole.lerp(correction.subVectors(legB,legA).normalize(),1-load)
-      plant(arm,wrist,pole,legA,legB,ankle,bootFrame)
-    }
-  }
   // Follow actual playback, not the time the exchange entered the queue.
   const speakingAtLanding = g.watch !== 'return' && (g.talking === 23 || g.talking === 24)
   if (speakingAtLanding || g.landingLook || g.landingPitch) {
@@ -3032,7 +3124,9 @@ function update(g, dt, player, h, slide, cat, robot) {
     g.neck.rotateZ(.019*accent*cos(2.7*u))
   }
   const returningFromParty = party.replying || (party.state==='LEAVING' && !party.exited)
-  if (!g.watch && g.meal && !g.meal.departed && !returningFromParty) dine(g,step,plant)
+  const usingProps=!g.watch && g.meal && !g.meal.departed && !returningFromParty &&
+    dine(g,step,plant,seatedHands)
+  if(adult && phase && !usingProps)seatedHands(g)
   if(adult && g.meal && !g.watch && !speaking)mealAttention(g)
   expressionPose(g,step,d)
   if(i<2 && body.visible && d<10.5){

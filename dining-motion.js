@@ -220,7 +220,7 @@ function relative(m,from,to) {
   return matrix.makeRotationFromQuaternion(q).setPosition(gripAxis).premultiply(m.frame).multiply(m.inverse)
 }
 
-export function dine(g, dt, plant) {
+export function dine(g, dt, plant, restHands) {
   const m = g.meal
   m.taste = m.cheek = m.pressure = m.swallow = 0
   // An already plated refill stays visible until the request finishes.
@@ -315,6 +315,9 @@ export function dine(g, dt, plant) {
     g.voice.press.value=sip ? (.24+.22*swallow)*contact :
       (.85+.125*m.pressure)*windowed(3.37,3.57,5.12,5.49)
   }
+  // Establish support after torso motion, before either grip takes over.
+  // The free left hand stays planted throughout a right-handed sip.
+  restHands(g,hold,sip)
   g.head.updateWorldMatrix(true, false)
   const frame=m.frame
   lip.copy(m.lips).applyMatrix4(g.head.matrixWorld).applyMatrix4(m.inverse)
@@ -425,6 +428,7 @@ export function dine(g, dt, plant) {
       if (!m.secondPlate && !sip && m.food === foodUnits / 2 && !m.midPlayed) m.paused = 'middle'
     }
   }
+  return true
 }
 
 // Only release a prop actually held by a diner. Keep the live liquid level.
