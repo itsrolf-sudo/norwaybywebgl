@@ -1,5 +1,6 @@
+import {sipAngle} from './wine-bowl.js'
 import {obstructed} from './placement.js'
-import {fromWorld,vessel,hide,receivers} from './contacts.js'
+import {fromWorld,vessel,hide,receivers,floorY} from './contacts.js'
 import {diners} from './dinner.js'
 import {occupied,reserved,bookSnap} from './props.js'
 import { playerSeats as ids, playerSeat, placeIndex } from './seating.js'
@@ -34,7 +35,7 @@ const tops = [
   [-1.425,-15.658,.76,2.35,.75,[[-1.52,-15.84,.48,.16],[-1.489,-15.526,.48,.205]]]
 ]
 const smooth=(t,a=0,b=1)=>T.MathUtils.smoothstep(t,a,b)
-const pose=new T.Matrix4(), transform=new T.Matrix4(), shadowPoint=V()
+const pose=new T.Matrix4(), shadowPoint=V()
 const q=new T.Quaternion(), rot=new T.Euler(), scale=V(), pos=V(), point=V(), dir=V()
 const last=V(), forward=V(), destination=V()
 let glassMesh, glasses, levels, capacity, shape
@@ -84,9 +85,10 @@ export function setupGlassware(items, amounts, ml, reshape) {
     rest(i)
   }
 }
-export function moveGuestGlass(i,transform){
+export function moveGuestGlass(i,transform,contact=0){
   pose.identity().setPosition(glasses[i].base).premultiply(transform)
   glassMesh.setMatrixAt(i,pose)
+  shape(i,pose,contact)
   vessel(glasses[i],shadowPoint.setFromMatrixPosition(pose),q.setFromRotationMatrix(transform),.18,.046,.32)
   glassMesh.instanceMatrix.needsUpdate=true
 }
@@ -97,7 +99,7 @@ function rest(i){
   glasses[i].shadowHeight=.18
   fromWorld(glasses[i],p,.046,.046,.32,false)
   glassMesh.instanceMatrix.needsUpdate=true
-  shape(i,0)
+  shape(i,pose)
 }
 export function reachable(p,x,z,y,shelf=false) {
   if(!shelf && (camera.position.y<y+.24 || camera.position.y-y>2.15))return false
@@ -137,6 +139,15 @@ export const yarnTops=[...tops,
   [-6.32,-9.76,.26,.08],[-5.635,-9.466,.465,.315]
 ]]]
 receivers(yarnTops)
+export function spillFloor(point){
+  const x0=(point.x-6.32)*C+(point.z+19.6)*S
+  const z0=(point.z+19.6)*C-(point.x-6.32)*S
+  let floor=floorY(x0,z0,point.y>=3.12)
+  for(const [x,z,y,w,d] of yarnTops){
+    if(y>floor && y<point.y && Math.abs(x0-x)<w/2 && Math.abs(z0-z)<(d||w)/2)floor=y
+  }
+  return floor
+}
 export const yarnRest=V(0,-10,0)
 export function yarnSite(p,out){
   camera.getWorldDirection(dir)
@@ -275,8 +286,10 @@ export function updateGlass(dt,p){
   phase+=dt*(1.7+6.8*speed)
   const sip=state==='sip'
   const raise=sip?smooth(time,0,.49)*(1-smooth(time,.98,1.52)):0
-  const tilt=sip?smooth(time,.32,.75)*(1-smooth(time,.9,1.26)):0
+  const tilt=sip?smooth(time,.13,.49)*(1-smooth(time,.93,1.36)):0
   if(sip){
+    // Capture any loss while still raising an already overflowing glass.
+    if(prev<.49)from=levels[id]
     if(prev<.59&&time>=.59)tableSound(camera.position,'sip')
     levels[id]=from*(1-smooth(time,.49,.93))
     if(prev<.93&&time>=.93)finishSip(from/capacity,performance.now()*.001)
@@ -286,9 +299,14 @@ export function updateGlass(dt,p){
   const half=.19*Math.tan(camera.fov*Math.PI/360)
   const size=half*Math.min(3.52,camera.aspect*6.35)
   const wobble=(.008+.024*speed)*Math.sin(phase)
-  q.setFromEuler(rot.set(.09+tilt*(.85+.31*(1-from/capacity)),0,-sway*.019+wobble))
+  // The hand compensates when looking down to place a glass. A deliberate
+  // upward tilt can still overflow it. Sip about the lowest, near-side lip.
+  const pitch=Math.asin(T.MathUtils.clamp(dir.y,-1,1))
+  const carry=.09-.82*Math.min(0,pitch)+.21*smooth(pitch,1.16,1.46)
+  const angle=tilt?T.MathUtils.lerp(carry,sipAngle(levels[id])-pitch,tilt):carry
+  q.setFromEuler(rot.set(angle,0,(-sway*.019+wobble)*(1-tilt)))
   // Rotate about the near lip, then bring that lip towards the camera.
-  pos.set(0,-.22,.037).applyQuaternion(q).multiplyScalar(size)
+  pos.set(0,-.22,.037-.074*tilt).applyQuaternion(q).multiplyScalar(size)
   pos.add(point.set((.63*Math.min(camera.aspect,1.75)-.018*sway+wobble)*half,
     half*(-.355+.017*Math.sin(phase*2)*speed),-.19).lerp(dir.set(0,-.28*half,-.114),raise))
   pos.applyQuaternion(camera.quaternion).add(camera.position)
@@ -301,10 +319,7 @@ export function updateGlass(dt,p){
   vessel(g,pos,q,.18*scale.x,.046*scale.x,.32)
   glassMesh.setMatrixAt(id,pose)
   glassMesh.instanceMatrix.needsUpdate=true
-  if(levels[id]||sip){
-    transform.makeTranslation(-g.base.x,-g.base.y,-g.base.z).premultiply(pose)
-    shape(id,.16+speed*.42+Math.abs(sway)*.16,transform)
-  }
+  shape(id,pose,tilt)
   if(state==='lower'&&lift===0){
     g.base.copy(destination);g.rim.copy(destination);g.rim.y+=.22
     const c=local(destination.x,0,destination.z)

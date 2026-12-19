@@ -1,5 +1,7 @@
+import {wineLiquid} from './wine-liquid.js'
+import {servingML,surfaceHeight} from './wine-bowl.js'
 import {vessel,hide} from './contacts.js'
-import {restoreGuestGlasses,propSite,bottleBases} from './glass-carry.js'
+import {spillFloor,restoreGuestGlasses,propSite,bottleBases} from './glass-carry.js'
 import {reserved} from './props.js'
 const bottleSite=new T.Vector3()
 import { crystal } from './crystal.js'
@@ -15,7 +17,7 @@ import { bin } from './bin.js'
 import { binSound, wineSplash, bottleShake } from './sound.js'
 import { common } from './shaders.js'
 
-const capacity = 125
+const capacity = servingML
 const glasses = [],
   homes = [],
   spots = [],
@@ -50,9 +52,7 @@ let held = -1,
   drops,
   liquid,
   age = 0,
-  sound = 0,
-  rippling = -1,
-  ripple = 0
+  sound = 0
 export const servingGuest = () =>
   (motion?.kind === 'pour' || motion?.kind === 'shake' || motion?.kind === 'recover') && guestSeats.includes(motion.id)
 export const guestGlassEmpty = i => levels[guestSeats[i]] === 0 && !(servingGuest() && motion.id === guestSeats[i])
@@ -103,35 +103,7 @@ function init() {
      gl_FragColor=vec4(body+ref*(.012+.32*f)+vec3(1.,.75,.55)*(key*.68*glow+sun*pow(sat(dot(r,solar)),96.)),1.);
    }`,
   })
-  // Each cross-section follows the inside of the existing lathed glass.
-  const points=fillHeights.map(y=>new T.Vector2(radius(y),y))
-  for(const r of [.039,.024,.012,0])points.push(new T.Vector2(r,.165))
-  const g = new T.LatheGeometry(points, 32)
-  liquid = new T.Mesh(g, mat)
-  // Three copies in a single buffer, updated only while pouring or settling.
-  const pos = new T.BufferAttribute(new Float32Array(g.attributes.position.count * 3 * places.length), 3)
-  const index = []
-  for (let i = 0; i < glasses.length; i++) for (const k of g.index.array) index.push(k + i * g.attributes.position.count)
-  liquid.geometry = new T.BufferGeometry()
-  liquid.geometry.setAttribute('position', pos)
-  liquid.geometry.setIndex(index)
-  // Recompute and upload only the reshaped glass, even while other guests sip.
-  const normals=new T.BufferAttribute(new Float32Array(pos.array.length),3)
-  liquid.geometry.setAttribute('normal',normals)
-  const length=g.attributes.position.array.length
-  glasses.forEach((item,i)=>{
-    const part=item.part=new T.BufferGeometry()
-    part.setIndex(g.index)
-    const caster=item.caster=new T.BufferGeometry()
-    caster.setAttribute('position',pos)
-    caster.setIndex(liquid.geometry.index)
-    caster.setDrawRange(i*g.index.count,g.index.count)
-    for(const [key,attr] of [['position',pos],['normal',normals]])
-      part.setAttribute(key,new T.BufferAttribute(attr.array.subarray(i*length,(i+1)*length),3))
-  })
-  liquid.frustumCulled = false
-  liquid.name = 'Dining wine levels'
-  scene.add(liquid)
+  liquid = wineLiquid(glasses,levels,U,scene,mat,spillFloor)
   flow = new T.Mesh(new T.CylinderGeometry(1, 1, 1, 10, 16, true), mat)
   // A single tapered jet. Animate its centre line in world space.
   flow.frustumCulled = false
@@ -149,9 +121,16 @@ function init() {
     })
     fillBottle(i)
   })
-  for (let i = 0; i < glasses.length; i++) shape(i, 0)
-  setupGlassware(glasses,levels,capacity,shape)
-  if (DEBUG) window.wineState = { glasses, guestSeats, checkService, carryingGlass, fillTest(empty){served=true;levels.fill(125);if(empty!==undefined)levels[empty]=0;levels.forEach((_,i)=>shape(i,0))}, levels, remaining, placed, bottles }
+  setupGlassware(glasses,levels,capacity,liquid.place)
+  if (DEBUG) window.wineState = {
+    glasses, guestSeats, checkService, carryingGlass, liquid, levels, remaining, placed, bottles,
+    fillTest(empty){
+      served=true
+      levels.fill(capacity)
+      if(empty!==undefined)levels[empty]=0
+      liquid.update(0,camera.position)
+    }
+  }
 }
 function fillBottle(i) {
   const b = bottles[i],
@@ -165,97 +144,13 @@ function fillBottle(i) {
       ? -0.17
       : T.MathUtils.lerp((fraction - 0.5) * 0.084, T.MathUtils.lerp(low, high, fraction), vertical)
 }
-// Integrate the volume of each conical section in millilitres.
-const fillHeights=[.093,.098,.102,.113,.13,.165]
-const fillRadii=[.001,.022,.030,.041,.045,.0439]
-function radius(h) {
-  if(h>.165)return .0439-.146*(h-.165)
-  let k=1
-  while(h>fillHeights[k])k++
-  const t=(h-fillHeights[k-1])/(fillHeights[k]-fillHeights[k-1])
-  return fillRadii[k-1]+t*(fillRadii[k]-fillRadii[k-1])
-}
-function height(ml) {
-  let h = 0.093
-  for (let step=1;step<fillHeights.length;step++) {
-    const end=fillHeights[step]
-    const a = radius(h),
-      vol = (y) => (Math.PI * (y - h) * (a * a + a * radius(y) + radius(y) ** 2) * 1e6) / 3
-    if (ml <= vol(end)) {
-      let lo = h,
-        hi = end
-      for (let j = 0; j < 14; j++) {
-        const mid = (lo + hi) / 2
-        if (vol(mid) < ml) lo = mid
-        else hi = mid
-      }
-      return hi
-    }
-    ml -= vol(end)
-    h = end
-  }
-  return h
-}
+const height=ml=>surfaceHeight(ml)*.001
 // Only the absorbing liquid should block light. Clear stemware retains
 // its weaker moving vessel shadow at the receiver.
 export function wineCaster(i){return glasses[i].caster}
-export function settleGuestWine(i){
-  if(liquid && served)shape(i,0)
-}
-export function drink(i, fraction, transform) {
+export function drink(i, fraction) {
   if (!liquid || !served) return
-  levels[i] = capacity * fraction
-  shape(i, .3, transform)
-}
-const drop = new T.Vector3()
-function shape(i, amp, transform) {
-  const g = liquid.geometry,
-    a = g.attributes.position,
-    p = glasses[i].base
-  const h = height(levels[i]),
-    r = radius(h)
-  for (let j = 0; j <= 32; j++) {
-    const theta = (j * Math.PI) / 16
-    for (let k = 0; k < 10; k++) {
-      const y = k < 5 ? Math.min(h, fillHeights[k]) : h
-      const dist = k <= 5 ? radius(y) : (r * (9 - k)) / 3.4
-      const wave =
-        k < 5
-          ? 0
-          : amp * 0.0017 * Math.sin(dist * 355 - age * 22 + Math.sin(theta) * dist * 20) * (1 - dist / r)
-      const at = (i * 33 + j) * 10 + k
-      if (!levels[i]) a.setXYZ(at, p.x, p.y, p.z)
-      else
-        a.setXYZ(
-          at,
-          p.x + dist * Math.sin(theta),
-          p.y + y + wave + (k === 5 ? 0.0008 : 0),
-          p.z + dist * Math.cos(theta),
-        )
-      if (transform && levels[i]) {
-        drop.fromBufferAttribute(a,at)
-        // Counter-tilt the free surface, bounded by the tapered bowl.
-        const e = transform.elements
-        const dy = -((drop.x-p.x)*e[1]+(drop.z-p.z)*e[9])/Math.max(.32,e[5])
-        const depth = Math.max(0,y-.093)
-        const shift = Math.min(.216-y,Math.max(-depth*.86,dy*depth/(h-.093)))
-        const scale = Math.min(1,radius(y+shift)/radius(y))
-        drop.x=p.x+(drop.x-p.x)*scale
-        drop.z=p.z+(drop.z-p.z)*scale
-        drop.y+=shift
-        drop.applyMatrix4(transform).toArray(a.array,at*3)
-      }
-    }
-  }
-  const part=glasses[i].part
-  part.computeVertexNormals()
-  const count=part.attributes.position.array.length
-  for (const attr of [a,g.attributes.normal]){
-    if (!attr.updateRanges.some(range=>range.start===i*count))attr.addUpdateRange(i*count,count)
-    attr.needsUpdate=true
-  }
-  liquid.visible = levels.some((v) => v > 0)
-  return h
+  levels[i] = Math.min(levels[i],capacity * fraction)
 }
 const matrix = new T.Matrix4()
 function jet(i, h, strength, start = 0, end = 1) {
@@ -375,7 +270,6 @@ export function useWine() {
   if (kind === 'put') return putGlass()
   if (kind === 'pickup') {
     if(held < 0 && !reserved(id)){
-      if(rippling===id)rippling=-1
       pickGlass(id)
     }
     return
@@ -455,11 +349,7 @@ function shakeBottle(b,m,t,scale){
     if(y<=glass.base.y+height(levels[m.id])){
       if(m.landed===j){
         m.landed++
-        if(levels[m.id]>0){
-          if(rippling>=0 && rippling!==m.id)shape(rippling,0)
-          rippling=m.id
-          ripple=.31*force[j]
-        }
+        if(levels[m.id]>0)liquid.disturb(m.id,.31*force[j])
       }
       continue
     }
@@ -554,10 +444,8 @@ function animate(dt) {
           checkService()
         }
         if (remaining[held] < 0.00001) remaining[held] = 0
-        if (rippling >= 0 && rippling !== m.id) shape(rippling, 0)
-        rippling = m.id
-        ripple = 1
-        const h = shape(m.id, 1)
+        liquid.disturb(m.id,1)
+        const h = height(levels[m.id])
         jet(m.id, h, strength)
         if (age >= sound) {
           wineSplash(glass.rim, levels[m.id] / capacity)
@@ -598,14 +486,16 @@ function score(point, max) {
 }
 export function updateWine(dt, p, available, atBin, onDiscard, otherAction) {
   if (!liquid) init()
+  const prompt=interaction(dt,p,available,atBin,onDiscard,otherAction)
+  // Guests pose before the player. Resolve all three bowls once, after
+  // the last input and before the shadow and colour passes.
+  liquid.update(dt,camera.position)
+  return prompt
+}
+function interaction(dt,p,available,atBin,onDiscard,otherAction){
   restoreGuestGlasses()
   age += dt
   action = null
-  if (rippling >= 0 && !flow.visible) {
-    ripple = Math.max(0, ripple - dt * 1.8)
-    shape(rippling, ripple)
-    if (!ripple) rippling = -1
-  }
   if (motion) {
     const discarding = discardingWine()
     const bottle=bottles[held]
@@ -690,9 +580,9 @@ export function updateWine(dt, p, available, atBin, onDiscard, otherAction) {
 export function resetWine(){
   bottleBases.length=0
   served=false
-  held=rippling=-1
+  held=-1
   action=motion=null
-  age=sound=ripple=0
+  age=sound=0
   levels.fill(0)
   initialWine.forEach((ml,i)=>remaining[i]=ml)
   residue.fill(0)
@@ -707,6 +597,7 @@ export function resetWine(){
     hide(bottles[i])
     fillBottle(i)
   })
+  liquid.reset()
   resetGlasses()
 }
 
@@ -714,6 +605,6 @@ export function fillDinnerGlasses(){
   if(!liquid)init()
   if(served)return
   levels.fill(capacity)
-  levels.forEach((_,i)=>shape(i,0))
+  liquid.update(0,camera.position)
   checkService()
 }

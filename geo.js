@@ -219,8 +219,10 @@ const vs =
   `
 attribute vec4 surface;
 #ifdef STEMWARE
-uniform vec3 glassCues;
+uniform vec3 glassCues,wineWet;
+uniform vec4 wineFilm[3],winePlane[3];
 varying float glassCue;
+varying vec4 film;
 #endif
 #ifdef DINNER
 varying vec3 dishPosition;
@@ -259,6 +261,10 @@ attribute vec3 crownTarget;
 void main(){
  #ifdef STEMWARE
  glassCue=glassCues[gl_InstanceID];
+ vec4 line=wineFilm[gl_InstanceID];
+ vec4 level=winePlane[gl_InstanceID];
+ film=vec4(line.w-dot(position,line.xyz),position.y,wineWet[gl_InstanceID],
+           level.w-dot(position,level.xyz));
  #endif
  vec4 pos=vec4(position,1.);
  vec3 nn=normal;
@@ -392,6 +398,7 @@ const fs =
 ${crystal}
 #ifdef STEMWARE
 varying float glassCue;
+varying vec4 film;
 #endif
 uniform vec4 focusPoint;
 uniform vec3 focusScale;
@@ -474,6 +481,22 @@ void main(){
  col+=vec3(1.,.62,.35)*(.032+.14*F)*mix(roomLights.x,roomLights.y,step(p.x,-4.5));
  #endif
  #ifdef STEMWARE
+ // Wet glass loses its internal air interface. Preserve the exterior
+ // specular response, especially at grazing incidence.
+ float immersed=smoothstep(-.002,.001,film.w)*smoothstep(.091,.095,film.y);
+ alpha=mix(alpha,F+.035*edge,immersed);
+ // Drain the faint trace left by the highest recent wetting plane.
+ if(film.z>.005 && film.y>.094){
+   float az=6.283185*grain.x;
+   float runs=sin(az*13.+sin(az*4.))*.5+.5;
+   float legs=pow(runs,9.);
+   float path=film.x-.024*(1.-film.z)+legs*.013;
+   float wet=smoothstep(-.001,.002,path)*film.z*smoothstep(.094,.109,film.y);
+   float bead=1.-smoothstep(.0,.002,abs(path));
+   float stain=(1.-immersed)*wet*(.065+.14*legs+.23*bead);
+   col=mix(col,reflected*(.09+.12*bead)+vec3(.29,.009,.035)*(.15+.46*mix(roomLights.x,roomLights.y,step(p.x,-4.5))),stain);
+   alpha=min(.94,alpha+stain*.44);
+ }
  col+=glassCue*(vec3(-.54,.56,-.39)*col+vec3(.02,.68,.09));
  alpha=min(1.,alpha+.38*glassCue);
  #endif

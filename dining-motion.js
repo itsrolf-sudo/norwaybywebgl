@@ -1,3 +1,4 @@
+import {sipAngle,servingML} from './wine-bowl.js'
 import {segment} from './contacts.js'
 import * as T from 'three'
 import { V, scene, U } from './main.js'
@@ -5,7 +6,7 @@ import { placeParts, sm, world } from './geo.js'
 import { portions, diners } from './dinner.js'
 import { moveGuestGlass } from './glass-carry.js'
 import { guestSeats, places } from './seating.js'
-import { drink, wineCaster, settleGuestWine } from './wine-service.js'
+import { drink, wineCaster } from './wine-service.js'
 import { tableSound } from './sound.js'
 
 const up = new T.Vector3(0, 1, 0)
@@ -237,7 +238,7 @@ export function dine(g, dt, plant) {
     curl = windowed(0.72, 1, 4.95, 5.24)
   const lift = windowed(1, 1.6, 4.35, 4.95)
   m.held=lift>0 ? (sip?m.glass:m.tools) : null
-  const raise = sip ? windowed(1.32, 2.49, 3.65, 4.65) : windowed(2.38 + m.rhythm, 3.26, 3.59, 4.49)
+  const raise = sip ? windowed(1.32, 2.49, 3.85, 4.65) : windowed(2.38 + m.rhythm, 3.26, 3.59, 4.49)
   const swallow = sip ? windowed(3.1, 3.39, 3.48, 3.91) : windowed(5.04, 5.29, 5.38, 5.84)
   const cut = windowed(1.53, 1.74, 2.19, 2.38)
   const consume = ramp(3.25, 3.53)
@@ -262,7 +263,11 @@ export function dine(g, dt, plant) {
   g.head.rotateY((sip ? -.22 : .012)*prepare)
   m.neck.rotateX(0.45 * pitch + .026 * swallow + .037*prepare)
   m.neck.rotateZ((i ? -.011 : .012) * jaw)
-  const angle = sip ? (0.86 + 0.15 * m.wine) * windowed(2.49, 3.07 + .45 * m.rhythm, 3.28, 3.65) : 0
+  // Hold the low rim against the lips through the entire swallow. The
+  // wrist turns farther as the same measured pour drains out of the bowl.
+  const remainingWine=sip?Math.max(0,1-(m.wine+sipSize(m)*ramp(2.91,3.47))/sips):0
+  const contact=sip?windowed(2.18+.45*m.rhythm,2.91,3.47,4.08):0
+  const angle=contact?sipAngle(servingML*remainingWine)*contact:0
   g.head.rotateX(0.55 * pitch - 0.012 * jaw - 0.13 * angle + .019 * swallow)
   g.head.rotateY(m.offset * 2 * hold * (1 - raise))
   if (!speaking && g.talking == null) {
@@ -290,8 +295,8 @@ export function dine(g, dt, plant) {
     }
     const matrix = relative(frame, inv, base, pos, q)
     if (lift || (prev < 4.95 && t >= 4.95)) {
-      moveGuestGlass(place, matrix)
-      drink(place, Math.max(0, 1 - (m.wine + sipSize(m) * ramp(2.91, 3.47)) / sips), matrix)
+      moveGuestGlass(place, matrix, contact)
+      drink(place, remainingWine)
     }
     solve(g, 1, pos, hold, curl, raise, plant, q)
     event(3, 'sip')
@@ -379,7 +384,6 @@ export function leaveSetting(m){
   const id=guestSeats[m.seat],identity=new T.Matrix4()
   if(m.sip){
     moveGuestGlass(id,identity)
-    settleGuestWine(id)
   }else{
     move(placeParts[id].knife,identity)
     move(placeParts[id].fork,identity)
