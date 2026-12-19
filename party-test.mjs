@@ -587,6 +587,51 @@ if(scenario.hair){
  console.log('Hair skin, subtle nod, root anchoring, 30/60/120 Hz turns, lean, settling, bun and patio gusts, LOD and reset passed')
  return
 }
+if(scenario.entry){
+ const player=point(-1,-3.6)
+ frustum.intersectsSphere=()=>true
+ camera.position.copy(world(player.x,1.58,player.z))
+ const pair=guests.slice(0,2)
+ for(const g of pair){
+   g.p.set(0,0,-.42);g.active=g.inside=false;g.anchor=g.meal=null;g.returning=false;g.settle=0
+   g.route=[point(0,-.48)]
+ }
+ for(let k=0;k<435;k++){
+   clock+=1/30
+   pair[0].talking=k<79?0:null
+   pair[1].talking=k>=90 && k<163?1:null
+   for(const g of pair){
+     if(k<50*g.i)continue
+     update(g,1/30,player,0,1)
+     assertGuestPose(g)
+     if(k===100)assert.notEqual(pair[0].arrival.subject,pair[1].arrival.subject)
+     if(g.arrival?.warm>.1)g.noticed=true
+     if(g.anchor && g.settle<1 && k%4===0){
+       const mesh=g.mesh
+       g.body.updateWorldMatrix(true,true)
+       mesh.updateMatrixWorld()
+       const frame=toCabin.clone().multiply(mesh.matrixWorld)
+       const v=new T.Vector3()
+       for(let id=0;id<mesh.geometry.attributes.position.count;id++){
+         mesh.getVertexPosition(id,v).applyMatrix4(frame)
+         if(v.y<.683 || v.y>.786 || abs(v.z+5.178)>1.484)continue
+         if(abs(v.x+6.943)<.5475)assert.fail('Arrival table intersection '+[g.i,k,id,...v.toArray()])
+       }
+     }
+   }
+ }
+ for(const g of pair){
+   assert.equal(g.settle,1)
+   assert(g.noticed && g.arrival.chair && g.arrival.finished)
+   assert(g.arrival.used&1,'missed tree')
+   checkLap(g)
+ }
+ assert(pair.some(g=>g.arrival.used&32))
+ resetFamily()
+ assert(guests.every(g=>!g.arrival))
+ console.log('Opening exchange, staggered glances, chair approach, table clearance and reset passed')
+ return
+}
 if(scenario.seats){
  const player=point(12,-.2),v=new T.Vector3(),frame=new T.Matrix4()
  frustum.intersectsSphere=()=>true
@@ -1267,6 +1312,7 @@ assert.equal(party.state,'WAITING_FOR_TROLL')
 `,
 )
 for (const scenario of [
+  {entry:true},
   {dining:true},
   {hair:true},
   {social:true},
