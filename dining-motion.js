@@ -67,7 +67,8 @@ export function startDining(g) {
   const bone = (name) => g.model.getObjectByName(name)
   const spine = bone('Spine')
   const middle = bone('Spine1'), neck = bone('Neck')
-  for (const b of [spine, middle, neck]) g.pose.push({ bone: b, rotation: b.quaternion.clone() })
+  for (const b of [spine, middle, neck])
+    if (!g.pose.some(p=>p.bone===b)) g.pose.push({ bone: b, rotation: b.quaternion.clone() })
   g.voice.set(0, 0, 0, 0)
   const arms = ['Left', 'Right'].map((side) => {
     const joints = ['Arm', 'ForeArm', 'Hand'].map((s) => bone(side + s))
@@ -90,12 +91,6 @@ export function startDining(g) {
   const morsel = new T.Mesh(biteGeo, new T.MeshStandardMaterial({ roughness: 0.57 }))
   morsel.visible = false
   scene.add(morsel)
-  const skeleton = g.mesh.skeleton
-  const lips = V(0, g.i ? 1.683 : 1.708, g.i ? 0.136 : 0.14)
-    .sub(g.mesh.position)
-    .divide(g.mesh.scale)
-    .applyMatrix4(g.mesh.bindMatrix)
-    .applyMatrix4(skeleton.boneInverses[skeleton.bones.indexOf(g.head)])
   const place=guestSeats[g.i]
   const parts=placeParts[place]
   // One reusable view per prop, even over multiple world resets.
@@ -110,7 +105,7 @@ export function startDining(g) {
     seat: g.i,
     spine, middle, neck,
     arms,
-    lips,
+    lips: g.lipPoint,
     morsel,
     get progress() {
       const gesture = Math.min(1, Math.max(0, this.t / gestureDuration))
@@ -119,7 +114,6 @@ export function startDining(g) {
     food: 0,
     wine: 0,
     nextSip: 1 + Math.round(Math.random()),
-    blink: 1 + Math.random() * 4,
   })
   diners[g.i] = m
   schedule(m)
@@ -153,9 +147,10 @@ function solve(g, side, grip, weight, curl, roll, plant, glass) {
     const advance = (g.i ? 0.47 : 0.13) * sm(0, 0.78, weight) * (1 - roll)
     clavicle.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(axis, advance))
   }
-  const a = shoulder.getWorldPosition(V()),
-    b = elbow.getWorldPosition(V()),
-    c = hand.getWorldPosition(V())
+  const q = hand.getWorldQuaternion(new T.Quaternion())
+  const a = V().setFromMatrixPosition(shoulder.matrixWorld),
+    b = V().setFromMatrixPosition(elbow.matrixWorld),
+    c = V().setFromMatrixPosition(hand.matrixWorld)
   const frame = g.body.matrixWorld
   let wrist, orientation
   if (glass) {
@@ -186,8 +181,7 @@ function solve(g, side, grip, weight, curl, roll, plant, glass) {
   const target = c.clone().lerp(wrist.applyMatrix4(frame), weight)
   const pole = b.clone().sub(a).normalize().lerp(
     V(sign * (0.76 - 0.21 * roll + 0.07 * Math.sin(Math.PI * roll)), -0.88, -0.21).transformDirection(frame), sm(0, 0.72, weight))
-  const q = hand.getWorldQuaternion(new T.Quaternion()).slerp(orientation, weight)
-  plant(joints, target, pole, a, b, c, a.distanceTo(b), b.distanceTo(c), q)
+  plant(joints, target, pole, a, b, c, q.slerp(orientation, weight))
   // Share pronation with the forearm, keeping the solved palm in world space.
   const twist = 0.72 * hand.quaternion.y * hand.quaternion.w * weight
   elbow.rotateY(twist)
@@ -210,9 +204,6 @@ function relative(frame, inv, from, to, q) {
 
 export function dine(g, dt, plant) {
   const m = g.meal
-  m.blink -= dt
-  g.blink.value = sm(0, 0.074, m.blink) * (1 - sm(0.074, 0.15, m.blink))
-  if (m.blink < 0) m.blink = 2.4 + Math.random() * 4
   // An already plated refill stays visible until the request finishes.
   if (g.commentPending && m.done) return
   if (g.talking === 12 || g.talking === 13 || g.talking >= 25) return
@@ -269,7 +260,7 @@ export function dine(g, dt, plant) {
   const angle = sip ? (0.86 + 0.15 * m.wine) * windowed(2.49, 3.07 + .45 * m.rhythm, 3.28, 3.65) : 0
   g.head.rotateX(0.55 * pitch - 0.012 * jaw - 0.13 * angle + .019 * swallow)
   g.head.rotateY(m.offset * 2 * hold * (1 - raise))
-  if (!speaking) {
+  if (!speaking && g.talking == null) {
     g.voice.x = sip ? 0.16 * raise : 0.79 * windowed(2.99, 3.24, 3.38, 3.64) + 0.19 * jaw
     g.voice.z = sip ? 0.56 * raise : 0.09 * swallow
     g.voice.w = sip ? 0 : 0.12 * chew

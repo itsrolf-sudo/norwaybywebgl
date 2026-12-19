@@ -593,9 +593,10 @@ const mouthPosition = V()
 export function voicePose(g) {
   if (speaking?.guest !== g) return 0
   const { pan, start, envelope } = speaking
-  ;(g.mouth || g.head).getWorldPosition(mouthPosition)
+  if (g.lipPoint) g.head.localToWorld(mouthPosition.copy(g.lipPoint))
+  else (g.mouth || g.head).getWorldPosition(mouthPosition)
   const { x, y, z } = mouthPosition
-  const height = g.mouth ? y : y + 0.04
+  const height = g.mouth || g.lipPoint ? y : y + 0.04
   const air = speaking.departureAir
   if (air) {
     // Keep the source attached to the moving head, even outside the frustum.
@@ -634,7 +635,15 @@ export function voicePose(g) {
 }
 
 function sample(data, k, t) {
-  return (data[k] + (data[k + 4] - data[k]) * t) / 255
+  // Slope-limited Hermite interpolation between 20 ms phonetic keys.
+  // Zero tangents at extrema keep a closed lip sealed and prevent overshoot.
+  const a=data[k], b=data[k+4], d=b-a
+  if (!d) return a/255
+  const before=k>=4 ? a-data[k-4] : 0
+  const after=k+8<data.length ? data[k+8]-b : 0
+  const enter=before*d>0 ? 2*before*d/(before+d) : 0
+  const leave=after*d>0 ? 2*after*d/(after+d) : 0
+  return (a+t*(enter+t*(3*d-2*enter-leave+t*(enter+leave-2*d))))/255
 }
 
 async function line(guest, index, delay) {

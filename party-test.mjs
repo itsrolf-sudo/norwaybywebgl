@@ -110,6 +110,16 @@ for(const g of guests){
   g.meal={arms:[null,{joints:["RightArm","RightForeArm","RightHand"].map(n=>g.model.getObjectByName(n))}],done:true,wineOnly:true,spine:g.model.getObjectByName('Spine'),morsel:new T.Mesh()}
  }
 }
+// Check the layered pose on the actual rigs during walking, standing, stairs,
+// reaching the speaker and sitting again, including lower update rates.
+function assertGuestPose(g) {
+ const face=g.mesh.userData.expression.value
+ assert(Number.isFinite(face.lengthSq()+g.mesh.userData.gaze.value.lengthSq()+g.voice.lengthSq()))
+ assert(face.w>=0 && face.w<=1 && g.blink.value>=0 && g.blink.value<=1)
+ for(const {bone} of g.pose){
+   assert(abs(bone.quaternion.lengthSq()-1)<.00025, 'Invalid joint '+g.i+' '+bone.name)
+ }
+}
 const dt=scenario.dt,player=point(-2.7,-.65)
 camera.position.copy(world(player.x,1.65,player.z))
 camera.lookAt(world(1,1,-1))
@@ -123,6 +133,7 @@ for(let frame=0;frame<140/dt;frame++){
  if(scenario.block)player.set(clock>scenario.until?-2.7:scenario.block[0],0,clock>scenario.until?-.65:scenario.block[1])
  const door=advanceFamily(dt,player,0,slide,clock>204&&clock<207?point(2.95,15):null,null)
  slide=clamp(slide+dt*(door?2.9:-1.85))
+ guests.forEach(assertGuestPose)
  const now=party.state
  if(scenario.sleep && now==='DANCING'){
    const actors=movingFamily(),count=events.length
@@ -208,6 +219,7 @@ if(scenario.duration===38){
      camera.lookAt(0,1,-20)
    }
    const door=advanceFamily(dt,player,0,slide,null,null)
+   guests.forEach(assertGuestPose)
    for(const g of guests.slice(0,2)){
      if(g.leaving)peak[g.i]=max(peak[g.i],g.speed)
      assert(Number.isFinite(g.yaw+g.travel+g.model.position.x))

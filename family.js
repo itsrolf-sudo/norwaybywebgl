@@ -40,96 +40,140 @@ const frustum = new T.Frustum(),
   clip = new T.Matrix4()
 const distance = (a, b) => hypot(a.x - b.x, a.z - b.z)
 const point = (x, z, y = 0) => new T.Vector3(x, y, z)
-// These rigs have no jaw joint. Shape the lower lip, chin and cheeks in
-// unscaled bind coordinates, before skinning carries the face with the head.
+// The scans have a single continuous face, no eye or jaw joints. Work in
+// metres in the original bind pose. Skinning then carries the entire result.
+const mouthHeight = [1.709,1.685,1.656]
+const mouthDepth = [.139,.134,.112]
+const faceUniforms = `
+uniform vec4 speech, faceRig, expression;
+uniform vec3 lips, eyeRig;
+uniform vec2 gaze;
+uniform float unitScale, blink, press;
+varying float crease;
+`
+const faceMotion = `
+vec3 faceDelta=vec3(0.);
+crease=0.;
+vec3 q=position*unitScale-lips;
+float detail=expression.w;
+if(detail>0. && abs(q.x)<.069 && q.y>-.088 && q.y<.113 && q.z>-.074){
+  float x=abs(q.x);
+  float front=smoothstep(-.074,-.024,q.z)*(1.-smoothstep(.038,.069,x))*detail;
+  float smile=expression.x;
+  float brow=expression.y;
+  if(q.y>.026){
+    // Both lids approach one another, with more travel in the upper lid.
+    // The tiny gaze offset is limited to the eye aperture, not the brows.
+    vec2 eye=vec2(x-eyeRig.x,q.y-eyeRig.y);
+    float mask=front*(1.-smoothstep(.010,.021,abs(eye.x)));
+    float lid=mask*(1.-smoothstep(.006,.016,abs(eye.y)));
+    float shut=blink+(1.-blink)*expression.z;
+    float iris=lid*(1.-smoothstep(.002,.006,abs(eye.y)));
+    faceDelta.xy+=gaze*iris*(1.-shut);
+    faceDelta.y-=lid*shut*.63*clamp(eye.y+.001,-.004,.005);
+    float arch=mask*(1.-smoothstep(.004,.017,abs(q.y-eyeRig.z)));
+    faceDelta.y+=arch*brow*(.00185-.00062*smoothstep(.0,.015,eye.x));
+    faceDelta.x+=arch*q.x*.024*min(0.,brow);
+  }
+  if(q.y<.056){
+    float width=x/faceRig.x;
+    float seam=q.y-.0018*smoothstep(.42,1.15,width);
+    float lip=(1.-smoothstep(.54,1.42,width))*(1.-smoothstep(.003,.019,abs(seam)));
+    float jaw=(1.-smoothstep(-.012,.003,seam))*smoothstep(-.088,-.044,q.y);
+    float open=speech.x*jaw*(1.-smoothstep(.75,1.65,width));
+    // Small-angle rotation about the anatomical hinge, also applied to
+    // the surface normal before Three's normal mapping and skinning.
+    float a=faceRig.w*open*front;
+    float c=1.-.5*a*a;
+    mat2 turn=mat2(c,a,-a,c);
+    vec2 lever=q.yz-vec2(faceRig.y,-faceRig.z);
+    faceDelta.yz+=turn*lever-lever;
+    objectNormal.yz=turn*objectNormal.yz;
+    float corner=smoothstep(.37,1.,width)*(1.-smoothstep(.004,.025,abs(seam)));
+    float cheek=smoothstep(.013,.035,x)*(1.-smoothstep(.009,.033,abs(q.y-.021)));
+    float upper=smoothstep(-.001,.006,seam);
+    float roundLip=speech.z*(1.-.6*press);
+    float spread=speech.w*(1.-.45*roundLip);
+    float seal=press*(1.-smoothstep(.55,.95,press));
+    vec3 shift=vec3(0.);
+    shift.x=q.x*lip*(.10*spread-.15*roundLip);
+    shift.y=lip*(.00115*upper*speech.x-.22*press*clamp(seam,-.005,.005));
+    shift.y+=.00135*corner*(spread+smile)+.0011*cheek*(smile+.55*spread);
+    // On F/V the lower lip tucks back. M/B/P meet with a slight purse.
+    shift.z=lip*(.0039*roundLip-.00086*spread+.00065*press-.003*seal*(1.-upper));
+    shift.z+=cheek*(.00069*speech.y+.00055*smile);
+    faceDelta+=front*shift;
+    crease=front*lip*(1.-smoothstep(.0005,.0038,abs(seam)))*(.57*speech.x+.06*press);
+  }
+}
+`
 function speechMaterial(mesh, i) {
-  const voice = new T.Vector4(0, 0, 0, 0)
-  voice.press = {value:0}
-  const gaze = mesh.userData.gaze = {value:new T.Vector2()}
-  const blink = mesh.userData.blink = {value:0}
+  const voice = new T.Vector4(0,0,0,0)
+  voice.press = { value: 0 }
+  const gaze = mesh.userData.gaze = { value: new T.Vector2() }
+  const blink = mesh.userData.blink = { value: 0 }
+  const expression = mesh.userData.expression = { value: new T.Vector4(0,0,0,1) }
   const material = mesh.material
   const shade = material.onBeforeCompile
-  const origin = new T.Vector3(0, [1.699, 1.683, 1.655][i], [0.14, 0.136, 0.116][i]).sub(mesh.position)
-  material.onBeforeCompile = (shader) => {
+  const origin = new T.Vector3(0,mouthHeight[i],mouthDepth[i]).sub(mesh.position)
+  // Half width, hinge elevation, setback, maximum opening in radians.
+  const rig = [new T.Vector4(.026,.031,.097,.079),new T.Vector4(.023,.028,.088,.069),
+    new T.Vector4(.023,.026,.083,.074)][i]
+  const eyes = [new T.Vector3(.032,.056,.075),new T.Vector3(.031,.060,.078),
+    new T.Vector3(.030,.062,.081)][i]
+  material.onBeforeCompile = shader => {
     shade(shader)
-    shader.uniforms.speech = { value: voice }
-    shader.uniforms.press = voice.press
-    // Half lip width, hinge height and setback, maximum angle (radians).
-    shader.uniforms.faceRig = {value: i===0 ? new T.Vector4(.026,.031,.097,.073) :
-      i===1 ? new T.Vector4(.023,.028,.088,.066) : new T.Vector4(0,0,0,0)}
-    shader.uniforms.gaze = gaze
-    shader.uniforms.blink = blink
-    shader.uniforms.lips = { value: origin }
-    // His lip seam sits 9 mm above the lower-lip landmark used by the blink mask.
-    shader.uniforms.seamOffset = { value: i === 0 ? 0.009 : 0 }
-    shader.uniforms.unitScale = { value: mesh.scale.x }
-    shader.vertexShader =
-      'varying float lipShade; uniform vec2 gaze; uniform float blink; uniform vec4 speech; uniform vec3 lips; uniform float unitScale, seamOffset, press; uniform vec4 faceRig;\n' +
-      shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        `
-        #include <begin_vertex>
-        lipShade=0.;
-        if(blink>0. || dot(gaze,gaze)>0.){
-          vec3 eye=position*unitScale-lips;
-          float lid=1.-smoothstep(.009,.021,abs(abs(eye.x)-.032));
-          lid*=smoothstep(-.047,-.015,eye.z)*(1.-smoothstep(.006,.016,abs(eye.y-.065)));
-          // No separate eyeball joints. Limit the gaze bias to the inner
-          // eye mask and suppress it while the eyelids are closed.
-          float iris=lid*(1.-smoothstep(.002,.007,abs(eye.y-.065)));
-          transformed.xy+=gaze*iris*(1.-blink)/unitScale;
-          float closeLid=faceRig.x>0.?clamp(.064-eye.y,-.004,.003)*.56:(.062-eye.y)*.86;
-          transformed.y+=blink*lid*closeLid/unitScale;
-        }
-        if(faceRig.x>0. && speech.x+speech.y+speech.z+speech.w+press>0.){
-          vec3 q=position*unitScale-lips;
-          q.y-=seamOffset;
-          float x=abs(q.x);
-          if(x<.068 && q.y>-.086 && q.y<.11 && q.z>-.074){
-            float front=smoothstep(-.074,-.018,q.z)*(1.-smoothstep(.035,.068,x));
-            float width=x/faceRig.x;
-            float seam=q.y-.0022*smoothstep(.42,1.15,width);
-            float lip=(1.-smoothstep(.58,1.43,width))*(1.-smoothstep(.003,.019,abs(seam)));
-            float mandible=(1.-smoothstep(-.009,.003,seam))*smoothstep(-.086,-.044,q.y);
-            // Rotate in bind space before the existing head skinning transform.
-            float angle=faceRig.w*speech.x*mandible*(1.-smoothstep(.76,1.54,width));
-            vec2 arm=q.yz-vec2(faceRig.y,-faceRig.z);
-            float c=cos(angle),s=sin(angle);
-            vec3 delta=vec3(0.,mat2(c,s,-s,c)*arm-arm);
-            float smile=smoothstep(.42,1.,width)*(1.-smoothstep(.004,.027,abs(seam)));
-            float cheek=smoothstep(.012,.031,x)*(1.-smoothstep(.008,.032,abs(q.y-.021)));
-            float brow=(1.-smoothstep(.009,.024,abs(x-.032)))*
-                       (1.-smoothstep(.004,.017,abs(q.y+seamOffset-.086)));
-            float upper=smoothstep(.0,.006,seam);
-            delta.x+=q.x*lip*(.093*speech.w-.138*speech.z);
-            delta.y+=lip*(.0011*upper*speech.x-clamp(seam,-.005,.005)*.14*press);
-            delta.y+=(.0016*smile+.00095*cheek)*speech.w+.00135*brow*speech.y;
-            delta.z+=lip*(.0037*speech.z-.00085*speech.w+.0006*press)+.0007*cheek*speech.y;
-            transformed+=front*delta/unitScale;
-            lipShade=front*lip*(1.-smoothstep(.0005,.0036,abs(seam)))*(.77*speech.x+.09*press);
-          }
-        }else if(faceRig.x==0. && speech.x+speech.z+speech.w>0.){
-          vec3 q=position*unitScale-lips;
-          q.y-=seamOffset;
-          if(abs(q.x)<.063 && abs(q.y)<.074 && q.z>-.06){
-            float x=abs(q.x);
-            float front=smoothstep(-.06,-.015,q.z)*(1.-smoothstep(.028,.063,x));
-            float lip=(1.-smoothstep(.017,.037,x))*(1.-smoothstep(.004,.018,abs(q.y)));
-            float jaw=(1.-smoothstep(-.005,.003,q.y))*smoothstep(-.074,-.041,q.y);
-            float corner=smoothstep(.008,.026,x)*(1.-smoothstep(.003,.024,abs(q.y)));
-            float upper=smoothstep(.000,.006,q.y)*lip;
-            vec3 offset=vec3(q.x*lip*(.115*speech.w-.19*speech.z),
-              (.0013*upper-.0075*jaw)*speech.x+.002*corner*speech.w,
-              .004*lip*speech.z-.0019*jaw*speech.x);
-            transformed+=front*offset/unitScale;
-            lipShade=.68*front*lip*(1.-smoothstep(.0006,.004,abs(q.y)))*speech.x;
-          }
-        }`,
-      )
-    shader.fragmentShader = 'varying float lipShade;\n' + shader.fragmentShader.replace(
-      '#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= 1. - lipShade;')
+    Object.assign(shader.uniforms,{
+      speech:{value:voice}, press:voice.press, expression, gaze, blink,
+      lips:{value:origin}, unitScale:{value:mesh.scale.x}, faceRig:{value:rig}, eyeRig:{value:eyes}
+    })
+    shader.vertexShader = faceUniforms + shader.vertexShader
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n'+faceMotion)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed+=faceDelta/unitScale;')
+    shader.fragmentShader = 'varying float crease;\n'+shader.fragmentShader.replace(
+      '#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse*=1.-crease;')
   }
   return voice
+}
+
+// Smile and inner brow bias by recording. Emotion follows phrase emphasis
+// and releases independently of the faster phonetic articulation.
+const moods = [
+  [.65,.52],[.68,.46],[.28,.34],[.32,.24],[.18,.53],[.72,.3],[.64,.24],[-.56,-.41],
+  [.71,.41],[.54,.44],[.69,.39],[-.19,.47],[.21,.37],[.54,.42],[.6,.36],[.29,.28],
+  [-.26,.91],[-.15,.4],null,null,[-.17,.92],[.83,.76],null,[-.38,.73],[.78,.61],
+  [.24,.38],[.15,.44],[-.91,-.84],[-.87,-.88],[-.44,.31],[-.9,-.78],[-.64,-.53],
+  [.56,.27],[-.22,.43],[.31,.57],[-.87,-.72],[-.18,.39],[.79,.63]
+]
+function expressionPose(g,dt,d) {
+  const face=g.mesh.userData.expression.value
+  face.w=g.body.visible ? 1-sm(4.6,10.5,d) : 0
+  if(!face.w)return
+  const mood=moods[g.talking]
+  const energy=g.voice.y
+  const emphasis=mood ? sm(0,.28,energy)*(.51+.49*energy) : 0
+  const smile=mood ? mood[0]*emphasis : 0
+  const brow=mood ? mood[1]*emphasis : 0
+  const ease=1-Math.exp(-dt*9)
+  face.x+=(smile-face.x)*ease
+  face.y+=(brow-face.y)*ease
+  face.z=.17*Math.max(0,face.x)+.21*Math.max(0,-face.y)
+  g.blinkIn-=dt
+  // Faster closing stroke and softer reopening. One clock across all poses.
+  g.blink.value=sm(0,.108,g.blinkIn)*(1-sm(.108,.17,g.blinkIn))
+  if(g.blinkIn<0)g.blinkIn=2.2+Math.random()*3.75
+  // Short saccade followed by a held fixation. Scripted gazes take priority.
+  if(clock>=(g.fixUntil||0)){
+    g.fixUntil=clock+.58+Math.random()*1.89
+    g.fixX=(Math.random()-.5)*.00126
+    g.fixY=(Math.random()-.5)*.00062
+  }
+  const glance=g.mesh.userData.gaze.value
+  const direct=abs(glance.x)+abs(glance.y)>.00001
+  const rate=1-Math.exp(-dt*(direct?13:27))
+  g.gazeX=(g.gazeX||0)+( (direct?glance.x:g.fixX)-(g.gazeX||0) )*rate
+  g.gazeY=(g.gazeY||0)+( (direct?glance.y:g.fixY)-(g.gazeY||0) )*rate
+  glance.set(g.gazeX,g.gazeY)
 }
 
 // Meet halfway across the loop seam without changing the length of a stride.
@@ -208,7 +252,7 @@ function tailorWalk(model, clip) {
       const [a,b,c] = leg.map(joint=>joint.getWorldPosition(new T.Vector3()))
       const [target,orientation] = targets[i]
       const pole = b.clone().sub(a)
-      plant(leg,target,pole,a,b,c,a.distanceTo(b),b.distanceTo(c),orientation)
+      plant(leg,target,pole,a,b,c,orientation)
     })
     for (const {joint,keys} of output) joint.quaternion.toArray(keys,key*4)
     // Position is exported separately so sampling never feeds back into itself.
@@ -261,7 +305,9 @@ async function prepare() {
       closeStride(walkClip)
       if (i === 1) tailorWalk(model, walkClip)
       const walk = mixer.clipAction(walkClip).play()
-      const sit = mixer.clipAction(T.AnimationClip.findByName(animations, 'human_000056')).play()
+      const seatClip = T.AnimationClip.findByName(animations,'human_000056')
+      closeStride(seatClip)
+      const sit = mixer.clipAction(seatClip).play()
       sit.weight = 0
       const mesh = model.getObjectByProperty('isSkinnedMesh', true)
       mesh.frustumCulled = false
@@ -289,8 +335,18 @@ async function prepare() {
       // The animation mixer skips unchanged tracks. Restore the clip pose
       // before adding a fresh layer of gaze, breathing and stair correction.
       const arm = model.getObjectByName(i === 0 ? 'RightForeArm' : 'LeftForeArm')
-      const swingArms = i<2 ? ['LeftArm','RightArm'].map(name=>model.getObjectByName(name)) : []
-      const pose = [head, chest, arm, ...swingArms, ...legs.flat()].map((bone) => ({
+      const swingArms = ['LeftArm','RightArm'].map(name=>model.getObjectByName(name))
+      const spine=model.getObjectByName('Spine'), neck=model.getObjectByName('Neck')
+      const hipsBone=model.getObjectByName('Hips')
+      // A relaxed midpoint between the two opposite arm swings. This is
+      // sampled once, so a stop never freezes a raised arm mid-stride.
+      const restArms=swingArms.map(bone=>{
+        const track=walkClip.tracks.find(k=>k.name===bone.name+'.quaternion')
+        const sample=track.createInterpolant()
+        const a=new T.Quaternion().fromArray(sample.evaluate(0))
+        return a.slerp(new T.Quaternion().fromArray(sample.evaluate(.5*walkClip.duration)),.5)
+      })
+      const pose = [head, neck, chest, spine, hipsBone, arm, ...swingArms, ...legs.flat()].map((bone) => ({
         bone,
         rotation: bone.quaternion.clone(),
       }))
@@ -299,14 +355,15 @@ async function prepare() {
       const side = place?.side
       const seat = place ? point(-6.948+side*(i ? .888 : .892), -5.128+place.row*.941, .48) : point(-.98,-9.11,3.6)
       const target = place ? point(i ? -6.34 : -7.55,seat.z+.827) : point(-.96,-8.64,3.13)
-      const lipPoint = new T.Vector3(0,[1.708,1.683,1.655][i],[.14,.136,.116][i])
+      const lipPoint = new T.Vector3(0,mouthHeight[i],mouthDepth[i])
         .sub(mesh.position).divide(mesh.scale).applyMatrix4(mesh.bindMatrix)
         .applyMatrix4(mesh.skeleton.boneInverses[mesh.skeleton.bones.indexOf(head)])
       people.push({
         lipPoint, breathe: guestBreath(scene,U.skyRatio),
         i,
         legs, toes:[model.getObjectByName("LeftToeBase"),model.getObjectByName("RightToeBase")],
-        arm, swingArms,
+        arm, swingArms, restArms, hipsBone, spine, neck,
+        soles: legs.map(([, , foot]) => foot.getWorldPosition(new T.Vector3()).y),
         voice: speechMaterial(mesh, i),
         blink: mesh.userData.blink,
         boots: legs.map(([, , foot]) =>
@@ -340,7 +397,7 @@ async function prepare() {
         settle: 0,
         wait: 0, retryAt: 0,
         rest: 0,
-        stance: legs.map(() => ({ anchor: new T.Vector3(), cycle: -1 })),
+        stance: legs.map(() => ({ anchor: new T.Vector3(), toe: new T.Vector3(), cycle: -1 })),
         blinkIn: 1.3 + i * .84,
         active: false,
         bounds: new T.Sphere(new T.Vector3(), 1.25),
@@ -628,6 +685,18 @@ function floor(p) {
   if (p.x < -3.48 && p.x > -4.49 && p.z < -1.98) return clamp((-p.z - 1.98) / 4.5) * 3.125
   return p.z < -3.1 && p.x < -5.4 ? 0.021 : 0
 }
+// Shared scratch space. Updating only the end joint refreshes its ancestors
+// once, even on frames where the walk clip and the IK layer both run.
+const ankleFrame=new T.Quaternion(),bootFrame=new T.Quaternion(),soleFrame=new T.Quaternion()
+const legA=new T.Vector3(),legB=new T.Vector3(),ankle=new T.Vector3(),footGoal=new T.Vector3()
+const travelAxis=new T.Vector3(),correction=new T.Vector3(),toeOffset=new T.Vector3()
+function readChain(chain, aligned=false) {
+  if (aligned) chain[2].updateWorldMatrix(true,false)
+  else chain[2].getWorldQuaternion(bootFrame)
+  legA.setFromMatrixPosition(chain[0].matrixWorld)
+  legB.setFromMatrixPosition(chain[1].matrixWorld)
+  ankle.setFromMatrixPosition(chain[2].matrixWorld)
+}
 // Analytic two-link leg correction. Plant alternating boots on actual tread
 // centers and clear each riser during the swing portion of the walk clip.
 function climb(g, inside) {
@@ -635,69 +704,61 @@ function climb(g, inside) {
     rise = inside ? 3.125 / 17 : 0.156
   const progress = ((inside ? -1.98 : 5.837) - g.p.z) / run
   const steps = inside ? 17 : 5
-  const weight = g.i<2 ? sm(0,.76,min(progress,steps-progress)) : clamp(min(progress, steps - progress) * 1.7)
+  const weight = sm(0,.76,min(progress,steps-progress))
   if (!weight) return
   g.model.position.y -= 0.06 * weight
-  const root = g.body
-  root.updateWorldMatrix(true, false)
-  const origin = root.getWorldPosition(new T.Vector3())
-  const forward = new T.Vector3(0, 0, 1).applyQuaternion(root.getWorldQuaternion(new T.Quaternion()))
-  for (const [side, [hip, knee, foot]] of g.legs.entries()) {
-    const a = hip.getWorldPosition(new T.Vector3()),
-      b = knee.getWorldPosition(new T.Vector3()),
-      c = foot.getWorldPosition(new T.Vector3())
-    const thigh = a.distanceTo(b),
-      shin = b.distanceTo(c)
+  const forward=travelAxis.set(0,0,1).applyQuaternion(g.body.getWorldQuaternion(ankleFrame))
+  const origin=toeOffset.setFromMatrixPosition(g.body.matrixWorld)
+  for(let side=0;side<2;side++){
+    const leg=g.legs[side]
+    readChain(leg)
+    const a=legA,b=legB,c=ankle
     const descending=cos(g.yaw)>0
     const phase = ((descending?steps-progress:progress) + side + 2) % 2
     const lift = clamp(phase - 1)
     const clearance = sin(PI * lift)
     const planted = progress + (descending?-1:1)*(-phase + 0.5 + 2 * lift * lift * (3 - 2 * lift))
-    const target = c
-      .clone()
-      .addScaledVector(forward, (planted - progress) * (descending?-run:run) - 0.04 - c.clone().sub(origin).dot(forward))
-    target.y = (inside ? 0 : -5 * rise) + (planted + 0.5) * rise + 0.12 * g.scale + 0.12 * (g.i<2 ? clearance*clearance : clearance)
+    const target = footGoal.copy(c)
+      .addScaledVector(forward, (planted - progress) * (descending?-run:run) - 0.04 - correction.subVectors(c,origin).dot(forward))
+    target.y = (inside ? 0 : -5 * rise) + (planted + 0.5) * rise + g.soles[side] + .124 * clearance*clearance
     target.lerp(c, 1 - weight)
-    plant([hip, knee, foot], target, forward, a, b, c, thigh, shin)
+    plant(leg, target, forward, a, b, c, bootFrame)
   }
 }
-function plant([hip, knee, foot], target, forward, a, b, c, thigh, shin, orientation) {
-  function aim(joint, from, to) {
-    const frame = joint.parent.getWorldQuaternion(new T.Quaternion()).invert()
-    joint.quaternion.premultiply(
-      new T.Quaternion().setFromUnitVectors(
-        from.applyQuaternion(frame).normalize(),
-        to.applyQuaternion(frame).normalize(),
-      ),
-    )
-    // The next world-space joint query updates only the required chain.
-  }
-  const axis = target.clone().sub(a)
-  const length = clamp(axis.length(), 0.1, thigh + shin - 0.001)
+// The arm and leg chains are direct, uniformly scaled children. Solve both
+// links in their parent frames. No traversal of a freshly rotated skeleton
+// or allocation of temporary matrices between the two links.
+const ikAxis=new T.Vector3(),ikUpper=new T.Vector3(),ikFrom=new T.Vector3()
+const ikParent=new T.Quaternion(),ikTurn=new T.Quaternion(),ikFrame=new T.Matrix4()
+function plant([hip,knee,foot], target, forward, a, b, c, orientation) {
+  const thigh=a.distanceTo(b), shin=b.distanceTo(c)
+  const axis=ikAxis.subVectors(target,a)
+  const length=clamp(axis.length(),abs(thigh-shin)+.001,thigh+shin-.001)
+  if(axis.lengthSq()<1e-12)return
   axis.normalize()
-  const along = (thigh * thigh - shin * shin + length * length) / (2 * length)
-  const bend = forward.clone().addScaledVector(axis, -forward.dot(axis)).normalize()
-  const next = axis
-    .multiplyScalar(along)
-    .addScaledVector(bend, Math.sqrt(max(0, thigh * thigh - along * along)))
-  orientation ??= foot.getWorldQuaternion(new T.Quaternion())
-  aim(hip, b.sub(a), next)
-  knee.getWorldPosition(b)
-  aim(knee, foot.getWorldPosition(c).sub(b), target.sub(b))
-  foot.quaternion.copy(knee.getWorldQuaternion(orientation.clone()).invert().multiply(orientation))
+  const along=(thigh*thigh-shin*shin+length*length)/(2*length)
+  const upper=ikUpper.copy(forward).addScaledVector(axis,-forward.dot(axis))
+  if(upper.lengthSq()<1e-10)return
+  upper.setLength(Math.sqrt(max(0,thigh*thigh-along*along))).addScaledVector(axis,along)
+  const lower=axis.multiplyScalar(length).sub(upper)
+  // Sampling the endpoint already updated the entire chain above it.
+  const parent=ikParent.setFromRotationMatrix(ikFrame.extractRotation(hip.parent.matrixWorld)).invert()
+  const from=ikFrom.copy(knee.position).applyQuaternion(hip.quaternion).normalize()
+  hip.quaternion.premultiply(ikTurn.setFromUnitVectors(from,upper.applyQuaternion(parent).normalize()))
+  parent.premultiply(ikTurn.copy(hip.quaternion).invert())
+  from.copy(foot.position).applyQuaternion(knee.quaternion).normalize()
+  knee.quaternion.premultiply(ikTurn.setFromUnitVectors(from,lower.applyQuaternion(parent).normalize()))
+  foot.quaternion.copy(knee.quaternion).invert().multiply(parent).multiply(orientation)
 }
 // Two short side steps into the gap, then hold both boots in cabin space
 // while the hips move back. Offsets are measured from the cushion center.
 function chairSteps(g, phase) {
-  const root = g.body
-  root.updateWorldMatrix(true, false)
-  const facing = root.getWorldQuaternion(new T.Quaternion())
-  const forward = new T.Vector3(0, 0, 1).applyQuaternion(facing)
-  for (const [side, leg] of g.legs.entries()) {
-    const [hip, knee, foot] = leg
-    const a = hip.getWorldPosition(new T.Vector3()),
-      b = knee.getWorldPosition(new T.Vector3()),
-      c = foot.getWorldPosition(new T.Vector3())
+  const facing = g.body.getWorldQuaternion(ankleFrame)
+  const forward = travelAxis.set(0,0,1).applyQuaternion(facing)
+  for(let side=0; side<2; side++){
+    const leg=g.legs[side]
+    readChain(leg,phase>=.12)
+    const a=legA,b=legB,c=ankle
     const lead = side === (g.side > 0 ? 1 : 0)
     const start = lead ? 0.025 : 0.135
     const first = sm(start, start + 0.125, phase),
@@ -707,48 +768,51 @@ function chairSteps(g, phase) {
     const lateral = g.side * (side ? -1 : 1)
     const z = g.anchor.z + (g.seat.z - g.anchor.z) * stride + lateral * 0.112
     const reach = (g.i ? 0.28 : 0.31) + (lead ? 0.025 : -0.025)
-    const target = world(g.seat.x - g.side * reach, g.p.y + 0.112 * g.scale + 0.067 * lift, z)
+    const target = footGoal.set(g.seat.x - g.side * reach, g.p.y + g.soles[side] + 0.067 * lift, z).applyMatrix4(cabinFrame)
     const blend = sm(0, 0.12, phase)
     target.lerp(c, 1 - blend)
-    const orientation = foot
-      .getWorldQuaternion(new T.Quaternion())
-      .slerp(facing.clone().multiply(g.boots[side]), blend)
-    plant(leg, target, forward, a, b, c, a.distanceTo(b), b.distanceTo(c), orientation)
+    const sole=soleFrame.copy(facing).multiply(g.boots[side])
+    plant(leg, target, forward, a, b, c, blend===1 ? sole : bootFrame.slerp(sole,blend))
   }
 }
-// Stance windows measured from the two boot-height minima in the walk clip.
-// Pin only the loaded foot. Fade out before toe-off and on sharp pivots.
-function groundStride(g) {
-  const facing = g.body.getWorldQuaternion(new T.Quaternion())
-  const forward = new T.Vector3(0,0,1).applyQuaternion(facing)
-  for (const [index, leg] of g.legs.entries()) {
-    const contact = g.travel + (index ? .17 : .67)
-    const cycle = Math.floor(contact), phase = contact - cycle
-    const load = sm(0,.07,phase) * (1-sm(.25,.34,phase))
-    if (!load && g.rest < .001) continue
-    const [hip,knee,foot] = leg, state = g.stance[index]
-    const c = foot.getWorldPosition(new T.Vector3())
-    if (state.cycle !== cycle) {
-      state.cycle = cycle
+// Measurements of the walk clip put flat support at .35-.59 and the last
+// loaded toe at .73, half a cycle apart. Transfer the pin from heel to toe
+// before releasing it. Never hold a world-space anchor across a sharp pivot.
+function groundStride(g,d) {
+  const facing=g.body.getWorldQuaternion(ankleFrame)
+  const forward=travelAxis.set(0,0,1).applyQuaternion(facing)
+  const detail=1-sm(7.5,10,d)
+  for(let index=0;index<2;index++){
+    const contact=g.travel+(index?.17:.67)
+    const cycle=Math.floor(contact),phase=contact-cycle
+    const load=sm(0,.055,phase)*(1-sm(.32,.417,phase))
+    if(!load && g.rest<.001)continue
+    const leg=g.legs[index], state=g.stance[index]
+    readChain(leg)
+    const a=legA,b=legB,c=ankle,orientation=bootFrame
+    const toe=toeOffset.copy(g.toes[index].position).multiplyScalar(g.scale).applyQuaternion(orientation)
+    if(state.cycle!==cycle){
+      state.cycle=cycle
       state.anchor.copy(c)
+      state.toe.copy(toe)
     }
-    const correction = state.anchor.clone().sub(c)
-    correction.y = 0
-    const weight = load * (1-sm(.055,.16,correction.length()))
-    const target = c.clone().addScaledVector(correction,weight)
-    const orientation = foot.getWorldQuaternion(new T.Quaternion())
-    if(g.i<2 && g.p.z>6 && load>0){
+    const lift=sm(.235,.34,phase)
+    correction.subVectors(state.anchor,c).addScaledVector(state.toe,lift).addScaledVector(toe,-lift)
+    correction.y=0
+    const weight=load*(1-sm(.055,.16,correction.length()))*detail
+    const target=footGoal.copy(c).addScaledVector(correction,weight)
+    target.y+=clamp(g.p.y+g.soles[index]-c.y,-.008,.008)*weight*(1-lift)
+    if(g.p.z>6 && load>0){
       const slope=ground(target.x,target.z)-g.p.y
-      target.y+=clamp(slope,-.095,.095)*load
+      target.y+=clamp(slope,-.095,.095)*weight
     }
-    if (g.rest > .001) {
-      const neutral = new T.Vector3(index ? -.135 : .135,.122,index ? -.06 : .06)
-        .multiplyScalar(g.scale).applyQuaternion(facing).add(g.body.getWorldPosition(new T.Vector3()))
-      target.lerp(neutral,g.rest)
-      orientation.slerp(facing.clone().multiply(g.boots[index]),g.rest)
+    if(g.rest>.001){
+      const neutral=correction.set((index?-.135:.135)*g.scale,g.soles[index],(index?-.06:.06)*g.scale)
+        .applyMatrix4(g.body.matrixWorld)
+      target.lerp(neutral,g.rest*detail)
+      orientation.slerp(soleFrame.copy(facing).multiply(g.boots[index]),g.rest*detail)
     }
-    const a = hip.getWorldPosition(new T.Vector3()), b = knee.getWorldPosition(new T.Vector3())
-    plant(leg,target,forward,a,b,c,a.distanceTo(b),b.distanceTo(c),orientation)
+    plant(leg,target,forward,a,b,c,orientation)
   }
 }
 // Reverse the actual chair approach, including the alternating foot plants.
@@ -767,39 +831,37 @@ function leaveTable(g) {
 // As the pelvis retreats to the cushion, keep the heels on the rug.
 // Set one foot a little farther forward and let the knees open slightly.
 function sofaPose(g, phase) {
-  const facing = g.body.getWorldQuaternion(new T.Quaternion())
+  const facing = g.body.getWorldQuaternion(ankleFrame)
   const rest = sm(.38,.92,phase)
-  for (const [index, leg] of g.legs.entries()) {
+  for(let index=0;index<2;index++){
     const sign = index ? -1 : 1
-    const [hip, knee, foot] = leg
-    const a = hip.getWorldPosition(new T.Vector3())
-    const b = knee.getWorldPosition(new T.Vector3())
-    const c = foot.getWorldPosition(new T.Vector3())
+    const leg=g.legs[index]
+    readChain(leg)
+    const a=legA,b=legB,c=ankle
     const shift = index === g.i ? 0 : .12
     const weight = sm(shift, shift+.18, phase)
-    const forward = new T.Vector3(.12 * sign, 0, 1).applyQuaternion(facing)
-    if (weight < 1) forward.lerp(b.clone().sub(a).normalize(), 1-weight)
-    const target = world(1.795 + .46 * shift,
-      g.p.y + .119 * g.scale + .042 * sin(PI*weight), g.seat.z + sign * (g.i ? .123 : .16))
+    const forward = travelAxis.set(.12 * sign, 0, 1).applyQuaternion(facing)
+    if (weight < 1) forward.lerp(correction.subVectors(b,a).normalize(), 1-weight)
+    const height=g.p.y + g.soles[index] + .042 * sin(PI*weight)
+    const target=footGoal.set(1.795 + .46 * shift,height,g.seat.z + sign * (g.i ? .123 : .16))
     if(g.patio){
       const yaw=g.chairYaw, reach=.53-.36*shift
-      target.copy(world(g.seat.x+sin(yaw)*reach+cos(yaw)*sign*.134,
-        target.y,g.seat.z+cos(yaw)*reach-sin(yaw)*sign*.134))
+      target.set(g.seat.x+sin(yaw)*reach+cos(yaw)*sign*.134,
+        height,g.seat.z+cos(yaw)*reach-sin(yaw)*sign*.134)
     }
-    const q = foot.getWorldQuaternion(new T.Quaternion()).slerp(facing.clone().multiply(g.boots[index]), weight)
-    plant(leg, c.clone().lerp(target, weight), forward, a, b, c, a.distanceTo(b), b.distanceTo(c), q)
+    target.applyMatrix4(cabinFrame).lerp(c,1-weight)
+    const q = bootFrame.slerp(soleFrame.copy(facing).multiply(g.boots[index]), weight)
+    plant(leg, target, forward, a, b, c, q)
     if (!rest) continue
     // Keep the seated clip's palm orientation, bringing each wrist down
     // onto the thigh as the torso settles against the backrest.
     const arm = g.meal.arms[index].joints
-    arm[0].getWorldPosition(a)
-    arm[1].getWorldPosition(b)
-    arm[2].getWorldPosition(c)
+    readChain(arm)
     target.set(sign * (g.i ? .144 : .181), (g.i ? .619 : .649) - (g.patio ? .11 : 0),
       .116 + shift * .31).applyMatrix4(g.body.matrixWorld)
     const pole = forward.set(.62 * sign,-.82,-.91).applyQuaternion(facing)
-    if (rest < 1) pole.lerp(b.clone().sub(a).normalize(), 1-rest)
-    plant(arm,c.clone().lerp(target,rest),pole,a,b,c,a.distanceTo(b),b.distanceTo(c))
+    if (rest < 1) pole.lerp(correction.subVectors(b,a).normalize(), 1-rest)
+    plant(arm,target.lerp(c,1-rest),pole,a,b,c,bootFrame)
   }
 }
 
@@ -835,11 +897,12 @@ function update(g, dt, player, h, slide, cat, robot) {
   const atA9=g.watch==='speaker'&&!next
   const watchingNow=atA9||g.watch==='watch'||(g.watch==='approach'&&!next)
   const adult = i<2
-  const anticipation = adult ? .48+.21*g.speed : .6
+  const guest = !g.santa
+  const anticipation = guest ? (i===2?.39:.48)+.21*g.speed : .6
   const heading = atA9 ? PI/2 : g.farewell && g.leaving && !next ? g.yaw : watchingNow ? atan2(1.28-p.x,-1.12-p.z) : g.santa && !next ? (g.leaving?0:-PI/2) : next ? bearing(g, stair || porch ? 0.32 : anticipation) : (g.patio ? g.chairYaw : g.lounge ? -PI / 2 : i === 2 ? .43 : -g.side * PI / 2)
   const delta = wrap(heading - g.yaw)
   // Damped yaw. The head leads the shoulders into the bend.
-  const rate = adult ? 2.65*Math.tanh(2.4*delta) : clamp(7 * delta, -2.65, 2.65)
+  const rate = guest ? 2.65*Math.tanh((adult?2.4:2.65)*delta) : clamp(7 * delta, -2.65, 2.65)
   g.turnRate = T.MathUtils.damp(g.turnRate, rate, adult ? 12 : 14, dt)
   g.yaw += g.turnRate * dt
   g.lead = T.MathUtils.damp(g.lead, clamp(delta, -0.6, 0.6), 9, dt)
@@ -872,7 +935,7 @@ function update(g, dt, player, h, slide, cat, robot) {
     }
     if ((g.patio || g.leaving) && slide < .85 && p.z<0 && dz>0)free=min(free,max(0,-p.z-.42))
     if (!g.patio && !g.leaving && slide < .85 && p.z >= 0) free = min(free, max(0, p.z - .54))
-    const pivot = (adult || g.lounge || g.returning || g.santa || g.watch) ? 1 - sm(.65, 1.6, abs(delta)) : 1
+    const pivot = 1 - sm(.65, 1.6, abs(delta))
     // Let the boy catch up after descending the loft stairs.
     let groupPace=1
     if(g.farewell && p.z>0){
@@ -880,11 +943,11 @@ function update(g, dt, player, h, slide, cat, robot) {
         groupPace=min(groupPace,1-.78*sm(2.1,4.2,p.z-max(0,other.p.z)))
     }
     const desired = min(pace * groupPace * turn * braking * pivot, Math.sqrt(4.6 * free))
-    if(adult){
+    if(guest){
       // Ease into cruising speed, retaining a hard clearance cap below.
       const goal = g.route.length===1 ? min(desired,Math.sqrt(4.6*gap)) : desired
       const change = T.MathUtils.damp(g.speed,goal,goal>g.speed?6:10,dt)-g.speed
-      g.speed += clamp(change,-3.9*dt,2.65*dt)
+      g.speed += clamp(change,-3.9*dt,(adult?2.65:2.48)*dt)
     }else g.speed += clamp(desired - g.speed, -3.6 * dt, 2.15 * dt)
     const step = min(gap, dt * g.speed, free)
     if (free < .015) {
@@ -920,11 +983,10 @@ function update(g, dt, player, h, slide, cat, robot) {
         // Skip stair height on the living room side and ease up onto the rug.
         p.y = p.x < -5.4 ? .021 * sm(-3.1,-3.35,p.z)
           : .03 * sm(-2.2,-2.1,p.x) * sm(-1.8,-1.9,p.z) * sm(-5.6,-5.5,p.z)
-        if(!adult)g.travel += abs(g.turnRate) * dt * .16 * (1 - pivot) / g.cycle
       } else p.y = floor(p)
-      if(adult && !stair && !porch)g.travel += abs(g.turnRate)*dt*.16*(1-pivot)/g.cycle
+      if(guest && !stair && !porch)g.travel += abs(g.turnRate)*dt*.16*(1-pivot)/g.cycle
       const phase = g.travel
-      const strideDistance = adult && p.z>6 ? Math.hypot(step,clamp(p.y-oldY,-step,step)) : step
+      const strideDistance = guest && p.z>6 ? Math.hypot(step,clamp(p.y-oldY,-step,step)) : step
       g.travel += strideDistance / (stair ? 0.53 : porch ? 0.758 : g.cycle)
       if (
         (p.z>6 ? Math.floor((phase+.11)*2)!==Math.floor((g.travel+.11)*2) : Math.floor(phase*2)!==Math.floor(g.travel*2)) &&
@@ -987,9 +1049,9 @@ function update(g, dt, player, h, slide, cat, robot) {
     if(print>=0)printBoot(g,print,toCabin,U.tm.value)
     return
   }
-  if(adult){
+  {
     const speed=next && dt>0 ? min(g.speed,(g.travel-travelBefore)*g.cycle/dt) : 0
-    g.gait=T.MathUtils.damp(g.gait||0,sm(0,1.5,speed),10,dt)
+    g.gait=T.MathUtils.damp(g.gait||0,sm(0,adult?1.5:1.15,speed),10,dt)
     if(!next)g.speed=0
   }
   g.rest = T.MathUtils.damp(g.rest, watchingNow || (g.leaving && !next) || next && g.wait > .08 && !stair && !porch ? 1 : 0, 9, dt)
@@ -1002,18 +1064,33 @@ function update(g, dt, player, h, slide, cat, robot) {
   const center = g.bounds.center.copy(p).applyMatrix4(cabinFrame)
   center.y += 0.8
   body.visible = frustum.intersectsSphere(g.bounds)
-  const period=[3.78,3.39,3.07][i]
+  const period=i===0?3.78:i===1?3.39:3.07
   const breathing=clock/period+i*.37+.038*sin(clock*.73+i)
   g.breathe(g,breathing,period,body.visible && p.z>.22 && center.distanceToSquared(camera.position)<196)
   g.elapsed += dt
   const d = center.distanceTo(camera.position)
-  g.voice.press.value=0
-  if (g.voice && (g.talking === 27 || g.watch || !g.meal || g.meal.done || g.meal.paused)) {
-    g.voice.z = g.voice.w = 0
-    const level = voicePose(g)
-    g.voice.x = level
-    g.voice.y = max(level, g.voice.y * Math.exp(-dt * 5))
-    if (g.voice.y < 0.001) g.voice.y = 0
+  // Sample the audio clock independently of the skeleton LOD. A line can
+  // start while walking or settling, including line zero on first arrival.
+  const speaking=g.talking!=null
+  if(speaking){
+    g.releaseVoice=true
+    g.voice.press.value=g.voice.z=g.voice.w=0
+    g.voice.x=voicePose(g)
+    g.voice.y=T.MathUtils.damp(g.voice.y,g.voice.x,g.voice.x>g.voice.y?22:6,dt)
+  }else if(g.releaseVoice){
+    const decay=Math.exp(-dt*35)
+    const eating=g.meal && !g.meal.paused && !g.meal.done && g.meal.t>=0
+    if(!eating){
+      g.voice.x*=decay
+      g.voice.z*=decay
+      g.voice.w*=decay
+    }
+    g.voice.press.value*=decay
+    g.voice.y*=Math.exp(-dt*8)
+    if(g.voice.y<.001)g.voice.y=0
+    if(g.voice.press.value<.001)g.voice.press.value=0
+    if(!eating && g.voice.x+g.voice.z+g.voice.w<.001)g.voice.x=g.voice.z=g.voice.w=0
+    if(!g.voice.y && !g.voice.press.value && (eating || !(g.voice.x+g.voice.z+g.voice.w)))g.releaseVoice=false
   }
   const refill = g.meal?.seconds && (g.meal.newFood || g.meal.newWine)
   const strike=p.z>6 ? plantCrossing(travelBefore,g.travel) : -1
@@ -1021,12 +1098,14 @@ function update(g, dt, player, h, slide, cat, robot) {
   g.shadowTime=clock
   if (strike<0 && !g.castVisible && g.talking !== 36 && g.talking !== 37 && g.talking !== 35 && g.talking !== 34 && g.talking !== 11 && g.talking !== 14 && g.talking !== 15 && g.talking !== 16 && g.talking !== 17 && !refill && (g.talking === 27 || g.watch || !g.meal || g.meal.done || g.meal.paused)) return
   const handling = d < 4 && g.meal && !g.meal.done && g.meal.t >= 0
-  const interval = !body.visible ? .095 : d > 14 ? .05 : d > 9 || (g.settle === 1 && !handling) ? .032 : 0
+  const closeAction=d<5.5 && (speaking || handling || g.blinkIn<.23)
+  const interval = !body.visible ? .095 : d>14 ? .05 : d>9 || (phase===1 && !closeAction) ? .032 : 0
   if (strike<0 && g.elapsed < interval) return
   const step = Math.min(.14,g.elapsed)
   g.elapsed = 0
   g.poseVersion=(g.poseVersion||0)+1
-  g.mesh.geometry = d > 9 ? g.low : g.high
+  if(d>9.6)g.mesh.geometry=g.low
+  else if(d<8.7)g.mesh.geometry=g.high
   const cycle = g.travel % 1
   g.walk.time =
     (dining ? cycle + (Math.ceil(cycle * 2) * 0.5 - cycle) * sm(0, 0.22, phase) : cycle) *
@@ -1037,11 +1116,8 @@ function update(g, dt, player, h, slide, cat, robot) {
   for (const { bone, rotation } of g.pose) bone.quaternion.copy(rotation)
   g.mixer.update(0)
   for (const { bone, rotation } of g.pose) rotation.copy(bone.quaternion)
-  if (g.watch || !g.meal || g.meal.departed) {
-    g.blinkIn -= step
-    g.blink.value = sm(0,.075,g.blinkIn) * (1 - sm(.075,.155,g.blinkIn))
-    if (g.blinkIn < 0) g.blinkIn = 2.7 + Math.random()*3.5
-  }
+  g.mesh.userData.gaze.value.set(0,0)
+  g.model.position.x=0
   g.model.position.z = 0.22 * t * g.scale
   g.model.position.y = t * (seat.y - p.y - 0.51 * g.scale)
   if (dining) {
@@ -1055,9 +1131,9 @@ function update(g, dt, player, h, slide, cat, robot) {
     g.chest.rotateZ(-.035 * sway)
     g.chest.rotateX(0.29 * brace)
     g.head.rotateX(-0.15 * brace + 0.075 * sm(0.15, 0.39, phase) * (1 - t))
-    if (g.watch || (g.meal?.departed && !g.returning)) {
+    if (g.rising || g.watch==='react' || (g.meal?.departed && !g.returning)) {
       const rise = sm(.55,.83,phase) * (1-sm(.83,1,phase))
-      g.meal.spine.rotateX(.25*rise)
+      g.spine.rotateX(.25*rise)
       g.head.rotateX(-.11*rise)
       g.model.position.z += .046*rise
     }
@@ -1067,7 +1143,7 @@ function update(g, dt, player, h, slide, cat, robot) {
     const settle = sm(.72,.86,phase) * (1-sm(.86,1,phase))
     g.model.position.y -= .045*lean + .014*settle
     g.model.position.z += .05*lean
-    g.meal.spine.rotateX(.29*lean - .095*t)
+    g.spine.rotateX((g.rising?.345:.29)*lean - .095*t)
     g.chest.rotateX(.16*lean)
     g.head.rotateX(-.19*lean + .055*t)
   }
@@ -1075,11 +1151,15 @@ function update(g, dt, player, h, slide, cat, robot) {
   g.head.rotateY(0.52 * g.lead * moving)
   g.chest.rotateY(0.23 * g.lead * moving)
   g.chest.rotateZ(-0.022 * g.turnRate * moving)
-  if(adult && !phase){
+  if(moving>0){
     // Counterbalance the loaded hip with the shoulders before planting the boots.
-    const gait=g.gait*(1-g.rest), support=cos(2*PI*cycle)*gait
+    const gait=g.gait*(1-g.rest)*moving, support=cos(2*PI*cycle)*gait
     const lean=g.turnRate*gait*.009
-    g.model.position.x=lean-.007*support
+    g.model.position.x+=lean-.007*support
+    g.hipsBone.rotateZ(-.016*support)
+    g.spine.rotateZ(.012*support)
+    g.neck.rotateY(-.014*support)
+    g.neck.rotateX(-.009*gait*sin(4*PI*cycle))
     g.chest.rotateY(.028*support)
     g.chest.rotateX(.032*gait)
     g.head.rotateX(-.024*gait)
@@ -1087,25 +1167,46 @@ function update(g, dt, player, h, slide, cat, robot) {
     const swing=.041*sin(2*PI*cycle-.28)*gait
     g.swingArms[0].rotateX(swing)
     g.swingArms[1].rotateX(-swing)
+    if(g.rest>.001){
+      const weight=g.rest*moving
+      g.swingArms[0].quaternion.slerp(g.restArms[0],weight)
+      g.swingArms[1].quaternion.slerp(g.restArms[1],weight)
+    }
+  }
+  if(!adult && phase>0){
+    // Weight comes forward before the knees extend, then settles back.
+    // The boy's shorter legs hang free once his weight reaches the cushion.
+    const fold=sm(.03,.39,phase)*(1-sm(.48,.91,phase))
+    g.spine.rotateX(.28*fold-.05*t)
+    g.neck.rotateX(-.15*fold)
+    g.model.position.z+=.069*fold
+    g.model.position.y-=.024*fold+.009*sm(.7,.88,phase)*(1-sm(.88,1,phase))
+    g.swingArms[0].rotateZ(-.05*fold)
+    g.swingArms[1].rotateZ(.05*fold)
   }
   if (stair || porch) climb(g, stair)
-  else if (!phase && d < 10) groundStride(g)
+  else if (!phase && d < 10) groundStride(g,d)
   if(strike>=0)printBoot(g,strike,toCabin,U.tm.value)
   const u = clock + i * 2
-  const glance = i < 2 && !g.talking && !g.meal?.conversing
-    ? sm(.44,.91,sin(u*(i ? .79 : .68))) : 0
+  const glancing=i<2 && !speaking && !g.meal?.conversing ? sm(.44,.91,sin(u*(i ? .79 : .68))) : 0
+  const glance=g.glance=T.MathUtils.damp(g.glance || 0,glancing,8,step)
+  if (t>0) {
+    const shift=t*sm(.59,.98,sin(u*.48))*sin(u*.24)
+    g.spine.rotateZ(.022*shift)
+    g.neck.rotateZ(-.015*shift)
+  }
   g.head.rotateY((.13 - .115*glance) * sin(u * .71) * t)
   g.head.rotateX(-.026 * glance * t)
   g.chest.rotateX(.015 * sin(u * (i ? 1.63 : 1.45)) * t)
   g.chest.rotateZ(.009 * sin(u*.83) * t)
-  if (g.settle === 1) {
+  if (t>0 || g.attention>.001) {
     const reacting = i === 2 && (g.talking === 7 || g.talking === 34)
     const chatting = i < 2 && (g.meal?.conversing || guests[1].talking === 5 || guests[0].talking === 6)
-    g.attention = T.MathUtils.damp(g.attention || 0, reacting || chatting ? 1 : 0, 5, step)
+    g.attention = T.MathUtils.damp(g.attention || 0, t>.8 && (reacting || chatting) ? 1 : 0, 5, step)
     if (g.attention > .001) {
-      const focus = g.attention
+      const focus = g.attention * sm(.38,.95,t)
       if (i === 2) {
-        const direction = body.worldToLocal(camera.position.clone())
+        const direction = body.worldToLocal(playerView.copy(camera.position))
         const yaw = clamp(atan2(direction.x,direction.z),-.93,.93)
         g.look = T.MathUtils.damp(g.look || 0,yaw,6,step)
         g.head.rotateY(.82*g.look*focus)
@@ -1149,7 +1250,7 @@ function update(g, dt, player, h, slide, cat, robot) {
     g.playerYaw = T.MathUtils.damp(g.playerYaw || 0,clamp(yaw,-1.08,1.08),5,step)
     g.playerPitch = T.MathUtils.damp(g.playerPitch || 0,pitch,6,step)
     g.chest.rotateY(.2*g.playerYaw*focus)
-    if (g.talking === 27 || g.talking>=28) {
+    if (g.talking===27 || g.talking===28 || g.talking===30 || g.talking===35) {
       g.chest.rotateX(.045*focus)
       g.head.rotateY(.075*focus*sin(u*7.2))
     }
@@ -1221,7 +1322,7 @@ function update(g, dt, player, h, slide, cat, robot) {
     const pole=b.clone().sub(a).normalize().lerp(new T.Vector3(-.42,-1,-.24).transformDirection(body.matrixWorld),reach)
     const q=arm[2].getWorldQuaternion(new T.Quaternion())
     const palm=body.getWorldQuaternion(new T.Quaternion()).multiply(new T.Quaternion().setFromEuler(new T.Euler(PI/2,0,0)))
-    plant(arm,c.clone().lerp(wrist,reach),pole,a,b,c,a.distanceTo(b),b.distanceTo(c),q.slerp(palm,reach))
+    plant(arm,c.clone().lerp(wrist,reach),pole,a,b,c,q.slerp(palm,reach))
   }
   if(watchingNow){
     g.head.rotateY(.09*sin(u*.89)*g.rest)
@@ -1229,6 +1330,14 @@ function update(g, dt, player, h, slide, cat, robot) {
     g.chest.rotateX(.022*sin(u*1.75)*g.rest)
     g.chest.rotateZ(.028*sin(u*.83)*g.rest)
   }
+  // Keep the speech layer above walking and below the table and wrist IK.
+  // Damping the low-frequency accent avoids driving the head at syllable rate.
+  if (g.voice.y>0) {
+    const accent=g.voice.y
+    g.neck.rotateX(.027*accent*sin(4.1*u))
+    g.neck.rotateZ(.019*accent*cos(2.7*u))
+  }
+  expressionPose(g,step,d)
   const returningFromParty = party.replying || (party.state==='LEAVING' && !party.exited)
   if (!g.watch && g.meal && !g.meal.departed && !returningFromParty) dine(g,step,plant)
 }
@@ -1450,9 +1559,10 @@ export function resetFamily(){
     g.voice.setScalar(0)
     g.mesh.userData.gaze.value.set(0,0)
     g.blink.value=0
+    g.mesh.userData.expression.value.set(0,0,0,1)
     return {...base,p:base.p.clone(),route:base.route.map(pt=>pt.clone()),
       pose:base.pose.map(({bone})=>({bone,rotation:bone.quaternion.clone()})),
-      stance:base.legs.map(()=>({anchor:new T.Vector3(),cycle:-1}))}
+      stance:base.legs.map(()=>({anchor:new T.Vector3(),toe:new T.Vector3(),cycle:-1}))}
   })
   if(DEBUG)window.family=guests
 }

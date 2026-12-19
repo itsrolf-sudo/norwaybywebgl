@@ -22,7 +22,7 @@ const { chromium } = require('playwright-core')
     await p.keyboard.press('w')
     await p.evaluate(() => {
       go(5)
-      ;['cat', 'food', 'wine', 'vacuum', 'music', 'groceries', 'lights'].forEach((x) => checkTask(x))
+      ;['cat', 'food', 'wine', 'groceries'].forEach((x) => checkTask(x))
     })
     await p.waitForFunction(() => window.family, null, { timeout: 65000 })
     const lines = []
@@ -60,12 +60,14 @@ const { chromium } = require('playwright-core')
       draw(52)
     })
     await p.waitForTimeout(12100)
+    // The boy calls down for pepperkaker directly after the seated exchange.
+    const arrival = [0, 1, 2, 3, 34]
     if (
-      lines.length !== 4 ||
+      lines.length !== arrival.length ||
       lines.some(
         ([id, start, duration, z, settle], i) =>
-          id !== i ||
-          (i && start < lines[i - 1][1] + lines[i - 1][2] + 0.18) ||
+          id !== arrival[i] ||
+          (i && start < lines[i - 1][1] + lines[i - 1][2] + (id === 34 ? 0 : 0.18)) ||
           (i >= 2 && settle !== 1) ||
           (!i && Math.abs(z) > 0.1),
       )
@@ -85,14 +87,23 @@ const { chromium } = require('playwright-core')
         console.log('contact', local(camera.position.x, 0, camera.position.z).toArray().join(','))
       })
       await p.keyboard.up('w')
-      await p.waitForTimeout(2200)
+      await p.evaluate(async () => {
+        let peak=0
+        const boy=family[2]
+        for(let j=0;j<110;j++){
+          advanceFamily(.02,{x:-.98,z:-8.34},3.13,0)
+          if(boy.talking===4) peak=Math.max(peak,boy.voice.x)
+          await new Promise(r=>setTimeout(r,20))
+        }
+        if (peak<.1 || boy.voice.x>.01) throw Error('Boy speech or release missing')
+      })
     }
     await bump()
     await p.evaluate(() => {
       for (let j = 0; j < 30; j++) walkTick(j)
     })
     await bump()
-    if (lines.length !== 6 || lines.slice(4).some(([id, , , , settle]) => id !== 4 || settle !== 1))
+    if (lines.length !== arrival.length+2 || lines.slice(arrival.length).some(([id, , , , settle]) => id !== 4 || settle !== 1))
       throw Error('Bump response count')
     console.log('Arrival, dining and sofa dialogue passed')
   } finally {
