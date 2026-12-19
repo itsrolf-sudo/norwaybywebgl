@@ -54,11 +54,13 @@ export const lidSkin=`
       float lift=brow+sign(q.x)*muscles.x*(.45+.55*outside);
       float field=detail*smoothstep(-56.,-28.,faceMM.z)*(1.-smoothstep(.44,1.85,abs(eye.x)/lids.x));
       float forehead=field*(1.-smoothstep(14.,29.,abs(eye.y-17.)));
-      faceDelta.y+=forehead*(.00066*lift+.00042*muscles.x*sign(q.x));
+      float concern=nuance.y*(1.-outside);
+      faceDelta.y+=forehead*(.00066*lift+.00042*muscles.x*sign(q.x)+.00124*concern);
+      faceDelta.z+=arch*(.00051*lift+.00086*concern-.00046*muscles.w);
       faceDelta.y+=field*(1.-smoothstep(3.,15.,abs(eye.y-17.)))*(.00148*lift-.00082*outside*brow);
       faceDelta.x-=arch*q.x*.019*muscles.w*(1.-outside);
       float lower=mask*(1.-smoothstep(4.,14.,abs(eye.y+9.)));
-      faceDelta.y+=lower*.00115*muscles.y;
+      faceDelta.y+=lower*(.00139*muscles.y+.00051*sign(q.x)*nuance.x);
       faceDelta.z+=lower*.00067*muscles.y;
     }else{
       faceDelta.y+=arch*(brow+sign(q.x)*muscles.x)*(.0017-.00061*smoothstep(-5.,13.,sign(q.x)*eye.x));
@@ -69,7 +71,7 @@ export const lidSkin=`
 
 const strandVertex=`
 uniform sampler2D surface;
-uniform vec4 sockets,lids,expression,muscles,lipLine;
+uniform vec4 sockets,lids,expression,muscles,lipLine,nuance;
 uniform vec2 gaze,res;
 uniform float lag,blink,lidFollow,convergence;
 attribute vec4 follicle, shape;
@@ -203,7 +205,7 @@ export function attachLashes(mesh,head,origin,sockets,lids,U){
   const material=new T.ShaderMaterial({
     uniforms:{
       surface:{value:surface},sockets:{value:sockets},lids:{value:lids},
-      lipLine:{value:data.mouth.line},muscles:{value:data.muscles},lag:{value:0},
+      lipLine:{value:data.mouth.line},muscles:{value:data.muscles},nuance:{value:data.nuance},lag:{value:0},
       gaze,expression,blink,convergence,lidFollow,res,solar,sunTint,weather,
       smat,priorMatrix,shadowPair,shadowTex,
       actorAmbient:{value:light?.fill},actorRadiance:{value:light?.local},actorDirection:{value:light?.axis}

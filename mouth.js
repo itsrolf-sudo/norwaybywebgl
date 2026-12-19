@@ -61,13 +61,19 @@ export function poseMouth(mesh,voice,meal){
   const chew=meal?.cheek||0,load=meal?.pressure||0,swallow=meal?.swallow||0
   const volume=Math.min(1.06,(jaw+part)*(1+.085*accent-.115*frown))
   const breadth=stretch*(1-.48*round)
-  const raise=seal*(volume*2.29+1.88*breadth+.82*fv+.54*tongue+.44*cheeks*volume)
-  const drop=seal*((female?10:10.6)*volume+1.13*round+2.55*breadth+.64*tongue-.27*fv)
+  // Vowels recruit the upper lip before the inertial mandible peaks.
+  // At F/V the inner lower lip meets the incisors, not the upper lip.
+  const speech=voice.mandible>=0
+  const lead=speech?Math.max(-.24,Math.min(.24,jaw-voice.mandible))*Math.min(1,9*jaw):0
+  const lift=volume*(female?2.43:2.19)+1.92*breadth+1.13*fv+.54*tongue+.47*cheeks*volume
+  const raise=seal*Math.max(0,lift+1.33*lead-.33*round*volume)
+  const drop=seal*Math.max(0,(female?10:10.6)*volume+1.13*round+2.55*breadth+
+    .64*tongue-.62*fv-1.33*lead)
   const radius=24.1+3.55*breadth+1.6*smile-10.8*round-2.3*fv
-  aperture.set(raise,Math.max(0,drop),radius,tongue)
-  const drive=voice.mandible<0?volume:.4*volume+.6*voice.mandible
+  aperture.set(raise,drop,radius,tongue)
+  const drive=speech?.31*volume+.69*voice.mandible:volume
   hinge.set((female?.108:.114)*drive+.012*load,
-    1.32*lateral+1.38*chew,.76*press+.98*volume+.75*load+.44*round,swallow)
+    1.19*lateral+1.27*chew,.76*press+.98*volume+.75*load+.44*round-.31*swallow,swallow)
   // Draw the lining and internal surfaces only when they can be seen.
   geometry.drawRange.count=detail>0 && aperture.x+aperture.y>.001?geometry.index.count:baseCount
 }
@@ -119,6 +125,10 @@ if(id>2.5){
   float roundLip=speech.z*(1.-.57*press);
   float stretch=speech.w*(1.-.47*roundLip);
   float lift=muscles.y+.16*muscles.x*side;
+  float dimple=side*nuance.x;
+  float full=side*nuance.z;
+  // Both seam vertices receive identical offsets at closure. The lip
+  // border, fuller cheek and mouth corners move on independent arcs.
   // The red border rolls outward as the jaw opens. The transition to
   // cheek skin is continuous even with the lips sealed during a chew.
   float margin=1.-smoothstep(.002,.020,edge);
@@ -127,15 +137,18 @@ if(id>2.5){
   shift.x*=1.-.82*closure;
   shift.z*=1.-closure;
   shift.x+=front*(q.x*lip*(.119*stretch-.204*roundLip)+
-          corner*q.x*(.045*smile-.014*muscles.w)+.00043*lip*muscles.x);
-  shift.y+=front*(corner*(.00255*smile+.0012*stretch+.00057*lift+
-          .00045*side*muscles.x)+cheek*(.00126*smile+.00116*lift+.0006*stretch));
+          corner*q.x*(.056*smile-.014*muscles.w+.023*dimple-.021*nuance.w)+.00043*lip*muscles.x);
+  shift.y+=front*(corner*(.00372*smile+.0012*stretch+.0009*lift+.00163*dimple+
+          .00045*side*muscles.x)+cheek*(.00172*smile+.00154*lift+.0006*stretch+.00068*full));
   shift.z+=front*cheek*(.00076*speech.y+.00093*lift+
-          .00112*side*muscles.z*(.39+press));
+          .00092*side*muscles.z*(.39+press)+.00112*full+.0006*nuance.w);
   float roll=1.-smoothstep(.0,.007,abs(edge-.004));
   shift.z+=front*lip*(.00445*roundLip-.0011*stretch+.00075*press+.0008*roll
         +.00044*speech.x-.00235*(1.-upper)*articulation.y*curve*(1.-smoothstep(.48,.8,press)));
-  shift.y-=front*lip*clamp(seam,-.005,.005)*(.26*press+.31*affect.y);
+  float pad=front*lip*roll*(1.-smoothstep(.48,.8,press))*curve;
+  shift.z+=pad*((.32+.68*upper)*.00116*roundLip-.00073*upper*stretch);
+  shift.y+=pad*(.00081*upper*stretch+.00097*(1.-upper)*articulation.y);
+  shift.y-=front*lip*clamp(seam,-.005,.005)*(.26*press+.31*affect.y+.15*nuance.w);
   if(id>0.){
     // Thin strip of mucosa folds back into the cavity on either side.
     shift.z-=oral.y*.0115;

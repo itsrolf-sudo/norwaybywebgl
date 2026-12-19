@@ -23,7 +23,7 @@ import { groceryGuide, pantryFocus } from './pantry.js'
 import {tableSound} from './sound.js'
 export { guestInWay, movingFamily, partyProgress } from './family.js'
 import { resting, lieDown, sleepStep, wakeFromBed, aimingAtBed } from './sleep.js'
-import { endVisit, speakerLocked, firstDinnerFinished, advanceFamily, familyBlocks, bottleDiscarded } from './family.js'
+import { noticeUse, endVisit, speakerLocked, firstDinnerFinished, advanceFamily, familyBlocks, bottleDiscarded } from './family.js'
 import { nextTask, installChecklist } from './checklist.js'
 import { checklistSound } from './sound.js'
 import { canSip, sipGlass, carryingGlass } from './glass-carry.js'
@@ -298,6 +298,7 @@ function showFocus(){
 function interactNearby() {
   if(resting)return
   if((interact===1002 || interact===1004 || interact===1005) && !releaseClear())return
+  if(interact>=0 && interact!==1003)noticeUse(U.focusPoint.value)
   if(interact===1009){
     interact=-1
     useSpa()

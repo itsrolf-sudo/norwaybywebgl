@@ -270,9 +270,12 @@ export function dine(g, dt, plant) {
   const grind=.5-.5*Math.cos(cycle)
   const jaw=chew*grind*(1-.26*ramp(4.24,4.9))
   const load=sip?0:windowed(1.54,1.85,2.31,2.59)
-  const release=sip?0:windowed(4.15,4.71,5.39,6.08)
+  const release=sip?.63*windowed(3.84,4.52,5.19,5.93):windowed(4.15,4.71,5.39,6.08)
   m.taste=release
-  m.cheek=side*chew*(.79*Math.sin(cycle)+.21*(1-grind))
+  // Compress the working cheek on contact and transfer the load to
+  // the other side on the next stroke. Keep the two sound markers.
+  const working=Math.cos(phase*.5)
+  m.cheek=side*chew*(.79*Math.sin(cycle)+.29*working*(1-grind))
   m.pressure=chew*(.31+.64*(1-grind))
   m.swallow=swallow
   // Lead with the trunk. Keep the pelvis planted and the knife within reach.
@@ -283,8 +286,8 @@ export function dine(g, dt, plant) {
   const shift = reach * (sip ? -0.074 : 0.021 + m.offset) * (1 - raise)
   m.spine.rotateX(0.71 * lean)
   m.middle.rotateX(0.19 * lean)
-  m.middle.rotateZ(-shift+.017*load-.014*release)
-  m.spine.rotateY((i?-.036:.044)*load+.019*release)
+  m.middle.rotateZ(-shift+.017*load-(sip?0:.014*release))
+  m.spine.rotateY((i?-.036:.044)*load+(sip?0:.019*release))
   g.chest.rotateZ(.012*m.cheek + (i?.014:-.018)*swallow)
   g.chest.rotateX(0.10 * lean + 0.012 * jaw)
   g.chest.rotateY((sip ? 0.32 : 0.032) * reach * (1 - raise))

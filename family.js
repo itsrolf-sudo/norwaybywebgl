@@ -60,7 +60,7 @@ uniform vec4 sockets, lids;
 varying vec3 faceMM;
 uniform vec2 gaze, affect;
 uniform float unitScale, blink, press, convergence, lidFollow;
-uniform vec4 lipLine, muscles, articulation;
+uniform vec4 lipLine, muscles, articulation, nuance;
 varying float crease;
 varying vec2 oral;
 uniform vec2 mouthIds;
@@ -468,6 +468,8 @@ function speechMaterial(mesh, i) {
   voice.art = new T.Vector4(0,0,0,0)
   voice.seconds = 0
   voice.mandible = -1
+  // Corner asymmetry, inner brow lift, cheek load and oral tension.
+  const nuance=mesh.userData.nuance=new T.Vector4()
   const muscles=mesh.userData.muscles=new T.Vector4(0,0,0,0)
   // Centre height, Cupid's bow, corner drop and adult half-width, in mm.
   const mouth=mesh.userData.mouth
@@ -512,7 +514,7 @@ function speechMaterial(mesh, i) {
       speech:{value:voice}, press:voice.press, expression, gaze, blink,
       mouthIds:{value:mouth?.ids||new T.Vector2()},hinge:{value:mouth?.hinge||new T.Vector4()},
       aperture:{value:mouth?.aperture||new T.Vector4()},
-      lipLine:{value:lipLine}, muscles:{value:muscles}, articulation:{value:voice.art},
+      lipLine:{value:lipLine}, nuance:{value:nuance}, muscles:{value:muscles}, articulation:{value:voice.art},
       lips:{value:origin}, unitScale:{value:mesh.scale.x}, faceRig:{value:rig},affect,
       sockets:{value:sockets}, lids:{value:lids}, irisTint:{value:iris},headAxes:{value:headAxes},convergence,
       lidFollow,eyePigment:{value:eyeAtlas()},eyeLights:U.roomLights,eyeDay:U.skyRatio,
@@ -585,12 +587,160 @@ function faceTarget(out,other){
   return out
 }
 
+// Social cues use the simulation clock and a guest-local sequence. No
+// callbacks or changes to the random streams behind meals and navigation.
+function socialState(i){
+  return {seed:381752+i*51799, object:new T.Vector3(), check:0, near:false,
+    notice:0, objectUntil:0, until:0, cooldown:0, curiosity:0,
+    heard:null, peak:0, responseAt:-10, nextResponse:0, answer:0, warmth:0,
+    asideAt:-10, nextAside:0, aside:0, direction:1, quiet:0, phrase:0,
+    nextIdle:0, idleAt:-10, idle:0, reaction:0}
+}
+function socialRand(s){
+  s.seed=(Math.imul(s.seed,1664525)+1013904223)>>>0
+  return s.seed/4294967296
+}
+
+// Test room dividers only on entering personal space or using an object.
+// Both endpoints are in world coordinates. Low tables don't block sight.
+const sightA=new T.Vector3(),sightB=new T.Vector3()
+function canNotice(g,target){
+  const a=sightA.copy(g.eyePosition).applyMatrix4(toCabin)
+  const b=sightB.copy(target).applyMatrix4(toCabin)
+  const dx=b.x-a.x,dz=b.z-a.z
+  const r=dx*dx+dz*dz
+  if(r>8.41 || r<.01 || abs(b.y-a.y)>1.18 ||
+     dx*sin(g.yaw)+dz*cos(g.yaw)<.12*Math.sqrt(r))return false
+  for(const o of obstacles){
+    if(o.hi<min(a.y,b.y) || o.low>max(a.y,b.y) || o.hi-o.low<1.2 ||
+       max(o.w,o.d)<.4 || (abs(a.x-o.x)<o.w && abs(a.z-o.z)<o.d))continue
+    const u=(o.x-a.x)/(dx||1e-7),v=(o.z-a.z)/(dz||1e-7)
+    const w=o.w/abs(dx||1e-7),d=o.d/abs(dz||1e-7)
+    if(max(.04,u-w,v-d)<min(.94,u+w,v+d))return false
+  }
+  return true
+}
+function acknowledge(g,object){
+  const s=g.social
+  s.notice=clock+.085+.15*socialRand(s)
+  if(object)s.object.copy(object)
+  s.objectUntil=s.notice+(object?.38+.19*socialRand(s):0)
+  s.until=s.objectUntil+.53+.52*socialRand(s)
+  s.cooldown=s.until+1.25+1.7*socialRand(s)
+}
+// The interaction prompt already knows the selected prop's world centre.
+export function noticeUse(hit){
+  if(!guests || !hit?.w)return
+  for(let i=0;i<2;i++){
+    const g=guests[i]
+    if(!g.active || g.gone || g.watch || g.farewell || g.talking!=null ||
+      g.eyeTime==null || clock-g.eyeTime>.2 || clock<g.social.objectUntil+.45)continue
+    if(canNotice(g,hit) && g.eyePosition.distanceToSquared(camera.position)<10)
+      acknowledge(g,hit)
+  }
+}
+
+function socialPose(g,partner,dt,t,stairs,d){
+  const s=g.social,now=clock
+  const available=!g.watch && !stairs && !g.farewell && !g.tap && !g.rising && g.awe<.04
+  const close=g.body.visible && g.eyeTime!=null && now-g.eyeTime<.2
+  if(available && close && now>=s.check){
+    s.check=now+.106+.07*socialRand(s)
+    const r=g.eyePosition.distanceToSquared(camera.position)
+    if(r>7.84)s.near=false
+    else if(r<5.06 && !s.near && now>=s.cooldown && g.talking==null &&
+            partner.talking==null && canNotice(g,camera.position)){
+      s.near=true
+      acknowledge(g,null)
+    }
+  }
+  const speaking=g.talking!=null
+  const listening=!speaking && partner.active && !partner.gone && partner.talking!=null &&
+    abs(partner.p.y-g.p.y)<.85 && distance(partner.p,g.p)<4 && !g.watch
+  const id=listening?partner.talking:null
+  const strength=listening?max(partner.voice.art.w,partner.voice.y*.77):0
+  if(s.heard!==id){
+    s.heard=id
+    s.peak=0
+    if(listening)s.nextResponse=now+.13+.17*socialRand(s)
+  }
+  // Respond just after a stressed syllable rolls off. Pick up the
+  // intonation but let the listener hold the reaction past the last word.
+  if(listening){
+    if(now>=s.nextResponse && s.peak>.24 && strength<s.peak*.72){
+      s.responseAt=now+.07+.12*socialRand(s)
+      s.answer=(g.i?.72:.56)+.28*socialRand(s)
+      s.nextResponse=now+1.08+socialRand(s)*1.25
+    }
+    s.peak=max(strength,s.peak*Math.exp(-dt*2.6))
+  }
+  const elapsed=now-s.responseAt
+  const nod=s.answer*sm(0,.175,elapsed)*(1-sm(.185,.52,elapsed))
+  const recovery=s.answer*sm(.32,.53,elapsed)*(1-sm(.54,.81,elapsed))
+  const mood=moods[id]
+  const interest=listening && mood?mood[0]*(.19+.41*strength):0
+  s.warmth=T.MathUtils.damp(s.warmth,interest,listening?5.3:2.7,dt)
+  const voice=g.voice
+  const voiced=speaking && max(voice.art.w,voice.x,voice.z,voice.press.value)>.09
+  s.quiet=speaking && !voiced?s.quiet+dt:0
+  s.phrase=T.MathUtils.damp(s.phrase,voiced?1:0,voiced?9:3,dt)
+  if(now>=s.nextAside){
+    s.nextAside=now+1.98+socialRand(s)*2.27
+    s.asideAt=now+.28+.68*socialRand(s)
+    s.direction=socialRand(s)<.5?-1:1
+  }
+  const away=now-s.asideAt
+  const glance=sm(0,.087,away)*(1-sm(.24,.48,away))
+  const pause=sm(.075,.23,s.quiet)*(1-sm(.32,.62,s.quiet))
+  const noticing=available && !speaking && !listening && now>s.notice && now<s.until
+  s.curiosity=T.MathUtils.damp(s.curiosity,noticing?1:0,noticing?9:4.8,dt)
+  s.aside=T.MathUtils.damp(s.aside,available && !noticing ? max(glance,pause*.82):0,21,dt)
+  if(now>=s.nextIdle){
+    s.idleAt=now+.44+socialRand(s)*1.5
+    s.nextIdle=s.idleAt+2.3+socialRand(s)*3.9
+    s.idleSign=socialRand(s)<.63?1:-.55
+  }
+  const idle=now-s.idleAt
+  s.idle=s.idleSign*sm(0,.29,idle)*(1-sm(.43,1.12,idle))
+  const load=(g.meal?.held || stairs || g.tap) ? .16 : g.gait>.5 ? .55 : 1
+  const weight=load*(1-sm(5.2,9.2,d))
+  const dip=(nod-.27*recovery)*weight
+  g.head.rotateX((g.i?.072:.058)*dip+.027*s.aside*weight)
+  g.neck.rotateX(.031*dip)
+  g.head.rotateZ((g.i?-.029:.022)*(dip+.73*s.curiosity*weight))
+  g.chest.rotateX((.026*dip+.022*(g.listen||0)*weight)*t)
+  g.chest.rotateY(.013*s.direction*s.aside*t*weight)
+  s.reaction=nod
+}
+
+// The hand solver owns fixation during cutting, lifting and placement.
+// Glance over the glass or across the table in the gap between contacts.
+// Only adjust the eyes here: the final mouth transform already drives IK.
+function mealAttention(g){
+  const m=g.meal,s=g.social
+  if(m.paused || m.done || m.departed || m.t<0 || m.t>=4.95)return
+  const partner=guests[1-g.i]
+  const notice=clock>=s.notice && clock<s.until
+  const exchange=partner.talking!=null || notice
+  if(!exchange && m.rhythm<-.045)return
+  const start=m.sip?3.55:3.74
+  const end=m.sip?4.22:4.71
+  if(m.t<=start || m.t>=end)return
+  const gaze=sm(start,start+.16,m.t)*(1-sm(end-.21,end,m.t))
+  if(notice && partner.talking==null){
+    playerView.copy(clock<s.objectUntil?s.object:camera.position)
+  }else faceTarget(playerView,partner)
+  g.lookPoint.lerp(playerView,gaze)
+  g.focusWeight+=((exchange ? .96 : .76)-g.focusWeight)*gaze
+}
+
 // Select one subject per pose. The slower head turn is additive only when
 // the scripted turns and meal IK do not already own the neck and shoulders.
 function attentionPose(g,dt,t,watching,stairs,dialogueTarget) {
   const i=g.i, id=g.talking, target=g.lookPoint, m=g.meal
   const partner=i<2?guests[1-i]:null
   const santa=company?.[3]
+  const social=g.social
   const dining=m && !m.departed && !m.done && !m.paused && m.t>=0 && m.t<4.95
   const inChair=t>.84 && !g.rising
   const conversing=partner && (id!=null || partner.talking!=null || m?.conversing)
@@ -630,12 +780,22 @@ function attentionPose(g,dt,t,watching,stairs,dialogueTarget) {
   } else if(i===2 && inChair && television.position && television.on){
     target.copy(television.position)
     follow=.46
+  } else if(partner && !g.watch && id==null && guests[2].talking!=null &&
+      !dining && guests[2].active && abs(guests[2].p.y-g.p.y)<1 && distance(g.p,guests[2].p)<4){
+    faceTarget(target,guests[2])
+    follow=inChair?.68:.41
   } else if(dining){
     // The fork and glass will supply their moving targets after hand IK.
     weight=0
   } else if(conversing && !g.watch && abs(partner.p.y-g.p.y)<.8 && distance(partner.p,g.p)<3.7){
     faceTarget(target,partner)
     follow=g.patio || g.playerFocus>.1 ? 0 : inChair?.48:.21
+  } else if(social && !stairs && !g.watch && !g.farewell && !g.rising && id==null &&
+      clock>=social.notice && clock<social.until){
+    const subject=clock<social.objectUntil?social.object:camera.position
+    target.copy(subject)
+    weight=sm(0,.065,clock-social.notice)*(1-sm(social.until-.19,social.until,clock))
+    follow=inChair?.72:.48
   } else if(inChair && !g.watch && clock<(g.playerUntil||0)){
     target.copy(camera.position)
     follow=.65
@@ -646,10 +806,11 @@ function attentionPose(g,dt,t,watching,stairs,dialogueTarget) {
   } else {
     weight=0
   }
-  if(inChair && !g.watch && !dining && !conversing && clock>=(g.playerCheck||0)){
+  if(inChair && !g.watch && !dining && !conversing && clock>=(g.playerCheck||0) &&
+    (!social || clock>=social.cooldown)){
     g.playerCheck=clock+4.6+eyeRandom(g)*5.3
     const v=g.body.worldToLocal(playerView.copy(camera.position))
-    if(v.z>.32 && abs(v.x)<1.44*v.z && v.lengthSq()<8 && abs(v.y-1.2)<.85)
+    if(v.z>.32 && abs(v.x)<1.44*v.z && v.lengthSq()<8 && abs(v.y-1.2)<.85 && (!social || canNotice(g,camera.position)))
       g.playerUntil=clock+.64+eyeRandom(g)*.69
   }
   if(follow){
@@ -666,8 +827,10 @@ function attentionPose(g,dt,t,watching,stairs,dialogueTarget) {
   g.scanYaw=T.MathUtils.damp(g.scanYaw,yaw,i===2?6.1:4.9,dt)
   g.scanPitch=T.MathUtils.damp(g.scanPitch,pitch,5.6,dt)
   if(abs(g.scanYaw)+abs(g.scanPitch)>.0005){
+    const torso=social && !g.watch && !dining && !stairs && !g.patio ? .17*t*g.scanYaw : 0
+    g.chest.rotateY(torso)
     g.neck.rotateY(.31*g.scanYaw)
-    g.head.rotateY(.69*g.scanYaw)
+    g.head.rotateY(.69*g.scanYaw-torso)
     g.head.rotateX(-.79*g.scanPitch)
     g.neck.rotateX(-.21*g.scanPitch)
   }
@@ -699,8 +862,12 @@ function expressionPose(g,dt,d) {
   const affect=data.affect.value
   const laugh=joy*(.54+.46*sin(clock*(adult?7.7:9.4)))*sm(-.43,.43,sin(clock*2.4+g.i))
   const free=!g.releaseVoice && g.talking==null && !(g.meal && !g.meal.done && !g.meal.paused && g.meal.t>=0)
+  const s=g.social
+  const breathGap=adult ? min(1,5*s.phrase)*sm(.095,.21,s.quiet)*(1-sm(.26,.47,s.quiet)) : 0
   const part=free ? alarm*(g.i?.29:.077)+laugh*(adult?.32:.38) : 0
-  affect.x=g.talking!=null?0:T.MathUtils.damp(affect.x,part,12,dt)
+  const rest=adult && free && d<3 ? .024*(1-sm(1.6,3,d))*sm(.52,.96,sin(clock*(g.i?1.86:1.66)+g.i))*(1-anger) : 0
+  affect.x=g.talking!=null ? .052*breathGap :
+    T.MathUtils.damp(affect.x,part+rest,12,dt)
   affect.y=g.talking!=null?0:T.MathUtils.damp(affect.y,free?.69*anger:0,8,dt)
   if(adult){
     // Fast articulators are tied to the audio clock. Slower muscle groups
@@ -737,15 +904,36 @@ function expressionPose(g,dt,d) {
       brow+=.25*attending+.095*max(0,-response[0])
     }
     const eating=!mood && !g.watch && g.meal && !g.meal.departed && !g.meal.paused && !g.meal.done
+    const n=data.nuance
     const taste=eating ? g.meal.taste||0 : 0
     const bite=eating ? g.meal.pressure||0 : 0
-    smile+=taste*(g.i?.31:.19)
-    brow+=taste*(g.i?.14:.086)
-    const excursion=bite ? .58*side*g.meal.cheek :
+    const swallow=eating ? g.meal.swallow||0 : 0
+    const feeling=1-.73*anger
+    const notice=s.curiosity*feeling
+    const responseBeat=s.reaction||0
+    const positive=max(0,s.warmth), concern=max(0,-s.warmth)
+    const recognition=notice*(g.i?.24:.14)+s.idle*.062*feeling
+    const aftertaste=taste*feeling
+    smile+=recognition+s.warmth*.75+(g.i?.43:.31)*aftertaste
+    brow+=notice*.31+s.idle*.14+.27*responseBeat+.16*aftertaste-.12*swallow
+    // Keep the intent of a sentence through unvoiced consonants.
+    if(mood){
+      smile+=mood[0]*.19*s.phrase
+      brow+=.15*mood[1]*s.phrase+.16*breathGap
+    }
+    const smirk=side*(.24*notice+.44*positive+.32*spokenLaugh+.35*joy+
+      .36*aftertaste-.33*anger+.22*s.idle+.15*accent)
+    const knit=.4*concern+.21*notice+.19*responseBeat+.29*dismay-.22*tension+.13*s.idle
+    const working=eating ? g.meal.cheek||0 : 0
+    n.x+=(smirk-n.x)*ease
+    n.y+=(knit-n.y)*ease
+    n.z+=(working*(.59+.68*bite)-n.z)*(1-Math.exp(-dt*23))
+    n.w+=(.40*swallow+.28*bite+.33*tension+.24*anger-n.w)*ease
+    const excursion=bite ? .58*working :
       energy*(.37*side+.43*pitch+.26*sin(clock*4.11+side))*(1-g.voice.press.value)
     const asym=side*(.06*breath+(.22+.14*side)*pitch+.21*accent+.22*attending)
     m.x+=(asym+.25*dismay+.24*alarm-.17*anger+.18*joy-m.x)*ease
-    m.y+=((.26*bite+.69*spokenLaugh+.34*max(0,smile)+.17*tension+.29*joy+.14*laugh)-m.y)*(1-Math.exp(-dt*6.1))
+    m.y+=((.28*bite+.17*swallow+.24*positive+.47*spokenLaugh+.34*max(0,smile)+.17*tension+.29*joy+.14*laugh)-m.y)*(1-Math.exp(-dt*6.1))
     m.z+=(excursion-m.z)*(1-Math.exp(-dt*14))
     m.w+=(tension-m.w)*ease
     smile+=.025*breath
@@ -797,6 +985,11 @@ function expressionPose(g,dt,d) {
       const halfSpan=(g.i?36.8:36.4)*g.scale
       vergence=min(1.02,lever*halfSpan*(1-lateral*lateral))*w
     }else vergence=min(.69,lever*30)*w
+  }
+  if(adult && !g.watch && !g.meal?.held){
+    const s=g.social
+    horizontal+=.00185*s.direction*s.aside
+    vertical-=.00119*s.aside
   }
   // Alternate between the listener's eyes and, occasionally, the moving
   // lips. The gaze remains binocular and the neck keeps a stable target.
@@ -867,8 +1060,9 @@ function expressionPose(g,dt,d) {
   if(adult){
     // Smile, effort and a swallow gather the lower lid, while a lifted
     // brow opens the eye. Keep tension and cheek lift low-pass filtered.
-    face.z=clamp(face.z+.052+.082*data.muscles.y+.041*data.muscles.w
-      -.073*max(0,face.y)+.055*g.voice.press.value,-.21,.45)
+    face.z=clamp(face.z+.052+.123*data.muscles.y+.041*data.muscles.w
+      -.108*max(0,face.y)+.055*g.voice.press.value+.073*data.nuance.w
+      +.062*max(0,face.x)+.052*joy+.064*laugh,-.21,.45)
   }
   // Sometimes bring a due blink forward into a large gaze shift or
   // the gap after a reply. Preserve the refractory period and paired blink.
@@ -1439,6 +1633,7 @@ async function prepare() {
         mouthDepth[i]-[.024,.0133,.025][i]).sub(mesh.position).divide(mesh.scale).applyMatrix4(bindHead)
       people.push({
         hair:i<2?hairRig(mesh,head,bindHead,i):null,
+        social:i<2?socialState(i):null,
         localEyes,eyePosition:new T.Vector3(),lookPoint:new T.Vector3(),
         eyeBind:new T.Matrix3().setFromMatrix4(new T.Matrix4().extractRotation(bindHead)),
         eyeSeed:19733+38131*i,fixUntil:0,microUntil:0,playerCheck:3+i*1.73,
@@ -2605,6 +2800,7 @@ function update(g, dt, player, h, slide, cat, robot) {
   }
   const glancing=i<2 && !speaking && !g.meal?.conversing && clock<g.glanceEnd ? 1 : 0
   const glance=g.glance=T.MathUtils.damp(g.glance || 0,glancing,8,step)
+  if(adult && body.visible && d<9.6)socialPose(g,guests[1-i],step,t,stair||porch,d)
   if (t>0) {
     const shift=t*sm(.59,.98,sin(u*.48))*sin(u*.24)
     g.spine.rotateZ(.022*shift)
@@ -2615,9 +2811,7 @@ function update(g, dt, player, h, slide, cat, robot) {
   if(t>0){
     const listening=adult && guests[1-i].talking!=null && !speaking && !g.watch && !g.lounge
     const receive=g.listen=T.MathUtils.damp(g.listen||0,listening?1:0,5.5,step)
-    const nod=receive*sm(.68,.99,sin(shiftTime*2.17))*t
     if(receive>.001){
-      g.neck.rotateX(.046*nod)
       g.head.rotateZ(.017*receive*sin(shiftTime)*t)
     }
     g.chest.rotateY(.014*t*sin(shiftTime*.59))
@@ -2816,6 +3010,7 @@ function update(g, dt, player, h, slide, cat, robot) {
   }
   const returningFromParty = party.replying || (party.state==='LEAVING' && !party.exited)
   if (!g.watch && g.meal && !g.meal.departed && !returningFromParty) dine(g,step,plant)
+  if(adult && g.meal && !g.watch && !speaking)mealAttention(g)
   expressionPose(g,step,d)
   if(i<2 && body.visible && d<10.5){
     const meal=g.meal
@@ -3050,6 +3245,7 @@ export function resetFamily(){
     g.voice.seconds=0
     g.voice.mandible=-1
     g.mesh.userData.muscles.setScalar(0)
+    g.mesh.userData.nuance.setScalar(0)
     g.mesh.userData.affect.value.setScalar(0)
     g.voice.setScalar(0)
     g.mesh.userData.gaze.value.set(0,0)
@@ -3060,7 +3256,7 @@ export function resetFamily(){
     if(g.mesh.userData.lashes)g.mesh.userData.lashes.material.uniforms.lag.value=0
     g.mesh.userData.expression.value.set(0,0,0,1)
     if(g.mesh.userData.mouth)poseMouth(g.mesh,g.voice,null)
-    return {...base,p:base.p.clone(),route:base.route.map(pt=>pt.clone()),
+    return {...base,social:i<2?socialState(i):null,p:base.p.clone(),route:base.route.map(pt=>pt.clone()),
       pose:base.pose.map(({bone})=>({bone,rotation:bone.quaternion.clone()})),
       stance:base.legs.map(()=>({anchor:new T.Vector3(),toe:new T.Vector3(),cycle:-1}))}
   })

@@ -192,7 +192,7 @@ if(scenario.dining){
    for(const sip of [false,true]){
      Object.assign(m,{sip,t:0,speed:1,food:0,wine:sip?2:0,offset:0,rhythm:0,paused:false})
      ml=.5
-     let left=0,right=0,chewAngle=0,swallow=0
+     let left=0,right=0,chewAngle=0,swallow=0,lookedUp=false,cheekL=0,cheekR=0
      for(let k=1;k<=184;k++){
        clock+=1/30
        update(g,1/30,player,0,1)
@@ -215,6 +215,9 @@ if(scenario.dining){
        }
        const gap=aperture.x+aperture.y
        swallow=max(swallow,hinge.w)
+       if(t>3.74 && t<(sip?4.1:4.57) && g.focusWeight>.65 && g.lookPoint.y>1.08)lookedUp=true
+       cheekL=min(cheekL,mesh.userData.nuance.z)
+       cheekR=max(cheekR,mesh.userData.nuance.z)
        if(!sip && t>3.22 && t<3.34){
          assert(gap>8 && gap<14)
          assert.equal(g.high.drawRange.count,g.high.index.count)
@@ -238,6 +241,8 @@ if(scenario.dining){
        }
      }
      assert(swallow>.94 && hinge.w<.001)
+     assert(lookedUp,'Glance across the table between contacts')
+     if(!sip)assert(cheekL<-.1 && cheekR>.1,'Cheeks alternate while chewing')
      if(!sip)assert(left<-.45 && right>.45 && chewAngle>.027)
      if(sip){
        assert.equal(ml,0)
@@ -534,6 +539,72 @@ if(scenario.seats){
  resetFamily()
  assert(guests.every(g=>!g.awe && !g.hands && !g.anger && !g.delight))
  console.log('Dining skin clearance, sofa loading, staggered mountain gaze and recovery passed')
+ return
+}
+if(scenario.social){
+ const [a,b]=guests
+ const player=point(5,-2),dt=1/60
+ frustum.intersectsSphere=()=>true
+ for(const g of [a,b]){
+   g.p.copy(g.seat);g.p.y=g.anchor.y=.021
+   g.yaw=-g.side*PI/2
+   g.playerCheck=Infinity
+ }
+ const tick=()=>{
+   clock+=dt
+   for(const g of [a,b]){
+     update(g,dt,player,0,1)
+     assertGuestPose(g)
+     assert(Number.isFinite(g.mesh.userData.nuance.lengthSq()))
+   }
+ }
+ camera.position.copy(world(-6.95,1.56,-.1))
+ for(let n=0;n<20;n++)tick()
+ assert(!a.social.near && !b.social.near)
+ camera.position.copy(world(-6.95,1.52,-3.35))
+ for(let n=0;n<36;n++)tick()
+ for(const g of [a,b]){
+   assert(g.social.near && g.social.curiosity>.35)
+   assert(g.lookPoint.distanceTo(camera.position)<.001)
+ }
+ assert.notEqual(a.social.notice,b.social.notice)
+ const initial=a.social.notice
+ for(let n=0;n<240;n++)tick()
+ assert.equal(a.social.notice,initial,'A stationary player must not keep triggering interest')
+ assert(a.social.curiosity<.01)
+ const item=world(-6.95,.89,-4.02)
+ noticeUse(new T.Vector4(item.x,item.y,item.z,1))
+ for(let n=0;n<18;n++)tick()
+ assert(a.lookPoint.distanceTo(item)<.001 && b.lookPoint.distanceTo(item)<.001)
+ for(let n=0;n<35;n++)tick()
+ assert(a.lookPoint.distanceTo(camera.position)<.001)
+ const wall={x:(a.p.x-6.95)*.5,z:-3.9,w:.08,d:1,low:0,hi:2.7}
+ obstacles.push(wall)
+ assert(!canNotice(a,camera.position))
+ obstacles.pop()
+ a.talking=8
+ let response=0
+ for(let n=0;n<53;n++){
+   a.voice.art.w=n<24?.89:.03
+   tick()
+   if(n>0)assert(b.lookPoint.distanceTo(a.eyePosition)<.04)
+   if(n<24)assert.equal(b.social.reaction,0)
+   response=max(response,b.social.reaction)
+ }
+ assert(response>.63 && b.social.warmth>.1)
+ assert(b.mesh.userData.expression.value.x>.04)
+ a.talking=null
+ b.talking=27
+ for(let n=0;n<38;n++){b.voice.art.w=.9;tick()}
+ assert(a.social.warmth<-.25)
+ assert(a.mesh.userData.nuance.y>.04)
+ b.talking=null
+ resetFamily()
+ for(const g of guests.slice(0,2)){
+   assert(g.social.until===0 && g.social.warmth===0 && g.social.reaction===0)
+   assert.equal(g.mesh.userData.nuance.lengthSq(),0)
+ }
+ console.log('Approach, object attention, occlusion, speaker gaze, delayed reactions and social reset passed')
  return
 }
 if(scenario.eyes){
@@ -872,6 +943,7 @@ assert.equal(party.state,'WAITING_FOR_TROLL')
 for (const scenario of [
   {dining:true},
   {hair:true},
+  {social:true},
   {seats:true},
   {dt:1/60,eyes:true},
   {dt:1/30,on:true,sleep:true},

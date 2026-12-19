@@ -4,8 +4,8 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const { execFileSync } = require('node:child_process')
 const sound = fs.readFileSync('sound.js', 'utf8')
-const {sample,sampleDelivery,sampleJaw} = new Function(sound.slice(sound.indexOf('function sample(data'),
-  sound.indexOf('async function line('))+'\nreturn {sample,sampleDelivery,sampleJaw}')()
+const {sample,sampleDelivery,sampleJaw,sampleSpeech} = new Function(sound.slice(sound.indexOf('function sample(data'),
+  sound.indexOf('async function line('))+'\nreturn {sample,sampleDelivery,sampleJaw,sampleSpeech}')()
 const {speech,delivery} = new Function(fs.readFileSync('speech.js','utf8').replaceAll('export const','const')+
   '\nreturn {speech,delivery}')()
 const tracks=speech.map(track=>Buffer.from(track,'base64'))
@@ -32,14 +32,12 @@ for (const [id, encoded] of delivery.entries()){
   let accent=0, pitch=0, lift=0
   for(let k=0;k<keys.length-2;k+=2){
     for(const t of [0,.5,1]){
-      sampleDelivery(art,keys,k,t)
       const data=tracks[id],offset=k*2
       voice.art=art
-      voice.x=sample(data,offset,t)
-      voice.z=sample(data,offset+1,t)
-      voice.w=sample(data,offset+2,t)
-      voice.press.value=sample(data,offset+3,t)
-      voice.mandible=sampleJaw(data,offset,t)
+      voice.x=sampleSpeech(voice,data,keys,offset,t)
+      assert(voice.z>=0 && voice.z<=1 && voice.w>=0 && voice.w<=1)
+      assert(voice.press.value>=sample(data,offset+3,t) && voice.press.value<=1)
+      assert.equal(voice.x,sample(data,offset,t),'Audio cursor drift')
       for(const female of [true,false]){
         oral.female=female
         poseMouth(mesh,voice,null)

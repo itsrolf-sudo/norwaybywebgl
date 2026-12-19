@@ -634,11 +634,16 @@ export function voicePose(g) {
     g.voice.seconds = Math.max(0,seconds)
   }
   const f = seconds * 50
-  if (f < 0 || f >= envelope.length / 4 - 1) return 0
+  if (f < 0 || f >= envelope.length / 4 - 1) {
+    if(art){
+      g.voice.press.value=g.voice.z=g.voice.w=0
+      g.voice.mandible=-1
+    }
+    return 0
+  }
   const k = Math.floor(f), offset = 4 * k, t = f - k
   if (art && speaking.performanceKeys){
-    sampleDelivery(art, speaking.performanceKeys, k * 2, t)
-    g.voice.mandible=sampleJaw(envelope,offset,t)
+    return sampleSpeech(g.voice,envelope,speaking.performanceKeys,offset,t)
   }
   g.voice.press.value = sample(envelope, offset + 3, t)
   g.voice.z = sample(envelope, offset + 1, t)
@@ -676,6 +681,28 @@ function sampleJaw(data,offset,t){
   const current=sample(data,offset,t)
   return .39*current+.28*sample(data,key,t)+.15*sample(data,next,t)
     +.13*sample(data,Math.max(0,key-4),t)+.05*sample(data,Math.min(end,next+4),t)
+}
+
+// Fast lip seal, anticipatory rounding and slower jaw travel all sample
+// the same recording cursor. A missed frame cannot postpone a consonant.
+function sampleSpeech(voice,track,delivery,offset,t){
+  const art=voice.art
+  sampleDelivery(art,delivery,offset/2,t)
+  voice.mandible=sampleJaw(track,offset,t)
+  const jaw=sample(track,offset,t)
+  const seal=sample(track,offset+3,t)
+  const round=sample(track,offset+1,t),wide=sample(track,offset+2,t)
+  const next=Math.min(track.length-8,offset+4),prior=Math.max(0,offset-4)
+  const anticipatory=sample(track,next+1,t),trail=sample(track,prior+2,t)
+  const active=Math.min(1,7*(jaw+round+wide+seal))
+  // Keep F/V contact on the lower lip. A bilabial closure has priority
+  // over the preceding vowel, including the 20 ms on either side.
+  const contact=seal>.48 ? Math.max(seal,.92*sample(track,prior+3,t),.94*sample(track,next+3,t)) : seal
+  voice.press.value=seal+(contact-seal)*Math.max(0,Math.min(1,(seal-.48)*5))
+  const free=active*(1-seal)*(1-.72*art.y)
+  voice.z=round+.31*free*Math.max(0,anticipatory-round)
+  voice.w=wide+.23*free*Math.max(0,trail-wide)*(1-voice.z)
+  return jaw
 }
 
 async function line(guest, index, delay) {
