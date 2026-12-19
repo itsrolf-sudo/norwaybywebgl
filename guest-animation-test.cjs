@@ -4,13 +4,22 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const { execFileSync } = require('node:child_process')
 const sound = fs.readFileSync('sound.js', 'utf8')
-const {sample,sampleDelivery} = new Function(sound.slice(sound.indexOf('function sample(data'),
-  sound.indexOf('async function line('))+'\nreturn {sample,sampleDelivery}')()
+const {sample,sampleDelivery,sampleJaw} = new Function(sound.slice(sound.indexOf('function sample(data'),
+  sound.indexOf('async function line('))+'\nreturn {sample,sampleDelivery,sampleJaw}')()
 const {speech,delivery} = new Function(fs.readFileSync('speech.js','utf8').replaceAll('export const','const')+
   '\nreturn {speech,delivery}')()
 const tracks=speech.map(track=>Buffer.from(track,'base64'))
 assert.equal(tracks.length,38)
 assert.equal(delivery.length,tracks.length)
+const T=require('three')
+const mouthSource=fs.readFileSync('mouth.js','utf8')
+const poseMouth=new Function('T',mouthSource.slice(mouthSource.indexOf('function poseMouth('),
+  mouthSource.indexOf('export const mouthMotion'))+';return poseMouth')(T)
+const oral={aperture:new T.Vector4(),hinge:new T.Vector4(),geometry:{drawRange:{},index:{count:2}},baseCount:1}
+const mesh={userData:{mouth:oral,expression:{value:new T.Vector4(0,0,0,1)},
+  affect:{value:new T.Vector2()},muscles:new T.Vector4(0,0,0,0)}}
+const voice=new T.Vector4()
+voice.press={value:0}
 const other=new Set([4,7,18,19,22,23,34,37])
 for (const [id, encoded] of delivery.entries()){
   if(other.has(id)){
@@ -24,6 +33,21 @@ for (const [id, encoded] of delivery.entries()){
   for(let k=0;k<keys.length-2;k+=2){
     for(const t of [0,.5,1]){
       sampleDelivery(art,keys,k,t)
+      const data=tracks[id],offset=k*2
+      voice.art=art
+      voice.x=sample(data,offset,t)
+      voice.z=sample(data,offset+1,t)
+      voice.w=sample(data,offset+2,t)
+      voice.press.value=sample(data,offset+3,t)
+      voice.mandible=sampleJaw(data,offset,t)
+      for(const female of [true,false]){
+        oral.female=female
+        poseMouth(mesh,voice,null)
+        const gap=oral.aperture.x+oral.aperture.y
+        assert(gap>=0 && gap<17 && oral.hinge.x>=0 && oral.hinge.x<.124)
+        if(voice.press.value>=.8)assert.equal(gap,0,'Lost consonant closure '+id)
+        if((k===0 && !t)||(k===keys.length-4 && t===1))assert.equal(gap,0)
+      }
       assert(art.x>=0 && art.x<=1 && art.y>=0 && art.y<=1 && Math.abs(art.z)<=1 && art.w>=0 && art.w<=1)
       if((k===0 && !t) || (k===keys.length-4 && t===1))assert.equal(art.lengthSq(),0)
       accent=Math.max(accent,art.w)

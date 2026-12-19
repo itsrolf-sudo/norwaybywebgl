@@ -100,6 +100,8 @@ const {guestGeometry,shadowInView,setGuestCasters}=(()=>{${read('guest-shadows')
 const {christmasVisit,poseSanta}=(()=>{${read('party')};return {christmasVisit,poseSanta}})()
 ${read('serving-dialogue').slice(read('serving-dialogue').indexOf('function wineDialogue'))}
 ${read('dining-motion').slice(read('dining-motion').indexOf('function leaveSetting'),read('dining-motion').indexOf('function resetCutlery'))}
+${read('mouth-shapes')}
+${read('mouth')}
 ${read('family')}
 await prepare()
 requested=true;dialogueStage=11;clock=200
@@ -156,11 +158,29 @@ if(scenario.dining){
    startDining(g)
    const m=g.meal,mesh=g.mesh,ids=[]
    const index=g.high.attributes.skinIndex
+   const {ids:bounds,aperture,hinge,baseCount}=mesh.userData.mouth
+   const {position,uv,skinWeight}=g.high.attributes
+   const surfaces=new Set()
+   for(let k=bounds.x;k<position.count;k++){
+     assert.equal(mesh.skeleton.bones[index.getX(k)],g.head)
+     assert.equal(skinWeight.getX(k),1)
+     if(k>=bounds.y)surfaces.add(Math.round(10*uv.getX(k)))
+     else if((k-bounds.x)%2===0){
+       // Upper and lower edges must be identical before articulation.
+       assert.equal(p.fromBufferAttribute(position,k).distanceTo(lip.fromBufferAttribute(position,k+1)),0)
+       assert.equal(uv.getX(k),uv.getX(k+1))
+       assert.equal(uv.getY(k),uv.getY(k+1))
+     }
+   }
+   assert.equal(surfaces.size,8)
+   for(const id of g.high.index.array)assert(id<position.count)
+   assert(g.high.index.count-baseCount<9000)
    for(let k=0;k<index.count;k++)
      if(/Hand|ForeArm/.test(mesh.skeleton.bones[index.getX(k)].name))ids.push(k)
    for(const sip of [false,true]){
      Object.assign(m,{sip,t:0,speed:1,food:0,wine:sip?2:0,offset:0,rhythm:0,paused:false})
      ml=.5
+     let left=0,right=0,chewAngle=0,swallow=0
      for(let k=1;k<=184;k++){
        clock+=1/30
        update(g,1/30,player,0,1)
@@ -181,7 +201,21 @@ if(scenario.dining){
          assert(p.fromBufferAttribute(fork[0].attr,0).distanceTo(lip)<.011)
          assert(m.morsel.visible)
        }
-       if(!sip && t>3.8 && t<4.75)assert(g.voice.press.value>.82)
+       const gap=aperture.x+aperture.y
+       swallow=max(swallow,hinge.w)
+       if(!sip && t>3.22 && t<3.34){
+         assert(gap>8 && gap<14)
+         assert.equal(g.high.drawRange.count,g.high.index.count)
+       }
+       if(sip && t>2.95 && t<3.45)assert(gap>0 && gap<4 && aperture.z<20)
+       if(!sip && t>3.8 && t<4.75){
+         assert(g.voice.press.value>.82)
+         assert.equal(gap,0)
+         assert.equal(g.high.drawRange.count,baseCount)
+         left=min(left,hinge.y)
+         right=max(right,hinge.y)
+         chewAngle=max(chewAngle,hinge.x)
+       }
        if(k%3===0){
          scene.updateMatrixWorld(true)
          for(const id of ids){
@@ -191,6 +225,8 @@ if(scenario.dining){
          }
        }
      }
+     assert(swallow>.94 && hinge.w<.001)
+     if(!sip)assert(left<-.45 && right>.45 && chewAngle>.027)
      if(sip){
        assert.equal(ml,0)
        assert(p.copy(rim).applyMatrix4(glass).distanceTo(rim)<1e-6)

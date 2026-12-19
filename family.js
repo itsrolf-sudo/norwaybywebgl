@@ -1,3 +1,4 @@
+import {openLips, poseMouth, mouthMotion, mouthMaterial} from './mouth.js'
 import { christmasVisit, poseSanta } from './party.js'
 import {plantCrossing,printBoot,updateBootprints} from './guest-prints.js'
 import {guestGeometry,shadowInView,setGuestCasters} from './guest-shadows.js'
@@ -59,13 +60,23 @@ uniform vec2 gaze, affect;
 uniform float unitScale, blink, press, convergence;
 uniform vec4 lipLine, muscles, articulation;
 varying float crease;
+varying vec2 oral;
+uniform vec2 mouthIds;
+uniform vec4 aperture, hinge;
 `
 const faceMotion = `
 vec3 faceDelta=vec3(0.);
 crease=0.;
+oral=vec2(0.);
 vec3 q=position*unitScale-lips;
 faceMM=q*1000.;
 float detail=expression.w;
+// Couple the hyoid lift to the swallow, below the mandibular hinge.
+if(hinge.w>0. && q.y<-.068 && q.y>-.168 && abs(q.x)<.033 && q.z>-.116){
+  float throat=(1.-smoothstep(.008,.031,abs(q.x)))*smoothstep(-.116,-.071,q.z)*
+    (1.-smoothstep(.009,.042,abs(q.y+.114)));
+  faceDelta.yz+=vec2(.0045,.00172)*(detail*hinge.w*throat);
+}
 if(detail>0. && abs(q.x)<.069 && q.y>-.088 && q.y<.113 && q.z>-.074){
   float x=abs(q.x);
   float front=smoothstep(-.074,-.024,q.z)*(1.-smoothstep(.038,.069,x))*detail;
@@ -109,7 +120,9 @@ if(detail>0. && abs(q.x)<.069 && q.y>-.088 && q.y<.113 && q.z>-.074){
       faceDelta.x+=arch*q.x*.019*min(0.,brow);
     }
   }
-  if(q.y<.056){
+  if(q.y<.056 && lipLine.w>0.){
+    ${mouthMotion}
+  }else if(q.y<.056){
     float width=x/faceRig.x;
     float seam=q.y-.001*(lipLine.x+lipLine.y*smoothstep(.08,.46,width)
                          +lipLine.z*smoothstep(.42,1.15,width));
@@ -137,24 +150,8 @@ if(detail>0. && abs(q.x)<.069 && q.y>-.088 && q.y<.113 && q.z>-.074){
     // On F/V the lower lip tucks back. M/B/P meet with a slight purse.
     shift.z=lip*(.0039*roundLip-.00086*spread+.00065*press-.003*seal*(1.-upper));
     shift.z+=cheek*(.00069*speech.y+.00055*smile);
-    if(lipLine.w>0.){
-      // The side excursion follows the mandible. Keep the upper lip and
-      // nose rooted and ease the chin displacement into the underside.
-      float chin=jaw*(1.-smoothstep(.8,1.74,width));
-      shift.x+=chin*muscles.z*.00145;
-      shift.y-=chin*speech.x*.00125;
-      shift.z+=chin*(.00079*press-.00054*speech.x);
-      float lift=muscles.y+.16*muscles.x*sign(q.x);
-      shift.y+=cheek*.00115*lift+corner*.0009*(smile+.35*lift);
-      shift.x+=corner*q.x*(.036*smile-.012*muscles.w);
-      shift.z+=cheek*(.00088*lift+.00067*sign(q.x)*muscles.z*press);
-      // Independent upper lip elevation and lower-lip contact on F/V.
-      shift.y+=lip*(.00096*upper*(spread+speech.x)+.00072*(1.-upper)*articulation.y);
-      shift.z-=lip*(1.-upper)*articulation.y*.00092;
-    }else{
-      shift.y+=.0015*corner*smile+.0013*cheek*muscles.y;
-      shift.z+=.00072*cheek*muscles.y;
-    }
+    shift.y+=.0015*corner*smile+.0013*cheek*muscles.y;
+    shift.z+=.00072*cheek*muscles.y;
     shift.y-=lip*.33*affect.y*clamp(seam,-.005,.005);
     faceDelta+=front*shift;
     crease=front*lip*(1.-smoothstep(.0005,.0038,abs(seam)))*(.57*speech.x+.06*press);
@@ -172,55 +169,8 @@ uniform vec2 gaze, affect;
 uniform float blink, convergence, press, pupilRadius;
 uniform samplerCube eyeSky;
 uniform vec4 lipLine, speech, articulation, muscles;
-`
-// The scans have no oral cavity. Evaluate the opening in undeformed head
-// coordinates, then project the recessed surfaces along the viewing ray.
-// Light the result through the same PBR pass as the surrounding skin.
-const oralMaterial = `
-if(lipLine.w>0. && eyeDetail>0. && abs(faceMM.y)<10. && abs(faceMM.x)<lipLine.w && faceMM.z>-31.){
-  float width=abs(faceMM.x)/lipLine.w;
-  float seam=faceMM.y-lipLine.x-lipLine.y*smoothstep(.08,.46,width)
-                        -lipLine.z*smoothstep(.42,1.15,width);
-  float roundness=speech.z;
-  float fv=articulation.y;
-  float tongue=articulation.x;
-  float contact=1.-smoothstep(.48,.82,press);
-  float opening=contact*(2.68*(speech.x+affect.x)+.32*speech.w+.36*tongue+.55*fv+.69*roundness);
-  float radius=.80+.13*speech.w-.39*roundness-.12*fv;
-  float curve=width/max(.29,radius);
-  float shape=max(0.,1.-curve*curve);
-  float top=opening*shape*.72;
-  float bottom=-opening*shape*1.28;
-  float edge=min(top-seam,seam-bottom);
-  float aa=.18+.43*pixelWidth;
-  float coverage=eyeDetail*smoothstep(-aa,aa,edge)*smoothstep(.01,.44,opening*shape);
-  if(coverage>.001){
-    mat3 basis=mat3(viewMatrix)*headAxes;
-    vec3 view=normalize(vViewPosition)*basis;
-    vec2 ray=view.xy/max(.46,view.z);
-    // Upper incisors follow the skull. Lower lip rises to their edge
-    // during labiodental contact. Keep enamel shaded at the corners.
-    float u=faceMM.x-2.6*ray.x;
-    float v=seam-1.32*ray.y;
-    float arch=1.-smoothstep(6.,.70*lipLine.w,abs(u));
-    float between=abs(fract(u/7.7+.5)-.5);
-    float notch=1.-smoothstep(.005,.056+.031*pixelWidth,between);
-    float ridge=.14+.29*(1.-arch)+.76*roundness-.55*fv-.25*speech.w+.19*notch;
-    float enamel=smoothstep(ridge-aa,ridge+aa,v)*arch;
-    float back=smoothstep(.04,.71,view.z)*(1.-.81*roundness);
-    float tip=bottom+.17*opening+1.17*tongue+.1*speech.x-.21*abs(u)*width;
-    float dorsum=1.-smoothstep(tip-aa,tip+aa,seam-2.25*ray.y);
-    vec3 tissue=mix(vec3(.019,.004,.004),vec3(.15,.034,.029),
-                    dorsum*back*(.31+.69*arch));
-    vec3 ivory=vec3(.56,.48,.39)*(1.-.16*notch);
-    float occlusion=(.29+.71*smoothstep(.0,1.67,edge))*(.5+.5*shape);
-    vec3 interior=mix(tissue,ivory,enamel*back)*occlusion;
-    material.diffuseColor=mix(material.diffuseColor,interior,coverage);
-    material.specularColor*=1.-coverage*.89;
-    material.roughness=mix(material.roughness,.48,coverage);
-    normal=normalize(mix(normal,basis*normalize(vec3(.029*u,-.11,1.)),coverage*.84));
-  }
-}
+varying vec2 oral;
+uniform vec4 aperture;
 `
 const eyeMaterial = `
 vec2 orbit=faceMM.xy-(faceMM.x<0.?sockets.xy:sockets.zw);
@@ -413,17 +363,16 @@ if(eyeDetail>0. && faceMM.z>-52. && faceMM.z<0. && abs(orbit.x)<lids.x*1.52 && a
 }
 `
 function speechMaterial(mesh, i) {
-  // Both LODs of each guest are closed surfaces. Cull the inner faces
-  // before the skin shader runs and keep a single shared shader variant.
   mesh.material.side=T.FrontSide
   const voice = new T.Vector4(0,0,0,0)
   voice.press = { value: 0 }
   voice.art = new T.Vector4(0,0,0,0)
   voice.seconds = 0
+  voice.mandible = -1
   const muscles=mesh.userData.muscles=new T.Vector4(0,0,0,0)
   // Centre height, Cupid's bow, corner drop and adult half-width, in mm.
-  const lipLine=[new T.Vector4(-.5,.23,-1.42,32),new T.Vector4(-.19,.37,3.9,32),
-    new T.Vector4(0,0,1.8,0)][i]
+  const mouth=mesh.userData.mouth
+  const lipLine=mouth?.line || new T.Vector4(0,0,1.8,0)
   const affect=mesh.userData.affect={value:new T.Vector2()}
   const gaze = mesh.userData.gaze = { value: new T.Vector2() }
   const blink = mesh.userData.blink = { value: 0 }
@@ -448,6 +397,8 @@ function speechMaterial(mesh, i) {
     shade(shader)
     Object.assign(shader.uniforms,{
       speech:{value:voice}, press:voice.press, expression, gaze, blink,
+      mouthIds:{value:mouth?.ids||new T.Vector2()},hinge:{value:mouth?.hinge||new T.Vector4()},
+      aperture:{value:mouth?.aperture||new T.Vector4()},
       lipLine:{value:lipLine}, muscles:{value:muscles}, articulation:{value:voice.art},
       lips:{value:origin}, unitScale:{value:mesh.scale.x}, faceRig:{value:rig},affect,
       sockets:{value:sockets}, lids:{value:lids}, irisTint:{value:iris},headAxes:{value:headAxes},convergence,
@@ -457,7 +408,7 @@ function speechMaterial(mesh, i) {
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n'+faceMotion)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed+=faceDelta/unitScale;')
     shader.fragmentShader = eyeUniforms+'varying float crease;\n'+shader.fragmentShader
-      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n'+eyeMaterial+oralMaterial)
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n'+eyeMaterial+mouthMaterial)
       .replace(
       '#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse*=1.-crease;')
   }
@@ -1180,6 +1131,7 @@ async function prepare() {
       const mesh = model.getObjectByProperty('isSkinnedMesh', true)
       mesh.frustumCulled = false
       cabinSkin(mesh.material, null)
+      if(i<2)openLips(mesh,i)
       const high = mesh.geometry
       const {low,depthMesh}=guestGeometry(high,data,MeshoptDecoder)
       for (const t of [mesh.material.map, mesh.material.normalMap, mesh.material.roughnessMap])
@@ -2119,6 +2071,7 @@ function update(g, dt, player, h, slide, cat, robot) {
   // Sample the audio clock independently of the skeleton LOD. A line can
   // start while walking or settling, including line zero on first arrival.
   const speaking=g.talking!=null
+  g.voice.mandible=-1
   if(speaking){
     g.releaseVoice=true
     g.voice.press.value=g.voice.z=g.voice.w=0
@@ -2489,6 +2442,10 @@ function update(g, dt, player, h, slide, cat, robot) {
   const returningFromParty = party.replying || (party.state==='LEAVING' && !party.exited)
   if (!g.watch && g.meal && !g.meal.departed && !returningFromParty) dine(g,step,plant)
   expressionPose(g,step,d)
+  if(i<2 && body.visible && d<10.5){
+    const meal=g.meal
+    poseMouth(g.mesh,g.voice,g.talking==null && !g.watch && meal && !meal.done && !meal.departed && !meal.paused?meal:null)
+  }
   if(g.hair && body.visible && d<9)moveHair(g,step,d)
 }
 export function bottleDiscarded() {
@@ -2716,6 +2673,7 @@ export function resetFamily(){
     g.voice.press.value=0
     g.voice.art.setScalar(0)
     g.voice.seconds=0
+    g.voice.mandible=-1
     g.mesh.userData.muscles.setScalar(0)
     g.mesh.userData.affect.value.setScalar(0)
     g.voice.setScalar(0)
@@ -2724,6 +2682,7 @@ export function resetFamily(){
     g.mesh.userData.pupilRadius.value=.38
     g.blink.value=0
     g.mesh.userData.expression.value.set(0,0,0,1)
+    if(g.mesh.userData.mouth)poseMouth(g.mesh,g.voice,null)
     return {...base,p:base.p.clone(),route:base.route.map(pt=>pt.clone()),
       pose:base.pose.map(({bone})=>({bone,rotation:bone.quaternion.clone()})),
       stance:base.legs.map(()=>({anchor:new T.Vector3(),toe:new T.Vector3(),cycle:-1}))}

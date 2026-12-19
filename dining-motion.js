@@ -222,7 +222,7 @@ function relative(m,from,to) {
 
 export function dine(g, dt, plant) {
   const m = g.meal
-  m.taste = m.cheek = m.pressure = 0
+  m.taste = m.cheek = m.pressure = m.swallow = 0
   // An already plated refill stays visible until the request finishes.
   if (g.commentPending && m.done) return
   if (g.talking === 12 || g.talking === 13 || g.talking >= 25) return
@@ -260,14 +260,21 @@ export function dine(g, dt, plant) {
   const swallow = sip ? windowed(3.1, 3.39, 3.48, 3.91) : windowed(5.04, 5.29, 5.38, 5.84)
   const cut = windowed(1.53, 1.74, 2.19, 2.38)
   const consume = ramp(3.25, 3.53)
-  const chew = sip ? 0 : windowed(3.54, 3.8, 4.48 + m.rhythm, 5.16)
-  const chewPhase=(t-3.55)*(i?10.2:10.9)+.32*Math.sin(t*4+m.rhythm*8)+.14*m.food
-  const jaw=chew*(.5-.5*Math.cos(chewPhase))
+  // Contact at the two existing chew sounds. The power stroke shifts
+  // across the working side and slows as the bite is broken down.
+  const first=3.84+.3*m.rhythm, second=4.43+.4*m.rhythm
+  const side=(m.food===1 || m.food===4?-1:1)*(i?-1:1)
+  const chew=sip?0:windowed(3.54,3.76,4.48+m.rhythm,5.1+.5*m.rhythm)
+  const phase=(t-first)*(2*Math.PI/(second-first))
+  const cycle=phase+(.18+.72*m.rhythm)*Math.sin(phase)
+  const grind=.5-.5*Math.cos(cycle)
+  const jaw=chew*grind*(1-.26*ramp(4.24,4.9))
   const load=sip?0:windowed(1.54,1.85,2.31,2.59)
   const release=sip?0:windowed(4.15,4.71,5.39,6.08)
   m.taste=release
-  m.cheek=chew*Math.sin(chewPhase)*(m.food%3===1?-1:1)
-  m.pressure=chew*(.34+.61*jaw)
+  m.cheek=side*chew*(.79*Math.sin(cycle)+.21*(1-grind))
+  m.pressure=chew*(.31+.64*(1-grind))
+  m.swallow=swallow
   // Lead with the trunk. Keep the pelvis planted and the knife within reach.
   const reach = windowed(0, 0.83, 5.15, 6.1)
   const lean = reach * (sip
@@ -297,10 +304,13 @@ export function dine(g, dt, plant) {
   g.head.rotateX(0.55 * pitch - 0.012 * jaw - 0.13 * angle + .019 * swallow)
   g.head.rotateY(m.offset * 2 * hold * (1 - raise))
   if (!speaking && g.talking == null) {
-    g.voice.x = sip ? 0.16 * raise : 0.83 * windowed(2.88, 3.21, 3.35, 3.59) + 0.235 * jaw
-    g.voice.z = sip ? 0.56 * raise : 0.09 * swallow
-    g.voice.w = sip ? 0 : .08*release
-    g.voice.press.value=sip ? .22*contact : .87*windowed(3.37,3.57,4.88,5.31)
+    const intake=windowed(2.88+.36*m.rhythm,3.21,3.35,3.57)
+    g.voice.x = sip ? .16*raise*(1-.46*swallow) :
+      (.81+.018*portionSize(m))*intake+(i?.297:.339)*jaw
+    g.voice.z = sip ? .56*raise : .09*swallow+.06*intake
+    g.voice.w = sip ? 0 : .075*release
+    g.voice.press.value=sip ? (.24+.22*swallow)*contact :
+      (.85+.125*m.pressure)*windowed(3.37,3.57,5.12,5.49)
   }
   g.head.updateWorldMatrix(true, false)
   const frame=m.frame
@@ -395,8 +405,8 @@ export function dine(g, dt, plant) {
     }
     event(1.65, 'cut')
     event(2.14, 'cut')
-    event(3.84+.3*m.rhythm, 'chew')
-    event(4.43+.4*m.rhythm, 'chew')
+    event(first, 'chew')
+    event(second, 'chew')
     event(4.96, 'cut')
   }
   if (t >= gestureDuration) {

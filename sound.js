@@ -635,8 +635,10 @@ export function voicePose(g) {
   const f = seconds * 50
   if (f < 0 || f >= envelope.length / 4 - 1) return 0
   const k = Math.floor(f), offset = 4 * k, t = f - k
-  if (art && speaking.performanceKeys)
+  if (art && speaking.performanceKeys){
     sampleDelivery(art, speaking.performanceKeys, k * 2, t)
+    g.voice.mandible=sampleJaw(envelope,offset,t)
+  }
   g.voice.press.value = sample(envelope, offset + 3, t)
   g.voice.z = sample(envelope, offset + 1, t)
   g.voice.w = sample(envelope, offset + 2, t)
@@ -662,6 +664,17 @@ function sampleDelivery(out, data, k, t) {
   const u=1-t
   out.set(((a>>4)*u+(b>>4)*t)/15, ((a&15)*u+(b&15)*t)/15,
           ((c>>4)*u+(d>>4)*t-7)/7, ((c&15)*u+(d&15)*t)/15)
+}
+
+// The jaw has more inertia than the lips. A short asymmetric kernel in
+// audio time anticipates a vowel and lets the chin finish the preceding
+// one during a brief consonant seal. Sampling by time also handles seeks.
+function sampleJaw(data,offset,t){
+  const end=data.length-8
+  const key=Math.max(0,offset-4),next=Math.min(end,offset+4)
+  const current=sample(data,offset,t)
+  return .39*current+.28*sample(data,key,t)+.15*sample(data,next,t)
+    +.13*sample(data,Math.max(0,key-4),t)+.05*sample(data,Math.min(end,next+4),t)
 }
 
 async function line(guest, index, delay) {
