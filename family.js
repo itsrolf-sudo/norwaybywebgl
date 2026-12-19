@@ -1233,10 +1233,14 @@ function expressionPose(g,dt,d) {
     const smirk=side*(.63*s.halfSmile*restraint+.21*s.mirth+.24*notice+.44*positive+
       .32*spokenLaugh+.35*joy+.36*aftertaste-.33*anger+.22*s.idle+.15*accent)
     const knit=(g.i?.76:-.39)*s.upset+.4*concern+.21*notice+.19*responseBeat+.29*dismay-.22*tension+.13*s.idle
+    // A little effort around the eyes as weight moves onto the hands.
+    // Leave speech, tasting and the outdoor startle in control of the face.
+    const effort=free && !eating && g.settle ? g.pressure*(1-.85*g.awe) : 0
+    brow-=(g.i?.097:.14)*effort
     const working=eating ? g.meal.cheek||0 : 0
     // Alar dilation follows inhalation, vocal stress and jaw tension.
     const flare=.09+.09*breath+.22*breathGap+.15*stress+.08*swallow+
-      .49*tension+.23*determination+.24*s.accent+.22*s.shock
+      .087*effort+.49*tension+.23*determination+.24*s.accent+.22*s.shock
     affect.z+=(min(1,flare)-affect.z)*ease
     n.x+=(smirk-n.x)*ease
     n.y+=(knit-n.y)*ease
@@ -1246,7 +1250,7 @@ function expressionPose(g,dt,d) {
       energy*(.37*side+.43*pitch+.26*sin(clock*4.11+side))*(1-g.voice.press.value)
     const asym=side*(.06*breath+(.22+.14*side)*pitch+.21*accent+.22*attending)
     m.x+=(side*(.46*s.arch+.21*s.halfSmile)+asym+.25*dismay+.24*alarm-.17*anger+.18*joy-m.x)*ease
-    m.y+=((.15*s.mirth+.28*bite+.17*swallow+.24*positive+.47*spokenLaugh+.34*max(0,smile)+.17*tension+.29*joy+.14*laugh)-m.y)*(1-Math.exp(-dt*6.1))
+    m.y+=((.093*effort+.15*s.mirth+.28*bite+.17*swallow+.24*positive+.47*spokenLaugh+.34*max(0,smile)+.17*tension+.29*joy+.14*laugh)-m.y)*(1-Math.exp(-dt*6.1))
     m.z+=(excursion-m.z)*(1-Math.exp(-dt*14))
     m.w+=(tension-m.w)*ease
     smile+=.025*breath
@@ -2033,6 +2037,10 @@ async function prepare() {
         legs, toes:[model.getObjectByName("LeftToeBase"),model.getObjectByName("RightToeBase")],
         arm, swingArms, restArms, hipsBone, spine, neck, performArms,
         awe:0, flinch:0, peer:0, delight:0, anger:0, hands:0,
+        legSpan: legs.map(([hip,knee,foot])=>{
+          const a=hip.getWorldPosition(legA),b=knee.getWorldPosition(legB)
+          return a.distanceTo(b)+b.distanceTo(foot.getWorldPosition(ankle))
+        }),
         soles: legs.map(([, , foot]) => foot.getWorldPosition(new T.Vector3()).y),
         voice: speechMaterial(mesh, i, textures),
         blink: mesh.userData.blink,
@@ -2429,7 +2437,9 @@ function plant([hip,knee,foot], target, forward, a, b, c, orientation) {
 // sideways. Scoot back in only after both thighs clear the underside.
 const passage=[.272,.249]
 function chairPull(i,phase){
-  return passage[i]*sm(0,.155,phase)*(1-sm(.745,1,phase))
+  // The rail must follow the *second* boot into the table, never
+  // overtake a planted heel. Reverse the same order when pulling out.
+  return passage[i]*sm(0,.155,phase)*(1-sm(.825,1,phase))
 }
 // Divide the final yaw into short alternating steps. One sole keeps its
 // heading and anchor through each arc while the other clears the rug.
@@ -2458,16 +2468,15 @@ function turnAtChair(g){
     plant(leg,target,forward,legA,legB,ankle,bootFrame.slerp(q.multiply(g.boots[j]),g.rest))
   }
 }
+const chairBoots=[new T.Vector3(),new T.Vector3()]
 function chairSteps(g, phase) {
   const facing = g.body.getWorldQuaternion(ankleFrame)
   const forward = travelAxis.set(.055*g.adjust,0,1).applyQuaternion(facing)
+  let lower=0
   for(let side=0; side<2; side++){
-    const leg=g.legs[side]
-    readChain(leg,phase>=.12)
-    const a=legA,b=legB,c=ankle
     const lead = side === (g.side > 0 ? 1 : 0)
     const start = lead ? 0.025 : 0.135
-    const first = sm(start, start + 0.11, phase),
+    const first = sm(lead?.004:start, start + 0.11, phase),
       second = sm(start + 0.22, start + 0.33, phase)
     const stride = 0.5 * (first + second)
     const lift = sin(PI * first) + sin(PI * second)
@@ -2475,11 +2484,27 @@ function chairSteps(g, phase) {
     const z = g.anchor.z + (g.seat.z - g.anchor.z) * stride + lateral * 0.112
     // Lift one boot at a time as the chair slides in. Keep the earlier
     // sidesteps independent of the travelling cushion.
-    const scoot=lead?sm(.72,.86,phase):sm(.86,1,phase)
+    const scoot=lead?sm(.71,.835,phase):sm(.835,.96,phase)
     const reach=(g.i?.28:.31)+(lead?.025:-.025)-passage[g.i]*(1-scoot)
     const height=g.p.y+g.soles[side]+.067*lift+.034*sin(PI*scoot)
-    const target=footGoal.set(g.seat.x-g.side*reach,height,z).applyMatrix4(cabinFrame)
-    const blend = sm(0, 0.12, phase)
+    const target=chairBoots[side].set(g.seat.x-g.side*reach,height,z).applyMatrix4(cabinFrame)
+    // Use the stricter of the two leg lengths to keep both knees soft
+    // at maximum stride. Only the approach can exceed the leg span.
+    if(phase<.56){
+      const hip=g.legs[side][0].getWorldPosition(legA)
+      const dx=target.x-hip.x,dz=target.z-hip.z
+      const span=g.legSpan[side]-.009
+      const excess=hip.y-target.y-Math.sqrt(max(0,span*span-dx*dx-dz*dz))
+      lower=max(lower,excess)
+    }
+  }
+  if(lower>0)g.model.position.y-=min(.055,lower)*sm(0,.065,phase)*(1-sm(.465,.56,phase))
+  for(let side=0;side<2;side++){
+    const leg=g.legs[side],target=chairBoots[side]
+    const lateral=g.side*(side?-1:1)
+    const blend=sm(0,lateral<0?.066:.12,phase)
+    readChain(leg,blend===1)
+    const a=legA,b=legB,c=ankle
     if(blend<1 && g.rest>.001){
       const sign=side?-1:1
       const support=correction.set(g.anchor.x-g.side*.032*sign,g.p.y+g.soles[side],g.anchor.z+.112*lateral).applyMatrix4(cabinFrame)
@@ -2574,7 +2599,9 @@ function sofaPose(g, phase) {
       target.set(g.seat.x+sin(yaw)*reach+cos(yaw)*sign*.134,
         height+.018*sin(PI*tuck),g.seat.z+cos(yaw)*reach-sin(yaw)*sign*.134)
     }else{
-      const reach=(g.i?.430:.470)-.46*shift-(index===g.i?.059:.037)*tuck
+      // Both calves must clear the sofa's rounded front roll, even on
+      // the shorter rear step when drawing the heels underneath the hips.
+      const reach=(g.i?.454:.507)-.16*shift-(index===g.i?.041:.022)*tuck
       target.set(g.seat.x-reach,height+.023*sin(PI*tuck),g.seat.z+sign*(g.i?.123:.16))
     }
     // During the handoff from walking, the supporting boot stays on the
@@ -2858,7 +2885,6 @@ function seatedHands(g,grip=0,sip=false){
   const lounge=g.lounge,deck=g.patio,woman=g.i===1
   const blend=sm(0,.40,phase)
   if(!blend || (!sip && grip>=.94))return
-  const contact=lounge?sm(.42,.75,phase):sm(.54,.84,phase)
   const face=g.body.getWorldQuaternion(ankleFrame)
   const forward=lapForward.set(0,0,1).applyQuaternion(face)
   const shape=lapProfiles[g.i]
@@ -2873,10 +2899,15 @@ function seatedHands(g,grip=0,sip=false){
     const change=sm(.78,1,wave)
     const emphasis=accent*(j===g.i?1:.42)
     const brace=g.pressure
+    // Stagger the palms. On the push up, keep the brace in contact
+    // through the transfer to the feet. Leave the patio rails distinct.
+    const loadPhase=phase+(j===g.i?.013:-.013)+.043*brace
+    const contact=deck ? sm(.42,.75,phase) :
+      lounge ? sm(.385,.67,loadPhase) : sm(.475,.743,loadPhase)
     const shift=(.005*wave+.011*change+.009*emphasis+.012*brace)*contact
     const protest=j && !woman && !lounge && !grip ? g.social.gesture*sm(.89,1,phase) : 0
     const guardHand=deck && woman && j===0 ? .057*g.flinch : 0
-    const lift=.006*brace+contact*(.004*change+.007*emphasis+.087*protest+guardHand)*(1-brace)
+    const lift=.002*brace+contact*(.004*change+.007*emphasis+.087*protest+guardHand)*(1-brace)
     // A tangent plane through the upper trouser seam. Follow each leg
     // separately through chair travel, heel plants and sloping seats.
     leg[1].getWorldPosition(lapAxis)
@@ -2911,11 +2942,29 @@ function seatedHands(g,grip=0,sip=false){
     palmY.copy(lapAxis).addScaledVector(lapSide,-sign*(.19+.02*wave))
       .addScaledVector(lapUp,-slope*contact-.25*(1-contact)).normalize()
     palmZ.copy(lapUp).lerp(lapY,1-contact).negate().addScaledVector(lapSide,-sign*(lounge?.038:.015)*contact)
+    // Chair-local targets on the two horizontal oak arm boards. Keep
+    // wrists fixed as the pelvis travels, then lift over the thigh.
+    let rail=0
+    if(deck && phase>.29 && phase<1){
+      const lag=j===g.i?0:.032
+      const on=sm(.31+lag,.595+lag,phase)
+      const off=sm(.804+lag,.965+lag,phase)
+      rail=on*(1-off)
+      if(rail>0){
+        const yaw=g.chairYaw, x=sign*(woman?.372:.356),z=woman?.222:.177
+        const wrist=footGoal.set(g.seat.x+cos(yaw)*x+sin(yaw)*z,
+          g.anchor.y+(woman?.637:j?.652:.649),g.seat.z-sin(yaw)*x+cos(yaw)*z).applyMatrix4(cabinFrame)
+        goal.lerp(wrist,rail)
+        goal.y+=.051*4*rail*(1-rail)
+        palmY.lerp(correction.set(-sign*.05,-.04,1).applyQuaternion(face),rail).normalize()
+        palmZ.lerp(correction.set(0,-1,0),rail).normalize()
+      }
+    }
     palmX.crossVectors(palmY,palmZ).normalize()
     palmZ.crossVectors(palmX,palmY)
     soleFrame.setFromRotationMatrix(ikFrame.makeBasis(palmX,palmY,palmZ))
     readChain(arm,weight===1)
-    const pole=travelAxis.set(sign*(deck?.47:.63),-.9,-.69).applyQuaternion(face)
+    const pole=travelAxis.set(sign*(deck?.47+.12*rail:.63),-.9+.52*rail,-.69-.28*rail).applyQuaternion(face)
     if(weight<1){
       goal.lerp(ankle,1-weight)
       // Sweep around the outside of the thigh before the fingers turn down.
@@ -2931,7 +2980,7 @@ function seatedHands(g,grip=0,sip=false){
     const twist=.72*arm[2].quaternion.y*arm[2].quaternion.w*weight
     arm[1].rotateY(twist)
     arm[2].quaternion.premultiply(lapTwist.setFromAxisAngle(lapY,-twist))
-    const flex=clamp(.2+.16*change+.3*emphasis+.24*(1-contact)+.59*protest-.13*brace+.06*g.adjust*sign)
+    const flex=.2*rail+(1-rail)*clamp(.2+.16*change+.3*emphasis+.24*(1-contact)+.59*protest-.13*brace+.06*g.adjust*sign)
     const fingers=g.digits[j]
     for(let n=0;n<fingers.length;n++){
       const {bone,rest,flex:curled}=fingers[n]
@@ -3384,13 +3433,13 @@ function update(g, dt, player, h, slide, cat, robot) {
     g.model.position.z+=(i?.012:.042)*t
     g.hipsBone.rotateY(g.side*.054*brace)
     g.spine.rotateX(.055*t)
-    g.model.position.y += (i?.011:.006)*t - 0.027 * brace - 0.006 * cushion - 0.016 * sin(phase * PI * 9) ** 2 * (1 - align)
+    g.model.position.y += (i?.020:.008)*t - .027 * brace * (1-sm(.68,.86,phase)) - .004 * cushion - 0.016 * sin(phase * PI * 9) ** 2 * (1 - align)
     // Transfer weight onto each supporting leg before lowering onto the seat.
     const sway = (i ? -1 : 1) * sin(phase * PI * 9) * sm(0,.06,phase) * (1-sm(.35,.49,phase))
     // Soften the supporting knee during the lateral step, especially
     // as the trailing boot passes the front corner of the chair.
-    g.model.position.y-=.016*sm(.04,.13,phase)*(1-sm(.16,.23,phase))
-    g.model.position.y-=(i?.022:.017)*sm(.21,.343,phase)*(1-sm(.35,.46,phase))
+    g.model.position.y-=(i?.039:.024)*sm(.03,.12,phase)*(1-sm(.16,.23,phase))
+    g.model.position.y-=(i?.033:.028)*sm(.195,.337,phase)*(1-sm(.374,.475,phase))
     g.model.position.x = .022 * sway
     g.chest.rotateZ(-.035 * sway)
     // Hips start the descent, shoulders follow, then unload after contact.
@@ -3409,12 +3458,11 @@ function update(g, dt, player, h, slide, cat, robot) {
     }
     g.head.rotateX(-0.15 * brace + 0.075 * sm(0.15, 0.39, phase) * (1 - t))
     if (g.rising || g.watch==='react' || (g.meal?.departed && !g.returning)) {
-      const rise = sm(.55,.83,phase) * (1-sm(.83,1,phase))
-      g.spine.rotateX(.25*rise)
+      const rise = sm(.49,.775,phase) * (1-sm(.775,.965,phase))
+      g.spine.rotateX(.21*rise)
       g.head.rotateX(-.11*rise)
       g.model.position.z += .024*rise
     }
-    chairSteps(g, phase)
   } else if (g.lounge && phase) {
     const push=g.rising
     const lead=i?.032:0
@@ -3439,7 +3487,18 @@ function update(g, dt, player, h, slide, cat, robot) {
     g.hipsBone.rotateZ(.93*load)
     g.spine.rotateZ(-1.75*load)
     g.hipsBone.rotateY((i?-.044:.039)*lean)
-    if(!g.patio)g.model.position.y+=.01*t-.016*support
+    if(!g.patio){
+      g.model.position.z+=(i?.004:.016)*t
+      g.model.position.y+=(i?.027:.008)*t-.016*support
+      // Settle the thorax after contact, not the whole skeleton through
+      // the cushion. Keep one shoulder a little farther back at rest.
+      const recline=sm(.74,.98,phase)
+      const release=(i?-.044:.052)*recline
+      g.chest.rotateY(release)
+      g.neck.rotateY(-.55*release)
+      g.chest.rotateX(-.046*recline)
+      g.head.rotateX(.034*recline)
+    }
     const settle = (push?0:1)*sm(.72,.86,phase) * (1-sm(.86,1,phase))
     // The patio planks slope up 22% under the thigh. Keep the contact
     // height under the load-bearing part of the leg, with no cushion sink.
@@ -3449,7 +3508,7 @@ function update(g, dt, player, h, slide, cat, robot) {
       // Clear the raised front rail as the shins draw back under load.
       if(push)g.model.position.y+=.032*sm(.57,.721,phase)*(1-sm(.79,.94,phase))
     }
-    g.model.position.y -= .045*lean + (g.patio?0:.014)*settle
+    g.model.position.y -= .045*lean*(g.patio?1:1-sm(.59,.8,phase)) + (g.patio?0:.004)*settle
     g.model.position.z += (g.rising?.086:.061)*lean
     g.spine.rotateX((g.rising?.39:.315)*lean - .095*t)
     g.chest.rotateX(.16*lean)
@@ -3462,6 +3521,13 @@ function update(g, dt, player, h, slide, cat, robot) {
     const brace=g.pressure, shift=g.adjust
     const calm=1-.52*g.awe-.38*g.anger
     const drift=shift*calm
+    // Hunch slightly against the cold on the inhale, without redirecting
+    // the eyes or interfering with the brace and the troll reaction.
+    const cold=g.patio ? sm(.83,1,phase)*(.63+.26*inhale+.11*drift)*(1-g.flinch) : 0
+    if(cold){
+      g.chest.rotateX(.041*cold)
+      g.neck.rotateX(-.041*cold)
+    }
     g.hipsBone.rotateZ(.012*drift)
     g.spine.rotateZ(-.033*drift)
     g.chest.rotateY(.039*drift)
@@ -3469,8 +3535,8 @@ function update(g, dt, player, h, slide, cat, robot) {
     g.head.rotateX(.017*drift-.025*brace)
     for(let j=0;j<2;j++){
       const shoulder=g.performArms[j][0].parent
-      shoulder.rotateX(.058*brace+.018*drift)
-      shoulder.rotateZ((j?-1:1)*(.012*t*inhale*calm+.026*brace))
+      shoulder.rotateX(.058*brace+.018*drift+.063*cold)
+      shoulder.rotateZ((j?-1:1)*(.012*t*inhale*calm+.026*brace+.045*cold))
     }
   }
   const shiftTime=clock*(i===0?.69:i===1?.77:.92)+i*2.27
@@ -3659,7 +3725,10 @@ function update(g, dt, player, h, slide, cat, robot) {
     g.chest.rotateY(.025*t*sin(u*.37))
   }
   attentionPose(g,step,t,watchingNow,stair||porch,dialogueTarget)
-  if (g.lounge && phase) sofaPose(g,phase)
+  // Resolve both boots after all torso, pelvis and balance layers.
+  // Later root offsets used to drag a planted dining foot across the rug.
+  if (dining) chairSteps(g,phase)
+  else if (g.lounge && phase) sofaPose(g,phase)
   // Follow actual playback, not the time the exchange entered the queue.
   const speakingAtLanding = g.watch !== 'return' && (g.talking === 23 || g.talking === 24)
   if (speakingAtLanding || g.landingLook || g.landingPitch) {

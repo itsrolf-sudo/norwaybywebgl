@@ -656,6 +656,14 @@ if(scenario.seats){
        update(g,0,player,0,1)
        assertGuestPose(g)
        g.body.updateWorldMatrix(true,true)
+       if(g.settle>=.13){
+         let sole=1
+         for(const [j,leg] of g.legs.entries()){
+           const boot=leg[2].getWorldPosition(v).applyMatrix4(toCabin)
+           sole=min(sole,boot.y-g.p.y-g.soles[j])
+         }
+         assert(abs(sole)<.005,'Lost dining foot contact '+[g.i,k,reverse,sole])
+       }
        if(g.settle>=.4 && k%4===0)checkLap(g)
        if(k%8===0){
          // Confirm every omitted vertex really lies below the camera.
@@ -685,6 +693,11 @@ if(scenario.seats){
        frame.multiplyMatrices(toCabin,m.matrixWorld)
        for(const id of ids){
          m.getVertexPosition(id,v).applyMatrix4(frame)
+         // Test the moving oak front rail in chair coordinates. A
+         // planted ankle by itself doesn't guarantee a clear shin.
+         const depth=.915+g.pull-g.side*(v.x+6.948)
+         if(abs(v.z-g.seat.z)<.198 && v.y>.393 && v.y<.447 && abs(depth-.202)<.015)
+           assert.fail('Shin in dining chair '+[g.i,k,reverse,id,...v.toArray()])
          if(v.y<.683 || v.y>.786 || abs(v.z+5.178)>1.484)continue
          if(abs(v.x+6.943)<.5475)assert.fail('Table intersection '+[g.i,k,reverse,id,...v.toArray()])
        }
@@ -710,8 +723,22 @@ if(scenario.seats){
      if(g.settle>=.33)for(const [j,leg] of g.legs.entries()){
        const boot=leg[2].getWorldPosition(v).applyMatrix4(toCabin)
        const shift=j===g.i?0:.12
-       const expected=1.795+.46*shift+(g.rising && g.settle<.65?(shift?.037:.059):0)
+       const expected=(g.i?1.771:1.758)+.16*shift+(g.rising && g.settle<.65?(shift?.022:.041):0)
        if(!g.rising || g.settle<.65)assert(abs(boot.x-expected)<.004 && abs(boot.y-g.soles[j])<.004,'Sofa foot drift '+[g.i,j,k,boot.x,boot.y])
+     }
+     if(g.settle>.6){
+       g.body.updateWorldMatrix(true,true)
+       m.updateMatrixWorld()
+       frame.multiplyMatrices(toCabin,m.matrixWorld)
+       let gap=1
+       for(const id of ids){
+         m.getVertexPosition(id,v).applyMatrix4(frame)
+         // Front roll and seat crown from sofa.js, in cabin coordinates.
+         if(v.y>.15 && v.y<.38)assert(v.x<1.942,'Calf inside cushion '+[g.i,k,id,v.x])
+         if(v.x>2.17 && v.x<2.39 && abs(v.z-g.seat.z)<.18)
+           gap=min(gap,v.y-.465+.016*U.seatPressure.value.getComponent(g.i))
+       }
+       assert(gap>-.007 && (k!==30 || gap<.009),'Sofa seat contact '+[g.i,k,gap])
      }
      if(k%30===0)assert.equal(U.seatPressure.value.getComponent(g.i),k===30?1:0)
    }
@@ -745,15 +772,25 @@ if(scenario.seats){
      assert(abs(lowest)<.012,'Deck foot contact '+[g.i,k,lowest])
      if(g.settle<.6)continue
      const m=g.mesh
+     g.body.updateWorldMatrix(true,true)
      m.updateMatrixWorld()
      frame.multiplyMatrices(chairSpace,m.matrixWorld)
      let gap=1
+     const palms=[1,1]
      for(let id=0;id<m.geometry.attributes.position.count;id++){
        m.getVertexPosition(id,v).applyMatrix4(frame)
        if(abs(v.x)<.294 && v.z>-.22 && v.z<.34)gap=min(gap,v.y-.34-.22*v.z)
-       if(abs(v.x)>.304 && abs(v.x)<.44 && v.z>-.486 && v.z<.354)
+       if(abs(v.x)>.304 && abs(v.x)<.44 && v.z>-.486 && v.z<.354){
          assert(v.y>.60 || v.y<.568,'Armrest intersection '+[g.i,k,id])
+         const bone=m.skeleton.bones[m.geometry.attributes.skinIndex.getX(id)]
+         if(bone.name.endsWith('Hand')){
+           const side=v.x<0?1:0
+           palms[side]=min(palms[side],v.y-.60)
+         }
+       }
      }
+     if(k>=14 && k<=16 || k>=24 && k<=26)
+       assert(palms.every(d=>d>0 && d<.009),'Unsupported palm on patio '+[g.i,k,...palms])
      assert(gap>-.005 && (k!==20 || gap<.009),'Sloped seat contact '+[g.i,k,gap])
    }
    g.rising=false
