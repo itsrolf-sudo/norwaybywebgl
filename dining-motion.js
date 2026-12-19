@@ -254,6 +254,7 @@ function relative(m,from,to) {
 export function dine(g, dt, plant, restHands) {
   const m = g.meal
   m.taste = m.cheek = m.pressure = m.swallow = m.grind = m.recovery = 0
+  m.lick = m.sweep = m.seal = 0
   // An already plated refill stays visible until the request finishes.
   if (g.commentPending && m.done) return
   if (g.talking === 12 || g.talking === 13 || g.talking >= 25) return
@@ -308,18 +309,22 @@ export function dine(g, dt, plant, restHands) {
   if(!sip && t>3.54 && t<swallowAt+.054){
     const after=Math.max(0,t-second)
     const phase=2*Math.PI*((t-first)/(second-first)-after*after*(.18+.17*biteSize))
-    const cycle=phase+(.19+.095*pace)*Math.sin(phase)+
-      (i?.093:-.076)*(1-Math.cos(phase))
+    // Warp each opening stroke between the audio markers. Both terms
+    // vanish at a closure, even when the next stroke changes sides.
+    const transfer=ramp(first+.12,second+.25)
+    const bias=(.105+.044*reachBias)*workingSide*(1-1.51*transfer)
+    const cycle=phase+(.19+.095*pace+.075*transfer)*Math.sin(phase)+
+      (bias+(i?.043:-.036))*(1-Math.cos(phase))
     const open=.5-.5*Math.cos(cycle)
     const chew=windowed(3.54,3.755,swallowAt-.32,swallowAt+.054)
     const force=chew*(.93+.14*biteSize+.058*reachBias)*(1-(.34-.17*biteSize)*ramp(4.31,5.09))
     const stroke=Math.sin(cycle)
     // Chin travels out on opening, across on closing. The cheek retains
     // the food for a beat after contact instead of copying jaw rotation.
-    jaw=force*open
-    m.grind=workingSide*force*(.83*stroke+.23*open)
-    m.cheek=workingSide*force*(.67*Math.cos(.5*phase)*(1-.51*open)+.47*stroke)
-    m.pressure=force*(.28+.69*(1-open))
+    jaw=force*open*(1+.085*reachBias*(1-2*transfer))
+    m.grind=workingSide*force*((.83+.13*biteSize)*stroke+.23*open+.12-.24*transfer)
+    m.cheek=workingSide*force*(.67*Math.cos(.5*phase)*(1-.51*open)+.42*stroke+.16-.32*transfer)
+    m.pressure=force*(.28+.69*(1-open))*(1+.085*pace*transfer)
   }
   const swallow=sip?windowed(3.1,3.39,3.48,3.91):
     windowed(swallowAt,swallowAt+.235,swallowAt+.31,5.84)
@@ -327,7 +332,15 @@ export function dine(g, dt, plant, restHands) {
   const release=sip?.63*windowed(3.84,4.52,5.19,5.93):windowed(4.15,4.71,5.39,6.08)
   m.taste=release*(.79+.21*Math.cos(m.food*2.3+i+.42*m.wine))
   m.swallow=swallow
-  m.recovery=sip?0:windowed(5.31,5.74,5.8,6.1)
+  m.recovery=sip?windowed(4.31,4.98,5.25,5.92):windowed(5.31,5.74,5.8,6.1)
+  // A brief pass along the inside of the lower lip on occasional
+  // recoveries. Finish before the next gesture or any scheduled line.
+  const cleanLip=sip?m.offset<-.008:m.rhythm>(i?.016:.037)
+  if(cleanLip && !speaking && g.talking==null && !g.releaseVoice){
+    const progress=ramp(sip?4.69:5.44,sip?5.28:6.04)
+    m.lick=sm(0,.39,progress)*(1-sm(.61,1,progress))
+    m.sweep=workingSide*(2*progress-1)*m.lick
+  }
   // Separate the cutting lean, small nod into the bite and recovery.
   // The knife still has to reach its place as the fork comes down.
   const reach = windowed(0, 0.83, 5.15, 6.1)
@@ -361,15 +374,22 @@ export function dine(g, dt, plant, restHands) {
   const remainingWine=sip?Math.max(0,1-(m.wine+sipSize(m)*ramp(2.91,3.47))/sips):0
   const contact=sip?windowed(2.18+.45*m.rhythm,2.91,3.47,4.08):0
   const angle=contact?sipAngle(servingML*remainingWine)*contact:0
+  if(sip){
+    // Draw the cheeks in slightly, then release the seal over the rim.
+    m.seal=contact*(.53+.47*swallow)
+    m.cheek=(i?-.23:.20)*m.seal
+    g.head.rotateZ((i?.022:-.018)*contact)
+    m.neck.rotateX(.025*windowed(3.81,4.27,4.46,5.06))
+  }
   g.head.rotateX(0.55 * pitch - 0.012 * jaw - 0.13 * angle + .019 * swallow)
   g.head.rotateY(m.offset * 2 * hold * (1 - raise))
   if (!speaking && g.talking == null) {
     const intake=windowed(2.87+.36*m.rhythm,3.21,3.34+.018*biteSize,3.58)
-    g.voice.x = sip ? .16*raise*(1-.46*swallow) :
-      (.81+.018*portion)*intake+(i?.315:.35)*jaw+.037*m.recovery
-    g.voice.z = sip ? .56*raise : .09*swallow+.06*intake
+    g.voice.x = (sip ? .16*raise*(1-.46*swallow)+.046*m.recovery :
+      (.81+.018*portion)*intake+(i?.315:.35)*jaw+.037*m.recovery)+.231*m.lick
+    g.voice.z = sip ? .56*raise+.064*m.seal : .09*swallow+.06*intake
     g.voice.w = sip ? 0 : .075*release
-    g.voice.press.value=sip ? (.24+.22*swallow)*contact :
+    g.voice.press.value=sip ? (.31+.28*swallow)*contact+.26*windowed(4.06,4.27,4.39,4.73) :
       (.85+.13*m.pressure)*windowed(3.37,3.57,swallowAt+.17,swallowAt+.53)
   }
   // Each wrist leaves the thigh on its own clock. The free left
@@ -395,7 +415,8 @@ export function dine(g, dt, plant, restHands) {
     pos.lerp(end.sub(aim.set(0,.22,-.03725).applyQuaternion(q)),raise)
     pos.x -= (0.037 + m.offset) * Math.sin(Math.PI * raise)
     if(g.talking==null && t<4.95){
-      g.lookPoint.copy(pos).addScaledVector(up,.126).applyMatrix4(frame)
+      // Track the rotating bowl in the hand, not an upright offset.
+      g.lookPoint.set(0,.126,0).applyQuaternion(q).add(pos).applyMatrix4(frame)
       g.focusWeight=prepare
     }
     if (lift || (prev < 4.95 && t >= 4.95)) {

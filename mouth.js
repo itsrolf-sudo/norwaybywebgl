@@ -130,7 +130,7 @@ export function openLips(mesh,i){
   geometry.setIndex(new T.BufferAttribute(all,1))
   geometry.setDrawRange(0,baseCount)
   mesh.userData.mouth={geometry,baseCount,line:new T.Vector4(...line),ids:new T.Vector2(first,start),
-    hinge:new T.Vector4(),aperture:new T.Vector4(),female:i===1}
+    hinge:new T.Vector4(),aperture:new T.Vector4(),sweep:new T.Vector2(),female:i===1}
 }
 
 // Separate the mandible from the lip aperture. Chewing can move the chin
@@ -154,6 +154,8 @@ export function poseMouth(mesh,voice,meal){
   // Vowels recruit the upper lip before the inertial mandible peaks.
   // At F/V the inner lower lip meets the incisors, not the upper lip.
   const speech=voice.mandible>=0
+  const lick=!speech && meal?.lick ? meal.lick : 0
+  data.mouth.sweep?.set(lick,lick?meal.sweep:0)
   const lead=speech?Math.max(-.24,Math.min(.24,jaw-voice.mandible))*Math.min(1,9*jaw):0
   const lift=volume*(female?2.43:2.19)+1.92*breadth+1.13*fv+.54*tongue+.47*cheeks*volume
   // Fricatives narrow the aperture at the incisors. Tongue contact
@@ -196,6 +198,18 @@ if(id>2.5){
       float rise=aperture.w*(.0055+.078*angle);
       faceDelta.y+=detail*(rise*blade+.0014*hinge.w-.48*jaw.y*(1.-aperture.w));
       faceDelta.z+=detail*(.00088*blade*aperture.w-.0019*speech.z);
+      if(lipSweep.x>0.){
+        // The existing tongue patch has a rounded leading edge at -15.6 mm.
+        // Lift it between the incisors before moving it to the lower lip.
+        // Only the central blade moves forward, leaving the dorsum fixed.
+        float wing=1.-smoothstep(2.,9.,abs(faceMM.x));
+        float tip=wing*smoothstep(-29.,-16.,faceMM.z);
+        float path=smoothstep(.03,.44,lipSweep.x)*detail*tip;
+        float seam=lipLine.x-.73*aperture.y;
+        faceDelta.y=mix(faceDelta.y,.001*(seam-faceMM.y),path);
+        faceDelta.z+=.0159*detail*lipSweep.x*tip;
+        faceDelta.x+=.0037*detail*lipSweep.y*tip;
+      }
       objectNormal.yz=normalize(objectNormal.yz+vec2(0.,-rise*blade*67.))*
                       length(objectNormal.yz);
     }
@@ -265,6 +279,11 @@ if(id>2.5){
         +.00044*speech.x-.00235*(1.-upper)*articulation.y*curve*(1.-smoothstep(.48,.8,press)));
   float pad=front*lip*roll*(1.-smoothstep(.48,.8,press))*curve;
   shift.z+=pad*((.32+.68*upper)*.00116*roundLip-.00073*upper*stretch);
+  if(lipSweep.x>0.){
+    float tuck=lipSweep.x*(1.-upper)*curve;
+    shift.z-=pad*.00085*tuck;
+    shift.x+=lip*front*.00072*lipSweep.y*curve;
+  }
   shift.y+=pad*(.00081*upper*stretch+.00097*(1.-upper)*articulation.y);
   shift.y-=front*lip*clamp(seam,-.005,.005)*(.26*press+.31*affect.y+.15*nuance.w);
   if(id>0.){

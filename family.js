@@ -70,7 +70,7 @@ uniform float unitScale, blink, press, convergence, lidFollow;
 uniform vec4 lipLine, muscles, articulation, nuance;
 varying float crease;
 varying vec2 oral;
-uniform vec2 mouthIds;
+uniform vec2 mouthIds, lipSweep;
 uniform vec4 aperture, hinge;
 `
 const faceMotion = `
@@ -562,6 +562,7 @@ function speechMaterial(mesh, i, textures) {
     speech:{value:voice}, press:voice.press, expression, gaze, blink,
     mouthIds:{value:mouth?.ids||new T.Vector2()},hinge:{value:mouth?.hinge||new T.Vector4()},
     aperture:{value:mouth?.aperture||new T.Vector4()},
+    lipSweep:{value:mouth?.sweep||new T.Vector2()},
     lipLine:{value:lipLine}, nuance:{value:nuance}, muscles:{value:muscles}, articulation:{value:voice.art},
     lips:{value:origin}, unitScale:{value:mesh.scale.x}, faceRig:{value:rig},affect,
     sockets:{value:sockets}, lids:{value:lids}, irisTint:{value:iris},headAxes:{value:headAxes},convergence,
@@ -683,6 +684,9 @@ function faceTarget(out,other){
 function socialState(i){
   return {seed:381752+i*51799, object:new T.Vector3(), check:0, near:false,
     notice:0, objectUntil:0, until:0, cooldown:0, curiosity:0,
+    // Give quiet table activity a separate stream from food, speech and navigation.
+    rest:{seed:i?19453:91029,line:null,look:null,previous:null,until:0,since:0,seen:0,last:-10,
+      replyAt:0,sharedAt:-10,soften:0,arch:0,ease:0,tilt:0,aside:0,nextLook:0},
     table:{line:null,gestureLag:0,food:0,wine:0,pours:0,plated:false,ackPending:false,served:-10,thankedFor:null,
       subject:null,checked:null,checkedAt:-10,thanks:0,strain:0,offer:0,lift:0,delight:0},
     heard:null, peak:0, responseAt:-10, nextResponse:0, answer:0, warmth:0,
@@ -1047,15 +1051,122 @@ function dinnerPose(g,other,dt,d){
   g.chest.rotateY(side*weight*(.032*a.offer-.018*a.delight))
 }
 
+const quietLooks=['plate','glass','fork','candle','room']
+// Use the same chair-relative targets as the hand solver. The glass target
+// is the centre of the bowl, not the foot on the tabletop.
+function settingPoint(target,m,item){
+  if(item==='glass'){
+    target.copy(m.glassCenter)
+    target.y+=.126
+  }
+  else if(item==='fork')target.set(.198,.806,m.plateCenter.z-.051)
+  else target.copy(m.plateCenter)
+  return target.applyMatrix4(m.frame)
+}
+
+function clearTableLife(r){
+  if(r.last===-10)return
+  r.look=r.line=null
+  r.replyAt=r.until=r.aside=r.arch=r.soften=r.tilt=r.ease=0
+  r.sharedAt=r.last=-10
+}
+
+// Short fixations have individual dwell times. One guest can catch the
+// other's eye, acknowledge it, then look away first. Neither guest writes
+// to the other's pose, or waits for a response to advance the meal.
+function tableLife(g,other,dt,d){
+  const s=g.social, a=s.table, r=s.rest, m=g.meal
+  const partner=other.social.rest
+  const seated=g.settle>.93 && !g.rising && !g.lounge && !g.watch && !g.farewell &&
+    !m?.departed && !s.upset && !(company?.[3]?.entered && !party.exited) && d<7.5
+  if(!seated || !m?.frame)return clearTableLife(r)
+  const hand=!m.done && !m.paused && m.t>=-.28 && m.t<4.95
+  const speaking=g.talking!=null || other.talking!=null || guests[2].talking!=null
+  const busy=hand || a.subject || clock<s.until || clock<g.playerUntil ||
+    clock-r.last>.3 || clock<a.served+1.32
+  r.last=clock
+  if(busy || speaking){
+    r.look=null
+    r.replyAt=r.until=0
+    r.seen=partner.since
+  }else{
+    const together=other.active && !other.gone && other.settle>.93 && !other.rising &&
+      !other.watch && !other.lounge && !other.meal?.departed
+    const invited=together && partner.look==='partner' && clock-partner.last<.16
+    if(invited && r.seen!==partner.since){
+      r.seen=partner.since
+      if(r.look!=='partner' && clock-r.sharedAt>3.8 && clock-partner.sharedAt>3.8 && socialRand(r)<(g.i?.82:.64))
+        r.replyAt=clock+.16+.19*socialRand(r)
+    }
+    if(!invited)r.replyAt=0
+    const reply=r.replyAt && clock>=r.replyAt
+    if(reply || clock>=r.until || (!together && r.look==='partner')){
+      const last=r.look
+      r.since=clock
+      r.replyAt=0
+      if(reply || (together && last!=='partner' && socialRand(r)<(g.i?.62:.47))){
+        r.look='partner'
+        r.until=clock+(reply?.69:.96)+socialRand(r)*(g.i?.84:.67)
+      }else{
+        let j=Math.floor(socialRand(r)*quietLooks.length)
+        if(quietLooks[j]===r.previous)j=(j+1+Math.floor(socialRand(r)*(quietLooks.length-1)))%quietLooks.length
+        r.look=r.previous=quietLooks[j]
+        r.until=clock+(r.look==='room'?1.13:r.look==='fork'?.49:.69)+.48*socialRand(r)
+      }
+    }
+    if(invited && r.look==='partner' && clock-r.sharedAt>3.8 &&
+        clock-max(partner.since,r.since)>.13){
+      // A quick brow lift from the responder, a slower returning smile.
+      r.sharedAt=clock+(partner.since<r.since?.04:.28)+socialRand(r)*.08
+    }
+  }
+  // Leave the request glances and post-service nod entirely to dinnerPose.
+  // In longer exchanges look down briefly, then reacquire the speaker.
+  const line=g.talking??other.talking
+  r.aside=0
+  if(!busy && line!=null && (line===2 || line===3 || line===5 || line===6 || line===8 || line===9 || line===10)){
+    if(r.line!==line)r.nextLook=clock+1.15+socialRand(r)*1.45
+    if(clock>r.nextLook+.48)r.nextLook=clock+1.96+socialRand(r)*1.85
+    const age=clock-r.nextLook
+    r.aside=sm(0,.09,age)*(1-sm(.29,.48,age))
+  }
+  r.line=line
+  const age=clock-r.sharedAt
+  const warm=(1-a.strain)*(1-.76*g.anger)*(1-sm(4.8,7.5,d))
+  const smile=sm(.086,.42,age)*(1-sm(.68,1.44,age))*warm
+  const nod=sm(.18,.39,age)*(1-sm(.42,.74,age))*warm
+  const arch=sm(0,.12,age)*(1-sm(.19,.48,age))*warm
+  const interest=(r.look==='room' || r.look==='candle')?warm:0
+  const taste=g.talking==null && !m.paused && !m.done ? m.taste||0 : 0
+  r.ease=T.MathUtils.damp(r.ease,taste,taste>r.ease?7:2.3,dt)
+  r.soften=T.MathUtils.damp(r.soften,(g.i?.42:.29)*smile+.1*interest,7,dt)
+  r.arch=T.MathUtils.damp(r.arch,(g.i?.41:.33)*arch+.12*interest,12,dt)
+  r.tilt=T.MathUtils.damp(r.tilt,nod+.35*interest,8,dt)
+  if(m.held || nod+r.tilt+r.ease<.001)return
+  const freedom=hand?1-sm(-.26,.52,m.t):!m.done && !m.paused && m.t>4 ? sm(4.95,5.44,m.t):1
+  const recover=freedom*r.ease
+  g.head.rotateZ((g.i?.065:-.042)*r.tilt*freedom)
+  g.head.rotateX(freedom*.063*nod-.031*recover)
+  g.neck.rotateX(-.015*recover)
+  g.chest.rotateX(.019*recover)
+}
+
 // The hand solver owns fixation during cutting, lifting and placement.
 // Glance over the glass or across the table in the gap between contacts.
 // Only adjust the eyes here: the final mouth transform already drives IK.
 function mealAttention(g){
   const m=g.meal,s=g.social
-  if(m.paused || m.done || m.departed || m.t<0 || m.t>=4.95)return
+  if(m.paused || m.done || m.departed || m.t<-.28 || m.t>=4.95)return
   // Transfer fixation from the server back to the approaching hand
   // before the cutlery or glass leaves the table.
   const age=clock-s.table.served
+  // Acquire the handle before the arm leaves the lap. Once moving,
+  // follow the glass or fork in the hand solver's final frame.
+  if(m.t<.72 && age>=1.1 && !s.table.subject && m.frame){
+    if(m.t<0)g.lookPoint.lerp(settingPoint(playerView,m,m.sip?'glass':'fork'),sm(-.28,0,m.t))
+    g.focusWeight=max(g.focusWeight,sm(-.28,.08,m.t))
+    return
+  }
   if(age<1.1 && m.t<.94){
     const w=sm(.05,.18,age)*(1-sm(.36,.94,m.t))*(1-sm(.76,1.1,age))
     g.lookPoint.lerp(camera.position,w)
@@ -1067,18 +1178,21 @@ function mealAttention(g){
   const exchange=partner.talking!=null || notice
   // On quieter beats check the other item before the next reach.
   const checkPlace=!exchange && m.rhythm<-.045
-  const start=m.sip?3.81:3.74+.46*m.rhythm
-  const end=m.sip?4.22:4.71+.75*m.rhythm
+  // The last centimetres of travel are too close to focus. Look over
+  // the rim or the tines, then check where the utensil is going down.
+  const start=(m.sip?2.31:3.02)+.42*m.rhythm
+  const end=(m.sip?4.34:4.69)+.75*m.rhythm
   if(m.t<=start || m.t>=end)return
-  const gaze=sm(start,start+.16,m.t)*(1-sm(end-.21,end,m.t))
+  const gaze=sm(start,start+.20,m.t)*(1-sm(end-.21,end,m.t))
   if(checkPlace){
-    playerView.copy(m.sip?m.plateCenter:m.glassCenter).applyMatrix4(m.frame)
-    if(!m.sip)playerView.y+=.126
+    settingPoint(playerView,m,m.sip?'plate':'glass')
   }else if(notice && partner.talking==null){
     playerView.copy(clock<s.objectUntil?s.object:camera.position)
   }else faceTarget(playerView,partner)
   g.lookPoint.lerp(playerView,gaze)
-  g.focusWeight+=((exchange ? .96 : .76)-g.focusWeight)*gaze
+  // Relax near convergence as the implement disappears below the nose.
+  const overLip=(exchange ? .96 : checkPlace?.52:.83)*(.22+.78*sm(3.44,3.80,m.t))
+  g.focusWeight+=(overLip-g.focusWeight)*gaze
 }
 
 // First walk through the room. World landmarks stay put if the path planner
@@ -1184,11 +1298,8 @@ function attentionPose(g,dt,t,watching,stairs,dialogueTarget) {
       target.copy(camera.position)
       follow=.87
     }else{
-      const glass=subject==='glass'
-      const item=glass?m?.glassCenter:m?.plateCenter
-      if(item){
-        target.copy(item).applyMatrix4(m.frame)
-        if(glass)target.y+=.126
+      if(m?.frame){
+        settingPoint(target,m,subject)
         follow=.76
       }else faceTarget(target,partner)
     }
@@ -1246,6 +1357,7 @@ function attentionPose(g,dt,t,watching,stairs,dialogueTarget) {
   } else if(conversing && (!g.arrival || g.arrival.done || (g.talking??partner.talking)>1) && !g.watch && abs(partner.p.y-g.p.y)<.8 && distance(partner.p,g.p)<3.7){
     faceTarget(target,partner)
     follow=g.patio || g.playerFocus>.1 ? 0 : inChair?.48:.21
+    if(social.rest.aside)target.lerp(sights[3],.83*social.rest.aside)
   } else if(social && !stairs && !g.watch && !g.farewell && !g.rising && id==null &&
       clock>=social.notice && clock<social.until){
     const subject=clock<social.objectUntil?social.object:camera.position
@@ -1258,6 +1370,13 @@ function attentionPose(g,dt,t,watching,stairs,dialogueTarget) {
   } else if(inChair && !g.watch && clock<(g.playerUntil||0)){
     target.copy(camera.position)
     follow=.65
+  } else if(inChair && !g.watch && !g.lounge && partner && social.rest.look && m?.frame){
+    const look=social.rest.look
+    if(look==='partner')faceTarget(target,partner)
+    else if(look==='room')target.copy(i?sights[4]:sights[0])
+    else if(look==='candle')target.copy(sights[3])
+    else settingPoint(target,m,look)
+    follow=look==='partner'?.52:look==='room'?.68:.79
   } else if(inChair && partner && (!g.lounge || g.glance>.52)){
     faceTarget(target,partner)
     weight=g.lounge?g.glance:.32+.65*g.glance
@@ -1294,8 +1413,10 @@ function attentionPose(g,dt,t,watching,stairs,dialogueTarget) {
     }
   }
   g.focusWeight=weight
-  g.scanYaw=T.MathUtils.damp(g.scanYaw,yaw,i===2?6.1:4.9,dt)
-  g.scanPitch=T.MathUtils.damp(g.scanPitch,pitch,5.6,dt)
+  // Hold the previous orientation for the first part of a saccade.
+  const lead=social?.rest.look ? sm(.044,.134,clock-social.rest.since) : 1
+  g.scanYaw=T.MathUtils.damp(g.scanYaw,yaw,i===2?6.1:4.9,dt*lead)
+  g.scanPitch=T.MathUtils.damp(g.scanPitch,pitch,5.6,dt*lead)
   if(abs(g.scanYaw)+abs(g.scanPitch)>.0005){
     const torso=g.patio && g.awe ? (.14+.18*t+.15*g.peer)*g.scanYaw : g.sway ? .21*g.sway*g.scanYaw : social && !g.watch && !dining && !stairs && !g.patio ? .17*t*g.scanYaw : 0
     g.chest.rotateY(torso)
@@ -1387,12 +1508,20 @@ function expressionPose(g,dt,d) {
     const taste=eating ? g.meal.taste||0 : 0
     const bite=eating ? g.meal.pressure||0 : 0
     const swallow=eating ? g.meal.swallow||0 : 0
+    const seal=eating ? g.meal.seal||0 : 0
     const feeling=1-.73*anger
     const notice=s.curiosity*feeling
     const responseBeat=s.reaction||0
     const positive=max(0,s.warmth), concern=max(0,-s.warmth)
     const recognition=notice*(g.i?.24:.14)+s.idle*.062*feeling
-    const aftertaste=taste*feeling
+    const rest=s.rest
+    const aftertaste=max(taste,.71*rest.ease)*feeling
+    // The brow leads the smile. Keep mouth contact and speech independent
+    // of the longer cheek, nostril and eyelid recovery.
+    const rapport=rest.soften*feeling
+    const liftBrow=rest.arch*feeling
+    smile+=rapport*(1-.83*max(g.voice.z,g.voice.press.value,art.y))
+    brow+=liftBrow
     smile+=recognition+s.warmth*.75+(g.i?.43:.31)*aftertaste
     brow+=notice*.31+s.idle*.14+.27*responseBeat+.16*aftertaste-.12*swallow
     // Keep the intent of a sentence through unvoiced consonants.
@@ -1417,7 +1546,7 @@ function expressionPose(g,dt,d) {
       brow+=g.i?.61*s.shock-.16*s.upset:1.18*s.shock-.32*s.upset
     }
     const smirk=side*(.33*warmth*corners-.16*strain+.63*s.halfSmile*restraint+.21*s.mirth+.24*notice+.44*positive+
-      .32*spokenLaugh+.35*joy+.36*aftertaste-.33*anger+.22*s.idle+.15*accent)
+      .48*rapport+.32*spokenLaugh+.35*joy+.36*aftertaste-.33*anger+.22*s.idle+.15*accent)
     const knit=.31*lift+.19*strain+(g.i?.76:-.39)*s.upset+.4*concern+.21*notice+.19*responseBeat+.29*dismay-.22*tension+.13*s.idle
     // A little effort around the eyes as weight moves onto the hands.
     // Leave speech, tasting and the outdoor startle in control of the face.
@@ -1430,18 +1559,20 @@ function expressionPose(g,dt,d) {
     smile+=release*(g.i?.084:.054)*feeling
     brow+=.069*release-.064*bite
     // Alar dilation follows inhalation, vocal stress and jaw tension.
-    const flare=.09+.09*breath+.22*breathGap+.15*stress+.08*swallow+
+    const flare=.09+.09*breath+.22*breathGap+.15*stress+.085*bite+.14*rest.ease+.08*swallow+
       .087*effort+.49*tension+.23*determination+.24*s.accent+.22*s.shock
     affect.z+=(min(1,flare)-affect.z)*ease
     n.x+=(smirk-n.x)*ease
     n.y+=(knit-n.y)*ease
     n.z+=(working*(.72+.69*bite)-n.z)*(1-Math.exp(-dt*18))
-    n.w+=(.40*swallow+.28*bite+.33*tension+.24*anger-n.w)*ease
+    n.w+=(.40*swallow+.28*bite+.24*seal+.33*tension+.24*anger-n.w)*ease
     const excursion=bite ? .56*g.meal.grind :
       energy*(.37*side+.43*pitch+.26*sin(clock*4.11+side))*(1-g.voice.press.value)
-    const asym=side*(.06*breath+(.22+.14*side)*pitch+.21*accent+.22*attending)
+    const asym=side*(.06*breath+(.22+.14*side)*pitch+.21*accent+.22*attending+.46*liftBrow+.15*aftertaste)
     m.x+=(side*(.27*lift+.21*warmth-.13*strain+.46*s.arch+.21*s.halfSmile)+asym+.25*dismay+.24*alarm-.17*anger+.18*joy-m.x)*ease
-    m.y+=((.32*warmth+.093*effort+.15*s.mirth+.28*bite+.17*swallow+.24*positive+.47*spokenLaugh+.34*max(0,smile)+.17*tension+.29*joy+.14*laugh)-m.y)*(1-Math.exp(-dt*6.1))
+    const cheek=.32*warmth+.093*effort+.15*s.mirth+.28*bite+.17*swallow+.24*positive+
+      .47*spokenLaugh+.34*max(0,smile)+.17*tension+.29*joy+.14*laugh+.18*aftertaste+.21*rapport
+    m.y+=(cheek-m.y)*(1-Math.exp(-dt*6.1))
     m.z+=(excursion-m.z)*(1-Math.exp(-dt*14))
     m.w+=(tension-m.w)*ease
     smile+=.025*breath
@@ -1523,19 +1654,19 @@ function expressionPose(g,dt,d) {
       vergence=min(1.02,lever*halfSpan*(1-lateral*lateral))*w
     }else vergence=min(.69,lever*30)*w
   }
-  if(adult && !g.watch && !g.meal?.held && !s.upset){
+  if(adult && !g.watch && !g.meal?.held && !s.upset && !s.table.subject && !s.rest.look && !s.rest.aside){
     const s=g.social
     horizontal+=.00185*s.direction*s.aside
     vertical-=.00119*s.aside
   }
   // Alternate between the listener's eyes and, occasionally, the moving
   // lips. The gaze remains binocular and the neck keeps a stable target.
-  if(adult && g.focusWeight>.7 && (mood || guests[1-g.i].talking!=null)){
+  if(adult && g.focusWeight>.7 && (mood || guests[1-g.i].talking!=null || s.rest.look==='partner')){
     const partner=guests[1-g.i]
     if(g.lookPoint.distanceToSquared(partner.eyePosition)<.009){
       if(clock>=g.fixUntil){
         g.focusSide=eyeRandom(g)<.5 ? 1 : -1
-        g.readLips=!mood && eyeRandom(g)<.23
+        g.readLips=!mood && partner.talking!=null && eyeRandom(g)<.23
       }
       const lever=.0128/max(.6,g.eyePosition.distanceTo(g.lookPoint))
       horizontal+=lever*.032*(g.focusSide||0)
@@ -1545,7 +1676,7 @@ function expressionPose(g,dt,d) {
   // Brief fixation shifts, tiny corrections between them and occasional
   // double blinks. No timers survive a reset or run while out of view.
   if(clock>=g.fixUntil){
-    g.fixUntil=clock+.47+eyeRandom(g)*1.61
+    g.fixUntil=clock+(adult && s.rest.look ? .32+eyeRandom(g)*.73 : .47+eyeRandom(g)*1.61)
     const range=adult && g.focusWeight>.7 ? (mood?.00032:.00024)
       : g.focusWeight>.7?.00077:.00186
     g.fixX=(eyeRandom(g)-.5)*range
@@ -1599,12 +1730,13 @@ function expressionPose(g,dt,d) {
     // brow opens the eye. Keep tension and cheek lift low-pass filtered.
     face.z=clamp(face.z+.052+.123*data.muscles.y+.041*data.muscles.w
       -.108*max(0,face.y)+.055*g.voice.press.value+.073*data.nuance.w
-      -.21*s.shock+.065*s.mirth+.062*max(0,face.x)+.052*joy+.064*laugh,-.21,.45)
+      -.21*s.shock+.065*s.mirth+.062*max(0,face.x)+.052*joy+.064*laugh
+      +.13*s.rest.soften+.096*s.rest.ease,-.21,.45)
   }
   // Sometimes bring a due blink forward into a large gaze shift or
   // the gap after a reply. Preserve the refractory period and paired blink.
   if(adult && !g.blinkPair && g.blinkIn>g.blinkDuration && g.blinkIn<.85 &&
-      (shift>11e-6 || (!mood && g.voice.y>.12)))g.blinkIn=g.blinkDuration
+      (shift>11e-6 || (!mood && (g.voice.y>.12 || (s.rest.ease>.1 && g.meal?.swallow>.76)))))g.blinkIn=g.blinkDuration
   g.blinkIn-=dt
   const blink=g.blinkIn/g.blinkDuration
   const depth=g.blinkDepth??1
@@ -3848,7 +3980,9 @@ function update(g, dt, player, h, slide, cat, robot) {
   if(adult && body.visible && d<9.6){
     socialPose(g,guests[1-i],step,t,stair||porch,d)
     dinnerPose(g,guests[1-i],step,d)
+    tableLife(g,guests[1-i],step,d)
   }else if(adult){
+    clearTableLife(g.social.rest)
     const a=g.social.table
     a.subject=null
     a.thanks=a.strain=a.offer=a.lift=a.delight=0

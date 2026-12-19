@@ -269,6 +269,7 @@ if(scenario.dining){
        }
        if(k===100)assert(mesh.userData.convergence.value<.15,'Release focus at the lips')
        if(sip && t>=2.92 && t<=3.47){
+         assert(m.seal>=.53 && !m.lick)
          lip.copy(g.lipPoint).applyMatrix4(g.head.matrixWorld)
          assert(p.copy(rim).applyMatrix4(glass).distanceTo(lip)<.004)
          assert(g.voice.z>.45)
@@ -336,6 +337,29 @@ if(scenario.dining){
        for(const part of [fork,knife])assert(p.fromBufferAttribute(part[0].attr,0).distanceTo(V(...part[0].rest))<1e-5)
      }
      assert(!m.held && !m.morsel.visible)
+   }
+   // Force the occasional lip sweep, including a sip. Check both the
+   // actual tongue uniform and the aperture on each guest's own rig.
+   for(const sip of [false,true]){
+     Object.assign(m,{t:4.57,speed:1,sip,rhythm:.055,offset:-.012,
+       food:0,wine:0,secondPlate:false,done:false,paused:false})
+     ml=1
+     const sweep=mesh.userData.mouth.sweep
+     let peak=0,left=0,right=0,recover=0
+     for(let k=0;k<90;k++){
+       clock+=1/60
+       update(g,1/60,player,0,1)
+       recover=max(recover,g.social.rest.ease)
+       if(sweep.x>0){
+         assert(!m.seal && !m.morsel.visible)
+         assert(aperture.x+aperture.y<4.5)
+         peak=max(peak,sweep.x)
+         left=min(left,sweep.y)
+         right=max(right,sweep.y)
+       }
+     }
+     assert(peak>.95 && left<-.14 && right>.14 && recover>.22)
+     assert.equal(sweep.lengthSq(),0)
    }
    // Sample fast second helpings and slower forkfuls at different frame
    // rates. Count actual audio callbacks and inspect the final lip frame.
@@ -1045,12 +1069,45 @@ if(scenario.table){
    }
  }
  start(pair[0],10)
- frames(310)
+ let aside=false
+ for(let k=0;k<310;k++){
+   frames(1)
+   for(const g of pair){
+     assert(!g.social.rest.look,'Quiet looks must yield to the line')
+     if(g.social.rest.aside>.9)aside=true
+   }
+ }
+ assert(aside,'Brief gaze aversion during conversation')
  assert(pair[1].social.table.delight>.15)
  pair[0].talking=null
  frames(20)
+ const seen=pair.map(()=>new Set()),streak=[0,0],smile=[0,0],arch=[0,0]
+ let distinct=0
+ for(let k=0;k<60*36;k++){
+   frames(1)
+   if(pair[0].social.rest.look!==pair[1].social.rest.look)distinct++
+   for(const g of pair){
+     const r=g.social.rest,i=g.i
+     seen[i].add(r.look)
+     const eyeContact=g.lookPoint.distanceToSquared(pair[1-i].eyePosition)<.0025
+     streak[i]=eyeContact?streak[i]+1:0
+     assert(streak[i]<120,'Unbroken staring at dinner')
+     if(r.sharedAt>0){
+       smile[i]=max(smile[i],r.soften)
+       arch[i]=max(arch[i],r.arch)
+     }
+   }
+ }
+ assert(distinct>60*18,'Independent gaze timing')
+ for(const {i} of pair){
+   for(const look of ['plate','glass','fork','partner'])assert(seen[i].has(look),'Missing gaze at '+look)
+   assert(seen[i].has('room') || seen[i].has('candle'))
+   assert(smile[i]>.14 && arch[i]>.16,'No silent exchange')
+ }
  resetFamily()
  for(const g of guests.slice(0,2)){
+   const r=g.social.rest
+   assert(!r.look && !r.replyAt && !r.arch && !r.soften && !r.ease)
    const a=g.social.table
    assert.equal(a.food+a.wine+a.pours+a.strain+a.thanks+a.delight,0)
    assert(!a.plated && !a.subject)
