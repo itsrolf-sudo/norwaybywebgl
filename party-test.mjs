@@ -103,6 +103,7 @@ ${read('serving-dialogue').slice(read('serving-dialogue').indexOf('function wine
 ${read('dining-motion').slice(read('dining-motion').indexOf('function leaveSetting'),read('dining-motion').indexOf('function resetCutlery'))}
 ${read('mouth-shapes')}
 ${read('mouth')}
+${read('bang-weights')}
 ${read('family')}
 await prepare()
 requested=true;dialogueStage=11;clock=200
@@ -252,7 +253,7 @@ if(scenario.hair){
  assert.equal(guests[2].hair,null)
  for(const g of guests.slice(0,2)){
    const {locks}=g.hair,m=g.mesh,{position,skinWeight,skinIndex}=g.high.attributes
-   assert.equal(locks.length,g.i?4:5)
+   assert.equal(locks.length,g.i?10:5)
    assert.equal(g.low.attributes.skinWeight,skinWeight)
    assert.equal(g.depthMesh.attributes.skinIndex,skinIndex)
    const moving=[],tips=[],base=new T.Vector3(),posed=new T.Vector3()
@@ -266,7 +267,7 @@ if(scenario.hair){
      base.fromBufferAttribute(position,k).multiply(m.scale).add(m.position)
      const y=base.y-mouthHeight[g.i]
      if(g.i){
-       assert(abs(base.x)>.076 && y<.044 && y>-.052)
+       assert(abs(base.x)>.054 && y<.105 && y>-.052)
        if(y<-.040)tips.push(k)
      }else{
        const forelock=base.x<-.052 && y>.104 && base.z>mouthDepth[0]-.012
@@ -306,7 +307,7 @@ if(scenario.hair){
      const low=swingAt(hz)
      for(let j=0;j<locks.length;j++)assert(low[j].distanceTo(high[j])<.018)
    }
-   assert(locks[0].angle.distanceTo(locks[g.i?2:1].angle)>.0001)
+   assert(locks[0].angle.distanceTo(locks[g.i?5:1].angle)>.0001)
    for(let j=0;j<120;j++)moveHair(g,1/60,1)
    assert(displacement()<.0001)
    // Turn about a stationary head, with no translation or wind. Check
@@ -321,13 +322,13 @@ if(scenario.hair){
      axes.set(cos(yaw),0,sin(yaw),0,1,0,-sin(yaw),0,cos(yaw))
      moveHair(g,1/60,1)
      peak=max(peak,displacement(tips))
-     for(let n=0;n<2;n++)sides[n]=max(sides[n],locks[g.i?2*n:n].angle.length())
+     for(let n=0;n<2;n++)sides[n]=max(sides[n],locks[g.i?5*n+3:n].angle.length())
    }
-   assert(peak>(g.i?.015:.01) && peak<(g.i?.046:.024),'Head turn '+[g.i,peak])
+   assert(peak>(g.i?.026:.01) && peak<(g.i?.046:.024),'Head turn '+[g.i,peak])
    assert(sides.every(v=>v>.045))
-   const trailing=locks[g.i?0:4].angle.clone()
-   for(let j=0;j<10;j++)moveHair(g,1/60,1)
-   assert(trailing.dot(locks[g.i?0:4].angle)<0 && displacement(tips)>.0005)
+   const trailing=locks[g.i?3:4].angle.clone()
+   for(let j=0;j<(g.i?16:10);j++)moveHair(g,1/60,1)
+   assert(trailing.dot(locks[g.i?3:4].angle)<0 && displacement(tips)>.0005)
    for(let j=0;j<120;j++)moveHair(g,1/60,1)
    assert(displacement()<.0001)
    // A sustained forward lean should swing the tips even after all
@@ -336,9 +337,14 @@ if(scenario.hair){
    axes.set(1,0,0,0,cos(lean),-sin(lean),0,sin(lean),cos(lean))
    for(let j=0;j<90;j++)moveHair(g,1/60,1)
    if(g.i){
-     assert(locks[0].angle.x<-.14 && locks[2].angle.x<-.14)
-     assert(abs(locks[0].angle.x-locks[2].angle.x)>.01)
-     assert(displacement()>.026 && displacement()<.044)
+     for(const j of [0,5]){
+       const sign=j?1:-1
+       assert(locks[j].angle.length()<.09 && locks[j+1].angle.x<-.15)
+       assert(locks[j+2].angle.x<-.37 && sign*locks[j+2].angle.z>.15)
+       assert(locks[j+4].angle.x<-.55)
+     }
+     assert(abs(locks[3].angle.x-locks[8].angle.x)>.01)
+     assert(displacement()>.050 && displacement()<.079)
    }else{
      assert(locks[4].angle.x<-.07)
      assert(locks[4].angle.length()>2*locks[1].angle.length())
@@ -352,7 +358,27 @@ if(scenario.hair){
      base.fromBufferAttribute(position,id)
      m.getVertexPosition(id,posed).applyMatrix4(frame)
      const travel=(posed.z-base.z)*m.scale.z
-     assert(travel>(g.i?.022:.006) && travel<(g.i?.044:.016),'Tip travel '+[g.i,id,travel])
+     assert(travel>(g.i?.043:.006) && travel<(g.i?.066:.016),'Tip travel '+[g.i,id,travel])
+   }
+   if(g.i){
+     // Measure skinned hair, not just joint angles. Sample the temple,
+     // cheek and jaw independently so a tip-only deformation cannot pass.
+     for(const sign of [-1,1]){
+       for(const [height,minimum] of [[.055,.002],[.028,.009],[0,.021]]){
+         let count=0,forward=0,outward=0
+         for(const id of moving){
+           base.fromBufferAttribute(position,id)
+           if((base.x*m.scale.x+m.position.x)*sign<.081 ||
+              abs(base.y*m.scale.y+m.position.y-mouthHeight[1]-height)>.007)continue
+           m.getVertexPosition(id,posed).applyMatrix4(frame)
+           count++
+           forward+=(posed.z-base.z)*m.scale.z
+           outward+=sign*(posed.x-base.x)*m.scale.x
+         }
+         assert(count>4 && forward/count>minimum && outward>0,
+           'Bend at '+[height,sign,count,forward/count,outward/count])
+       }
+     }
    }
    // A long frame must not reset the hair to the scalp or add an impulse.
    const bent=displacement(tips)
@@ -360,7 +386,7 @@ if(scenario.hair){
    assert(g.hair.live && abs(displacement(tips)-bent)<.0001)
    axes.identity()
    moveHair(g,1/60,1)
-   assert(locks[g.i?0:4].angle.x<-.04)
+   assert(locks[g.i?3:4].angle.x<-.04)
    for(let j=0;j<120;j++)moveHair(g,1/60,1)
    assert(displacement()<.0001)
    g.p.z=2
@@ -372,26 +398,30 @@ if(scenario.hair){
    }
    assert(g.hair.exposure>.99)
    const outside=displacement()
-   assert(outside>(g.i?.018:.009) && outside<(g.i?.052:.022))
-   const wind=locks[g.i?0:4].angle.clone()
+   assert(outside>(g.i?.035:.009) && outside<(g.i?.096:.022))
+   const wind=locks[g.i?3:4].angle.clone()
    for(let j=0;j<120;j++){
      U.tm.value+=1/60
      moveHair(g,1/60,1)
    }
-   assert(wind.distanceTo(locks[g.i?0:4].angle)>.003)
+   assert(wind.distanceTo(locks[g.i?3:4].angle)>.003)
    moveHair(g,1/60,8.95)
    assert(displacement()<.0001)
    g.p.z=-2
    for(let j=0;j<150;j++)moveHair(g,1/60,1)
    assert(g.hair.exposure<.001 && displacement()<.0001)
    if(g.i){
-     // Force contact at the moving collar, once on each side. Neither
-     // penetration velocity nor a kick toward the face should survive.
-     for(const side of [-1,1]){
-       hairPoint.setFromMatrixPosition(g.neck.matrixWorld)
-       const angle=new T.Vector3(.08,0,-side*.06),rate=new T.Vector3(1,0,-side)
-       clearCollar(g,side,new T.Vector3(),angle,rate,axes)
-       assert(angle.x<0 && side*angle.z>0 && rate.lengthSq()===0)
+     // Place the free segment in the shoulder capsule on each side.
+     for(const start of [0,5]){
+       const side=start?1:-1
+       for(let j=start;j<start+5;j++){
+         const s=locks[j]
+         s.angle.set(.08,0,-side*.06)
+         s.rate.set(1,0,-side)
+         s.position.setFromMatrixPosition(g.neck.matrixWorld)
+         poseLock(g,s,j,1)
+         if(j>=start+2)assert(s.angle.x<0 && side*s.angle.z>0 && s.rate.lengthSq()===0)
+       }
      }
    }
    restHair(g.hair)
