@@ -122,6 +122,76 @@ function assertGuestPose(g) {
    assert(abs(bone.quaternion.lengthSq()-1)<.00025, 'Invalid joint '+g.i+' '+bone.name)
  }
 }
+if(scenario.hair){
+ assert.equal(guests[2].hair,null)
+ for(const g of guests.slice(0,2)){
+   const {locks}=g.hair,m=g.mesh,{position,skinWeight,skinIndex}=g.high.attributes
+   assert.equal(locks.length,4)
+   assert.equal(g.low.attributes.skinWeight,skinWeight)
+   assert.equal(g.depthMesh.attributes.skinIndex,skinIndex)
+   const moving=[],base=new T.Vector3(),posed=new T.Vector3()
+   const bind=m.skeleton.boneInverses[m.skeleton.bones.indexOf(g.head)].clone().multiply(m.bindMatrix)
+   const first=m.skeleton.bones.indexOf(locks[0].bone)
+   for(let k=0;k<position.count;k++){
+     if(skinIndex.getY(k)<first)continue
+     moving.push(k)
+     const sum=skinWeight.getX(k)+skinWeight.getY(k)+skinWeight.getZ(k)+skinWeight.getW(k)
+     assert(abs(sum-1)<1e-6)
+     base.fromBufferAttribute(position,k).multiply(m.scale).add(m.position)
+     const y=base.y-mouthHeight[g.i]
+     if(g.i)assert(abs(base.x)>.076 && y<.044 && y>-.052)
+     else assert(abs(base.x)>.08 || y>.141 || base.z<mouthDepth[0]-.202)
+   }
+   assert(moving.length>600)
+   function displacement(){
+     scene.updateMatrixWorld(true)
+     const frame=g.head.matrixWorld.clone().invert().multiply(m.matrixWorld)
+     let peak=0
+     for(const id of moving){
+       base.fromBufferAttribute(position,id).applyMatrix4(bind)
+       m.getVertexPosition(id,posed).applyMatrix4(frame)
+       peak=max(peak,base.distanceTo(posed))
+     }
+     return peak
+   }
+   assert(displacement()<1e-6)
+   g.body.visible=true
+   const axes=g.mesh.userData.headAxes
+   const swingAt=hz=>{
+     restHair(g.hair)
+     g.p.z=-2
+     for(let j=0;j<=hz;j++){
+       clock=j/hz
+       const angle=.62*sm(.4,.86,clock)
+       axes.set(cos(angle),0,sin(angle),0,1,0,-sin(angle),0,cos(angle))
+       g.eyePosition.set(.2*sm(.4,.86,clock),1.6,0)
+       moveHair(g,1/hz,1)
+     }
+     return locks.map(s=>s.angle.clone())
+   }
+   const high=swingAt(120)
+   for(const hz of [60,30]){
+     const low=swingAt(hz)
+     for(let j=0;j<4;j++)assert(low[j].distanceTo(high[j])<.018)
+   }
+   assert(locks[0].angle.distanceTo(locks[g.i?2:1].angle)>.0001)
+   for(let j=0;j<120;j++)moveHair(g,1/60,1)
+   assert(displacement()<.0001)
+   g.p.z=2
+   for(let j=0;j<80;j++){
+     clock+=1/60
+     moveHair(g,1/60,1)
+     if(!j)assert(g.hair.exposure<.1)
+   }
+   assert(g.hair.exposure>.99)
+   const outside=displacement()
+   assert(outside>.0001 && outside<(g.i?.024:.009))
+   moveHair(g,.14,1)
+   assert(!g.hair.live && displacement()<1e-6)
+ }
+ console.log('Hair skin, root anchoring, 30/60/120 Hz turns, settling, exposure and reset passed')
+ return
+}
 if(scenario.seats){
  const player=point(12,-.2),v=new T.Vector3(),frame=new T.Matrix4()
  frustum.intersectsSphere=()=>true
@@ -392,6 +462,7 @@ assert.equal(party.state,'WAITING_FOR_TROLL')
 `,
 )
 for (const scenario of [
+  {hair:true},
   {seats:true},
   {dt:1/60,eyes:true},
   {dt:1/30,on:true,sleep:true},

@@ -747,6 +747,187 @@ function bearing(g, reach) {
 }
 const wrap = (angle) => atan2(sin(angle), cos(angle))
 
+// Both adult scans have hair welded into the Head skin. Add four pivots to
+// the existing palette before its first upload. All three index streams
+// (near, distant and depth) already share these normalized byte weights.
+function hairRig(mesh,head,bindHead,i){
+  const skeleton=mesh.skeleton, scalp=skeleton.bones.indexOf(head)
+  const first=skeleton.bones.length, locks=[]
+  const axes=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().extractRotation(bindHead))
+  function lock(x,y,z,dx,dy,dz,frequency,decay,parent){
+    // Pivot and free end in the scan's lip-relative frame, in millimetres.
+    const origin=new T.Vector3(x,y,z).multiplyScalar(.001)
+    const bone=new T.Bone()
+    bone.name='Hair_'+locks.length
+    bone.position.copy(origin).add(new T.Vector3(0,mouthHeight[i],mouthDepth[i]))
+      .sub(mesh.position).divide(mesh.scale).applyMatrix4(bindHead)
+    if(parent){
+      bone.position.sub(parent.bone.position).applyQuaternion(axes.clone().invert())
+    }else bone.quaternion.copy(axes)
+    const anchor=parent?parent.bone:head
+    anchor.add(bone)
+    bone.updateMatrix()
+    skeleton.boneInverses.push(bone.matrix.clone().invert().multiply(
+      skeleton.boneInverses[skeleton.bones.indexOf(anchor)]))
+    skeleton.bones.push(bone)
+    const lever=new T.Vector3(dx,dy,dz).normalize()
+    const probe=origin.addScaledVector(new T.Vector3(dx,dy,dz),.001)
+    probe.y-=i?.06685:.06825
+    probe.z+=i?.0133:.024
+    const section={bone,rest:bone.quaternion.clone(),lever,probe,frequency,decay,
+      angle:new T.Vector3(),rate:new T.Vector3(),position:new T.Vector3(),speed:new T.Vector3()}
+    locks.push(section)
+    return section
+  }
+  if(i){
+    const left=lock(-88,38,-54,-8,-40,-7,18,8)
+    lock(-96,-2,-61,2,-43,2,21,8.7,left)
+    const right=lock(88,38,-54,10,-39,-8,19.7,8.6)
+    lock(98,-1,-62,-4,-44,2,23,9,right)
+  }else{
+    lock(-76,107,-100,-42,11,13,31,15)
+    lock(76,109,-99,43,13,12,34,16)
+    lock(0,148,-77,-22,48,37,29,14)
+    lock(0,109,-202,-5,-12,-66,36,17)
+  }
+  skeleton.init()
+
+  // Use bind positions, not UVs or vertex ordering, so both copies of
+  // every seam receive exactly the same blend. Never reweight the neck.
+  const {position,skinIndex,skinWeight}=mesh.geometry.attributes
+  const scale=mesh.scale.x*1000, base=mesh.position
+  for(let k=0;k<position.count;k++){
+    if(skinIndex.getX(k)!==scalp || skinWeight.getX(k)!==1)continue
+    const y=position.getY(k)*scale+(base.y-mouthHeight[i])*1000
+    if(i ? y>43 || y< -52 : y<26)continue
+    const x=position.getX(k)*scale+base.x*1000, r=abs(x)
+    const z=position.getZ(k)*scale+(base.z-mouthDepth[i])*1000
+    if(i){
+      // The two hanging curls part from the cheek just below the temple.
+      // Pin the hairline, ear and the fine flyaways behind each lock.
+      if(r<77 || z< -83 || r>111)continue
+      const edge=77+1.8*sm(12,26,y)
+      const w=sm(edge,edge+.9,r)*(1-sm(9,43,y))*sm(-83,-79+3*sm(26,38,y),z)
+      const total=Math.round(w*255)
+      if(!total)continue
+      const tip=Math.round(total*(1-sm(-26,20,y)))
+      const root=first+(x<0?0:2)
+      skinIndex.setXYZW(k,scalp,root,root+1,0)
+      skinWeight.setXYZW(k,(255-total)/255,(total-tip)/255,tip/255,0)
+    }else{
+      // Blend the side waves into the quiff and nape, keeping the
+      // forehead, ears and the inner volume of the cut firmly attached.
+      const side=sm(80,119,r)*sm(55,105,y)
+      const crown=sm(141,202,y)
+      const back=sm(202,268,-z)*sm(26,77,y)
+      const total=Math.round((1-(1-side)*(1-crown)*(1-back))*255)
+      if(!total)continue
+      const scale=total/(side+crown+back)
+      const wave=Math.round(scale*side)
+      const top=min(total-wave,Math.round(scale*crown))
+      skinIndex.setXYZW(k,scalp,first+(x<0?0:1),first+2,first+3)
+      skinWeight.setXYZW(k,(255-total)/255,wave/255,top/255,(total-wave-top)/255)
+    }
+  }
+  return {locks,live:false,exposure:0}
+}
+
+const hairPoint=new T.Vector3(),hairSpeed=new T.Vector3(),hairForce=new T.Vector3()
+const torque=new T.Vector3(),swing=new T.Quaternion(),hairLocal=new T.Matrix3()
+const shoulder=new T.Vector3(),collar=new T.Vector3()
+function restHair(hair){
+  if(!hair.live)return
+  hair.live=false
+  for(const s of hair.locks){
+    s.angle.setScalar(0)
+    s.rate.setScalar(0)
+    s.speed.setScalar(0)
+    s.bone.quaternion.copy(s.rest)
+  }
+}
+
+function moveHair(g,dt,d){
+  const h=g.hair
+  if(dt>.12)return restHair(h)
+  if(dt<=0)return
+  // The final head frame includes neck gestures, eating, gaze and IK.
+  // Sample each free end at rest so angular acceleration and translation
+  // are measured together without feeding the simulated swing back in.
+  const axes=g.mesh.userData.headAxes
+  hairLocal.copy(axes).transpose()
+  const outside=sm(-.55,1.15,g.p.z)
+  h.exposure=h.live?T.MathUtils.damp(h.exposure,outside,4,dt):outside
+  const gust=h.exposure && h.exposure*(2.35+.86*sin(clock*1.12+g.p.x*.22+g.p.z*.29)+.43*sin(clock*3.8+g.p.x))
+  const crosswind=gust*(.275+.18*sin(clock*1.8))
+  const detail=1-sm(4.8,9,d), filter=1-Math.exp(-dt*23)
+  for(let j=0;j<h.locks.length;j++){
+    const s=h.locks[j], angle=s.angle, rate=s.rate
+    hairPoint.copy(s.probe).multiplyScalar(g.scale).applyMatrix3(axes).add(g.eyePosition)
+    hairSpeed.subVectors(hairPoint,s.position).multiplyScalar(1/dt)
+    if(!h.live || hairSpeed.lengthSq()>36)hairSpeed.copy(s.speed)
+    s.position.copy(hairPoint)
+    hairForce.subVectors(s.speed,hairSpeed).multiplyScalar(filter/dt).clampLength(0,12)
+    s.speed.lerp(hairSpeed,filter)
+    // Match the prevailing +X/+Z winter wind. Even inside, walking
+    // creates relative airflow. Gravity is relative to the upright style.
+    hairForce.addScaledVector(s.speed,-.68)
+    hairForce.x+=gust
+    hairForce.z+=crosswind
+    hairForce.y-=9.81
+    hairForce.applyMatrix3(hairLocal)
+    hairForce.y+=9.81
+    torque.crossVectors(s.lever,hairForce)
+    if(g.i===1){
+      const tip=j%2, side=j<2?-1:1
+      torque.multiplyScalar(tip?.014:.018)
+      // The outer joint lags the bend above it. Inward travel is
+      // limited by measured cheek clearance; the ends below the jaw
+      // have more freedom. Deflect forward over a raised sweater.
+      if(tip){
+        torque.addScaledVector(h.locks[j-1].angle,.32)
+        const arm=g.performArms[side>0?0:1][0]
+        // Spine2 is already current from the eye pose. Only refresh
+        // its shoulder child, not the entire ancestor chain per lock.
+        arm.parent.updateWorldMatrix(false,false)
+        shoulder.copy(arm.position).applyMatrix4(arm.parent.matrixWorld)
+        collar.setFromMatrixPosition(g.neck.matrixWorld).lerp(shoulder,.53)
+        const contact=1-sm(.086,.129,hairPoint.distanceTo(collar))
+        torque.x-=.16*contact
+        torque.z+=side*.07*contact
+      }
+      const inward=tip?.085:(side<0?.022:.057)
+      torque.z=side*clamp(side*torque.z,-inward,tip?.123:.10)
+      torque.x=clamp(torque.x,tip?-.17:-.117,tip?.095:.071)
+      torque.y=0
+    }else torque.multiplyScalar(.0075).clampLength(0,.054)
+
+    // Exact underdamped spring response for a constant target over dt.
+    // Stable at the lower seated/remote pose cadence as well as 60+ Hz.
+    const f=s.frequency,k=s.decay,omega=Math.sqrt(f*f-k*k)
+    const loss=Math.exp(-k*dt), c=loss*cos(omega*dt), v=loss*sin(omega*dt)/omega
+    angle.sub(torque)
+    hairSpeed.copy(angle)
+    angle.multiplyScalar(c+k*v).addScaledVector(rate,v).add(torque)
+    rate.multiplyScalar(c-k*v).addScaledVector(hairSpeed,-f*f*v)
+    if(g.i===1){
+      const side=j<2?-1:1
+      const limit=j%2?.094:(side<0?.026:.061)
+      if(side*angle.z< -limit){
+        angle.z=-side*limit
+        rate.z=side*max(0,side*rate.z)
+      }
+    }
+    const length=angle.length()
+    s.bone.quaternion.copy(s.rest)
+    if(length>1e-7){
+      torque.copy(angle).multiplyScalar(1/length)
+      swing.setFromAxisAngle(torque,min(length,g.i?.205:.078)*detail)
+      s.bone.quaternion.multiply(swing)
+    }
+  }
+  h.live=true
+}
+
 async function prepare() {
   const manager = new T.LoadingManager()
   manager.setURLModifier((url) => resources[url] || url)
@@ -825,6 +1006,7 @@ async function prepare() {
       const localEyes=new T.Vector3([-.0002,.0003,0][i],mouthHeight[i]+[.06825,.06685,.08135][i],
         mouthDepth[i]-[.024,.0133,.025][i]).sub(mesh.position).divide(mesh.scale).applyMatrix4(bindHead)
       people.push({
+        hair:i<2?hairRig(mesh,head,bindHead,i):null,
         localEyes,eyePosition:new T.Vector3(),lookPoint:new T.Vector3(),
         eyeBind:new T.Matrix3().setFromMatrix4(new T.Matrix4().extractRotation(bindHead)),
         eyeSeed:19733+38131*i,fixUntil:0,microUntil:0,playerCheck:3+i*1.73,
@@ -1712,6 +1894,7 @@ function update(g, dt, player, h, slide, cat, robot) {
   g.breathe(g,breathing,period,body.visible && p.z>.22 && center.distanceToSquared(camera.position)<196)
   g.elapsed += dt
   const d = center.distanceTo(camera.position)
+  if(g.hair?.live && (!body.visible || d>=9))restHair(g.hair)
   // Sample the audio clock independently of the skeleton LOD. A line can
   // start while walking or settling, including line zero on first arrival.
   const speaking=g.talking!=null
@@ -2079,6 +2262,7 @@ function update(g, dt, player, h, slide, cat, robot) {
   const returningFromParty = party.replying || (party.state==='LEAVING' && !party.exited)
   if (!g.watch && g.meal && !g.meal.departed && !returningFromParty) dine(g,step,plant)
   expressionPose(g,step,d)
+  if(g.hair && body.visible && d<9)moveHair(g,step,d)
 }
 export function bottleDiscarded() {
   if (requested) queueDisposal(guests?.[0], performance.now()/1000)
@@ -2297,6 +2481,7 @@ export function resetFamily(){
     g.body.visible=false
     g.model.position.setScalar(0)
     g.mixer.stopAllAction()
+    if(g.hair)restHair(g.hair)
     g.mesh.skeleton.pose()
     g.walk.reset().setEffectiveWeight(1).play()
     g.sit.reset().setEffectiveWeight(0).play()
