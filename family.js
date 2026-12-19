@@ -55,6 +55,10 @@ const mouthDepth = [.122,.114,.112]
 // Adult lid contours and normals across skin and hair UV seams are baked
 // into the shared bind pose. Keep the blink and gaze in those coordinates.
 const faceUniforms = `
+#ifdef GUEST_GROOM
+attribute vec4 scanPosition, scanNormal;
+varying vec4 strandFrame;
+#endif
 uniform vec4 speech, faceRig, expression;
 uniform vec3 lips;
 uniform vec4 sockets, lids;
@@ -79,6 +83,7 @@ if(hinge.w>0. && q.y<-.068 && q.y>-.168 && abs(q.x)<.033 && q.z>-.116){
   float throat=(1.-smoothstep(.008,.031,abs(q.x)))*smoothstep(-.116,-.071,q.z)*
     (1.-smoothstep(.009,.042,abs(q.y+.114)));
   faceDelta.yz+=vec2(.0045,.00172)*(detail*hinge.w*throat);
+  objectNormal.y+=(q.y+.114)*2.9*detail*hinge.w*throat;
 }
 if(detail>0. && abs(q.x)<.069 && q.y>-.088 && q.y<.113 && q.z>-.074){
   float x=abs(q.x);
@@ -186,6 +191,9 @@ function eyeAtlas(){
 // incident light directions of visitorSkin. Distances are bind-space mm.
 // Each eye has its own centre, including the asymmetry in the woman's scan.
 const eyeUniforms = `
+#ifdef GUEST_GROOM
+varying vec4 strandFrame;
+#endif
 varying vec3 faceMM;
 uniform vec4 sockets, lids, irisTint, expression;
 uniform mat3 headAxes;
@@ -494,6 +502,7 @@ function speechMaterial(mesh, i, textures) {
   // Their bone palette already transforms positions to world space.
   const direct=mesh.bindMode===T.AttachedBindMode && mesh.bindMatrix.equals(new T.Matrix4()) &&
     mesh.scale.x===mesh.scale.y && mesh.scale.y===mesh.scale.z && !mesh.geometry.attributes.tangent
+  if(mesh.geometry.hasAttribute('scanPosition'))material.defines.GUEST_GROOM=1
   material.userData.worldSkin=direct
   material.customProgramCacheKey=()=>(packed?'guest-packed':'guest-standard')+(direct?'-world':'')
   const origin = new T.Vector3(0,mouthHeight[i],mouthDepth[i]).sub(mesh.position)
@@ -541,6 +550,22 @@ function speechMaterial(mesh, i, textures) {
   if(skinWeight.z>0.)skinMatrix+=getBoneMatrix(skinIndex.z)*skinWeight.z;
   if(skinWeight.w>0.)skinMatrix+=getBoneMatrix(skinIndex.w)*skinWeight.w;
   ${direct?'':'skinMatrix=bindMatrixInverse*skinMatrix*bindMatrix;'}
+  #ifdef GUEST_GROOM
+    // The two attributes alias unused 16-bit alignment lanes. The transverse
+    // coordinate stays in bind space while the tangent bends with the locks.
+    strandFrame=vec4(0.);
+    float groomU=scanPosition.w;
+    if(groomU>1.){
+      int code=int(round(scanNormal.w*32767.))&65535;
+      vec2 pair=vec2(code&63,(code>>6)&63)/31.5-1.;
+      vec3 t=vec3(pair,1.-abs(pair.x)-abs(pair.y));
+      if(t.z<0.)t.xy=(1.-abs(t.yx))*sign(t.xy);
+      vec3 flow=mat3(skinMatrix)*t;
+      ${direct?'':'flow=mat3(modelMatrix)*flow;'}
+      strandFrame.xyz=normalize(flow)*(float(code>>12)/15.);
+      strandFrame.w=groomU/128.;
+    }else strandFrame.w=-groomU;
+  #endif
   objectNormal=mat3(skinMatrix)*objectNormal;
   #ifdef USE_TANGENT
     objectTangent=mat3(skinMatrix)*objectTangent;
@@ -554,6 +579,17 @@ function speechMaterial(mesh, i, textures) {
 `)
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n'+faceMotion)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed+=faceDelta/unitScale;')
+    if(mesh.geometry.hasAttribute('scanPosition')){
+      shader.vertexShader=shader.vertexShader.replaceAll("lipLine.w>0.","true")
+      shader.fragmentShader=shader.fragmentShader.replaceAll("lipLine.w>0.","true")
+      // Fetch xyz and the groom together. The shader compiler can discard
+      // the ordinary vec3 inputs while depth and bounds keep using them.
+      shader.vertexShader=shader.vertexShader.replace('void main() {', `
+        #define position scanPosition.xyz
+        #define normal scanNormal.xyz
+        void main() {
+      `)
+    }
     if(direct){
       // Avoid the round trip through the inverse model for every vertex.
       // The normal chunk normalizes away the uniform scale.
@@ -1390,7 +1426,10 @@ function driveLock(h,j,wind,cross,lift,flutter){
   target.set(-max(-.15,bow)*gain,0,side*max(-.069,spread)*gain)
   if(k){
     const parent=h.locks[j-1].angle
+    // Let the tip trail rapid turns without introducing an independent
+    // oscillator. Angular drag is limited at the shoulder contact cone.
     target.lerp(parent,.12+.035*k)
+    target.x-=clamp(s.rate.x,-2,2)*(.0018*k)
   }
 }
 
@@ -1482,7 +1521,9 @@ function springHair(g,dt,d){
     if(length>1e-7){
       const limit=j===4?.416:j===2?.196:j===3?.162:.233
       torque.copy(angle).multiplyScalar(1/length)
-      swing.setFromAxisAngle(torque,min(length,limit)*detail)
+      // Ease into the strain limit instead of flattening a gust at its peak.
+      const bend=easeBend(length,.78*limit,1/(.22*limit))
+      swing.setFromAxisAngle(torque,bend*detail)
       s.bone.quaternion.multiply(swing)
     }
   }

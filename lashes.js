@@ -124,7 +124,8 @@ void main(){
   // Integrate subpixel fibres over a pixel footprint. Preserve their
   // optical density under minification instead of alpha testing thin tips.
   float pixels=.5*res.y*projectionMatrix[1][1]*length(modelMatrix[1].xyz)/max(.001,clip.w);
-  float width=profile.x*(1.-.84*t*t)*pixels;
+  // Keep the follicle a little denser and taper the last third to a fine tip.
+  float width=profile.x*(1.-.94*t*t)*pixels;
   float radius=.5*width+.82;
   float fade=(1.-smoothstep(2.2,3.65,length(view.xyz)))*smoothstep(.14,.64,pixels);
   gl_Position=clip;
@@ -142,12 +143,12 @@ vec3 scatter(vec3 l,vec3 v,vec3 t,vec3 dye){
   float tl=dot(t,l);
   float diffuse=sqrt(max(0.,1.-tl*tl));
   float lobe=dot(t,l+v)-.13;
-  return dye*(.20+.80*diffuse)+.026*exp(-13.*lobe*lobe);
+  return dye*(.20+.80*diffuse)+.031*exp(-17.*lobe*lobe);
 }
 void main(){
   float width=coverage.y;
   float a=1.-smoothstep(max(0.,width*.5-.60),width*.5+.78,abs(coverage.x));
-  a*=min(1.,width*.9)*coverage.z;
+  a*=min(1.,width*1.04)*coverage.z;
   vec3 t=normalize(fibre),v=normalize(cameraPosition-worldPos);
   vec3 dye=mix(vec3(.052,.026,.014),vec3(.163,.091,.041),coverage.w);
   float sun=lightAt(worldPos)*texture2D(weather,(worldPos.xz-worldPos.y*vec2(-.52,-1.)/.322)/5600.+.5).r;
@@ -187,7 +188,7 @@ function lashGeometry(){
       const fan=side*(.23+.62*x+(top?.18:.26)*(random()-.5)-.073*tuft)
       roots.push(side,x,row,(top?.24:.34)+.38*random())
       arcs.push(length,(top?1.03:.54)*(.86+.32*random()),.19*(random()-.5),fan)
-      tones.push((top?.097:.064)*(.77+.39*random())*Math.sqrt(growth),.08+.78*random())
+      tones.push((top?.097:.064)*(.77+.39*random())*Math.sqrt(growth),.07+.66*random()+.11*(1.-sweep))
     }
   }
   geo.setAttribute('position',new T.Float32BufferAttribute(vertex,3))

@@ -72,7 +72,16 @@ function bakeSkin(){
       if(length>.8)hair(x,y,1.12+2.3*t+jitter()*1.66,-length,.38+.27*rand())
     }
   }
-  // Seamless 16 mm patch. Pack the surface gradient, pore depth and a
+  // Break up the transition between shaved cheek and fuller beard.
+  // Keep the short, sparse outer hairs clear of the mouth and upper chart.
+  for(const side of [-1,1])for(let j=0;j<740;j++){
+    const x=39+rand()*96
+    const y=.00186*(x-45)**2+6*smooth(68,127,x)+jitter()*13
+    const n=.58+rand()*1.67
+    strand(512+side*x*3.02,228+y*3.15,side*n*(.4+jitter()*1.6),-n*3,
+      .16*jitter(),.12+rand()*.36)
+  }
+  // Seamless 18 mm patch. Pack the surface gradient, pore depth and a
   // slower change in pigmentation into one linearly filtered fetch.
   const relief=new Float32Array(128*128)
   const patch=new Uint8ClampedArray(relief.length*4)
@@ -90,7 +99,20 @@ function bakeSkin(){
     patch[k*4]=128+105*(relief[index(x-1,y)]-relief[index(x+1,y)])
     patch[k*4+1]=128+105*(relief[index(x,y-1)]-relief[index(x,y+1)])
     patch[k*4+2]=152+111*relief[k]
-    patch[k*4+3]=128+55*Math.sin(.147262*x+.8*Math.sin(.19635*y))*Math.sin(.19635*y-.098175*x)+44*jitter()
+    patch[k*4+2]+=12*Math.sin(.147262*x+.8*Math.sin(.19635*y))*Math.sin(.19635*y-.098175*x)
+  }
+  // Alpha holds a tile of shafts and softer groups of neighbouring fibres.
+  // Sample on the cross-lock axis. Slow meandering breaks up parallel lines.
+  const dye=Float32Array.from({length:128},jitter)
+  const tuft=Float32Array.from({length:16},jitter)
+  for(let y=0;y<128;y++)for(let x=0;x<128;x++){
+    const t=y*Math.PI/64
+    const d=x+1.8*Math.sin(t+.098175*x)+.67*Math.sin(2*t+.19635*x)
+    const lo=Math.floor(d),f=d-lo
+    const shaft=(1-f)*dye[lo&127]+f*dye[(lo+1)&127]
+    const v=d/8,a=Math.floor(v),b=v-a
+    const group=(1-b)*tuft[a&15]+b*tuft[(a+1)&15]
+    patch[4*index(x,y)+3]=128+157*shaft+60*group+13*jitter()
   }
   // Broad anatomical fields vary over centimetres, so a small symmetric
   // lookup suffices. Keep expression and left/right variation in the shader.
@@ -106,14 +128,24 @@ function bakeSkin(){
     const forehead=1-smooth(9,30,Math.abs(y-108))
     const flush=.64*cheek+.61*nose+.43*lid+.8*ear
     zones[k]=255*flush
-    zones[k+1]=255*(.56-.105*nose-.044*forehead-.063*lid+.035*cheek)
+    zones[k+1]=255*(.568-.134*nose-.069*forehead-.093*lid+.041*cheek)
     zones[k+2]=255*ridge
     zones[k+3]=255*(1-lid)
+  }
+  // Pack sparse pigmentation below the brow band in the otherwise
+  // unused part of B. The shader offsets the two cheeks independently.
+  for(let j=0;j<156;j++){
+    const x=5+rand()*87,y=55+rand()*15
+    const strength=15+rand()*77
+    for(let a=Math.floor(x)-1;a<=x+1;a++)for(let b=Math.floor(y);b<=y+1;b++){
+      const r=(a-x)**2+2.1*(b-y)**2
+      if(r<1.7)zones[4*(a+128*b)+2]+=strength*(1.-r/1.7)
+    }
   }
   return {fibres,patch,zones}
 }
 
-// Start alongside the first GLB fetch. Transfer the two buffers once, then
+// Start alongside the first GLB fetch. Transfer the buffers once, then
 // retire the worker. A restart reuses the same maps and WebGL textures.
 let pending
 function generate(){
@@ -156,6 +188,43 @@ export function facialMaps(){
 // Sample in the rest frame before the eye and mouth materials. Pores
 // roll out first, then the individual fibres, then the broad undertones.
 export const skinMaterial=`
+// Scalar strand variation comes from the same filtered patch as the pores.
+// Mip choice uses transverse spacing in pixels, not camera distance alone.
+float scalp=0., sheen=0., fuzz=0., transmission=0.;
+vec3 fibreAxis=vec3(0.);
+#ifdef GUEST_GROOM
+float fibrePixel=fwidth(strandFrame.w);
+float profile=length(strandFrame.xyz);
+float range2=dot(vViewPosition,vViewPosition);
+if(profile>.01 && eyeDetail>0. && range2<49.){
+  float female=step(17.,lids.x);
+  float nearField=eyeDetail*(1.-smoothstep(12.,49.,range2));
+  scalp=nearField*smoothstep(.05,.91,profile);
+  fibreAxis=strandFrame.xyz/profile;
+  // Vary colour along the lock much more slowly than across it.
+  float along=dot(faceMM,vec3(.003,.006,.004));
+  float pitch=strandFrame.w;
+  float width=max(fibrePixel,.25*pixelWidth);
+  vec2 uv=vec2(pitch/32.,along);
+  float small=1.-smoothstep(.5,2.,width);
+  float fibre=textureLod(skinPatch,uv,max(0.,log2(3.3*width))).a-.5;
+  float bundle=textureLod(skinPatch,uv*vec2(.317,.52),max(0.,log2(1.2*width))).a-.5;
+  float threads=small*fibre+.31*bundle;
+  vec3 crossFlow=cross(mat3(viewMatrix)*fibreAxis,normal);
+  float silk=scalp*threads;
+  normal=normalize(normal+crossFlow*(.48*silk));
+  float root=1.-smoothstep(.18,.9,profile);
+  vec3 colour=material.diffuseColor;
+  // Limit baked-in hot spots while preserving the original hair pigment.
+  vec3 dye=mix(vec3(.18,.084,.036),vec3(.49,.31,.163),female);
+  colour=mix(colour,dye,.13);
+  colour*=vec3(.90,.865,.82)+vec3(.76,.91,1.02)*threads-.23*root;
+  material.diffuseColor=mix(material.diffuseColor,max(colour,vec3(.002)),scalp);
+  material.roughness=mix(material.roughness,.565-.15*threads,scalp);
+  material.specularColor=mix(material.specularColor,vec3(.019),scalp);
+  sheen=scalp*(.033+.021*female)*(.91+threads);
+}
+#endif
 float tissueWrap=0.;
 if(lipLine.w>0. && oral.x<.5 && faceMM.y>-81. && faceMM.y<150. && faceMM.z>-134. && eyeDetail>0. && dot(vViewPosition,vViewPosition)<32.49){
   vec3 p=faceMM;
@@ -172,38 +241,50 @@ if(lipLine.w>0. && oral.x<.5 && faceMM.y>-81. && faceMM.y<150. && faceMM.z>-134.
   float face=(1.-smoothstep(118.,147.,p.y))*smoothstep(-80.,-53.,v)*
     (1.-smoothstep(110.,135.,-p.z))*(1.-smoothstep(76.,92.,x));
   vec3 base=material.diffuseColor;
-  float skin=detail*face*smoothstep(.047,.21,base.r)*
+  float skin=(1.-scalp)*detail*face*smoothstep(.047,.21,base.r)*
     smoothstep(.008,.095,base.r-base.b);
   float brow=female*smoothstep(73.,79.,p.y)*(1.-smoothstep(92.,98.,p.y))*
     (1.-smoothstep(51.,58.,u));
   float beard=(1.-female)*smoothstep(-71.,-61.,v)*(1.-smoothstep(158.,166.,u))*
     (1.-smoothstep(25.,34.,v-53.*smoothstep(105.,135.,u)));
-  float hair=max(brow,beard)*detail;
+  float hair=max(brow,beard)*detail*(1.-scalp);
   if(skin+hair>.001 && detail>0.){
-    vec4 zone=textureLod(skinRegions,vec2(x/96.,(p.y+88.)/256.),0.);
+    float midFace=1.-smoothstep(7.,20.,abs(p.y-35.));
+    vec2 asym=midFace*vec2(3.9*side+2.*female,2.7*side-2.*female);
+    vec4 zone=textureLod(skinRegions,(vec2(x,p.y+88.)+asym)/vec2(96.,256.),0.);
+    float ridge=zone.b*smoothstep(55.,69.,p.y);
     float flush=zone.r;
     float rough=zone.g;
     // Suppress split tangent highlights along the scanned brow ridge.
-    normal=normalize(mix(normal,normalize(vNormal),detail*.62*zone.b));
+    normal=normalize(mix(normal,normalize(vNormal),detail*.68*ridge));
     float forehead=1.-smoothstep(9.,30.,abs(p.y-108.));
-    vec3 shade=vec3(1.)+vec3(.049,-.077,-.048)*flush+vec3(.003,.012,.033)*forehead;
+    vec3 shade=vec3(1.)+vec3(.058,-.108,-.085)*flush+vec3(.003,.012,.033)*forehead;
     vec2 slope=vec2(0.);
     float closeUp=1.-smoothstep(.47,1.6,pixelWidth);
     if(closeUp>.0 && skin>.0){
-      vec2 uv=vec2(arc*.92+v*.21,v-arc*.18)/16.;
-      vec4 grain=textureLod(skinPatch,uv,max(0.,log2(5.1*pixelWidth)));
-      vec2 speck=grain.ba-vec2(.51,.5);
+      vec2 uv=vec2(arc*.92+v*.21,v-arc*.18)/18.;
+      uv+=.071*sin(vec2(v,arc)*.13);
+      vec4 grain=textureLod(skinPatch,uv,max(0.,log2(4.2*pixelWidth)));
+      vec2 speck=vec2(grain.b-.54,grain.g-grain.r);
       float fine=closeUp*(.34+.66*zone.a);
-      slope=(grain.rg-.502)*(.38+.26*flush)*fine;
-      shade+=fine*(speck.x*.128+speck.y*vec3(.057,.085,.092));
-      rough+=fine*(speck.y*.12-speck.x*.081);
+      slope=(grain.rg-.502)*(.54+.36*flush)*fine;
+      shade+=fine*(speck.x*.25+speck.y*vec3(.04,.074,.103));
+      float pigment=midFace*zone.b*(1.-smoothstep(.62,1.54,pixelWidth));
+      shade-=pigment*vec3(.31,.41,.48);
+      rough+=fine*(speck.y*.16-speck.x*.13);
+      float smile=max(0.,expression.x+.4*muscles.y);
+      float fold=u+.53*p.y-35.;
+      float furrow=(1.-smoothstep(1.,8.,abs(fold)))*smoothstep(-8.,6.,p.y)*
+        (1.-smoothstep(15.,29.,p.y))*(.18+.67*smile);
+      slope.x+=fine*side*fold*furrow*.045;
+      shade*=1.-.091*furrow;
       // A raised brow compresses skin above it, a smile creases the
       // outer eye. Fade as the lines become smaller than a pixel.
-      float browLift=max(0.,expression.y+side*muscles.x*.51);
+      float browLift=(.15-.091*female)+max(0.,expression.y+side*muscles.x*.51);
       float lines=forehead*(1.-smoothstep(49.,87.,x))*browLift;
       float crows=smoothstep(47.,57.,x)*(1.-smoothstep(55.,72.,x))*
-        (1.-smoothstep(4.,16.,abs(p.y-63.)))*max(0.,muscles.y);
-      float line=sin(.96*p.y+.003*x*x+grain.a*.38);
+        (1.-smoothstep(4.,16.,abs(p.y-63.)))*(.15+max(0.,muscles.y+.29*blink));
+      float line=sin(.96*p.y+.003*x*x+grain.b*.38);
       float fan=sin(1.87*p.y+.028*(x-48.)*(p.y-62.));
       slope.y+=fine*(.065*line*lines+.112*fan*crows);
       vec2 r=vec2(line*line,fan*fan);
@@ -213,7 +294,11 @@ if(lipLine.w>0. && oral.x<.5 && faceMM.y>-81. && faceMM.y<150. && faceMM.z>-134.
     material.diffuseColor*=mix(vec3(1.),shade,skin);
     material.specularColor=mix(material.specularColor,vec3(.031,.029,.028),skin*.8);
     material.roughness=mix(material.roughness,clamp(rough,.39,.72),skin*.68);
-    tissueWrap=skin*(.57+.39*flush)*zone.a;
+    float lip=(1.-smoothstep(4.,11.,abs(v)))*(1.-smoothstep(25.,38.,u));
+    float ear=smoothstep(72.,85.,x)*smoothstep(0.,26.,p.y);
+    transmission=min(1.,.14+.33*flush+.6*lip+.69*ear);
+    fuzz=zone.a*(1.-lip)*(.44+.5*smoothstep(24.,64.,x));
+    tissueWrap=skin*(.69+.31*flush)*zone.a;
     if(hair>0.){
       vec2 uv=mix(vec2(512.+arc*3.02,228.+v*3.15),
         vec2(512.+arc*5.25,413.+(p.y-86.)*6.),female)/vec2(1024.,512.);
@@ -226,30 +311,85 @@ if(lipLine.w>0. && oral.x<.5 && faceMM.y>-81. && faceMM.y<150. && faceMM.z>-134.
       float glint=hair*strand.y;
       vec3 tint=mix(vec3(.083,.042,.018),vec3(.092,.044,.018),female);
       vec3 coat=material.diffuseColor;
-      coat+=female*roots*hair*vec3(.067,.041,.023);
+      coat+=female*roots*hair*vec3(.061,.04,.022);
       material.diffuseColor=mix(coat,tint,min(1.,fibre*mix(1.04,1.16,female)))*occlusion+
-        vec3(.32,.19,.083)*glint;
+        vec3(.29,.174,.08)*glint;
       material.specularColor=mix(material.specularColor,vec3(.024+.085*glint),fibre);
       material.roughness=mix(material.roughness,.54-.22*glint,fibre);
       slope+=vec2(side*(1.-female),female)*.37*(glint-.31*fibre);
       tissueWrap*=1.-fibre;
+      if(fibre>.003){
+        vec3 growth=mix(vec3(side*(.46-.004*u),-1.,-.28),vec3(side,.27-.012*u,0.),female);
+        fibreAxis=normalize(headAxes*growth);
+        sheen=fibre*(.014+.046*strand.g);
+      }
     }
     vec3 tangent=vec3(slope.x,slope.y,-side*slope.x*smoothstep(49.,87.,x));
     vec3 bump=mat3(viewMatrix)*(headAxes*tangent);
     normal=normalize(normal+skin*(bump-normal*dot(bump,normal)));
   }
 }
+// Neck and hands share the pore texture. Use the authored knuckle and
+// cuticle normals as the base, without applying flesh tones to a cuff.
+#ifdef GUEST_GROOM
+if(eyeDetail>0. && range2<20. && (strandFrame.w<-.1 ||
+    (faceMM.y< -52. && faceMM.y> -173. && abs(faceMM.x)<85. && faceMM.z> -192.))){
+  vec3 base=material.diffuseColor;
+  float bare=smoothstep(.06,.22,base.r)*smoothstep(.032,.14,base.r-base.b)*
+    smoothstep(.005,.09,base.r-base.g);
+  float hand=clamp(-strandFrame.w,0.,1.);
+  float neck=(1.-smoothstep(53.,83.,abs(faceMM.x)))*smoothstep(-164.,-112.,faceMM.y)*
+    smoothstep(52.,80.,-faceMM.y)*smoothstep(-192.,-137.,faceMM.z);
+  float cover=max(hand,neck)*bare*(1.-smoothstep(4.,20.,range2))*(1.-scalp);
+  if(cover>.001){
+    vec2 uv=vec2(faceMM.x+.56*faceMM.z,faceMM.y-.42*faceMM.z)/18.;
+    vec4 grain=textureLod(skinPatch,uv,max(0.,log2(6.*pixelWidth)));
+    float pore=grain.b-.54;
+    material.diffuseColor*=1.+cover*(vec3(.049,-.037,-.013)+.156*pore);
+    material.roughness=mix(material.roughness,.566-.095*pore,cover*.68);
+    material.specularColor=mix(material.specularColor,vec3(.029),.75*cover);
+    #ifdef USE_NORMALMAP_TANGENTSPACE
+      normal=normalize(normal+cover*.34*(tbn*vec3(grain.rg-.502,0.)));
+    #endif
+    tissueWrap+=.58*cover;
+    fuzz+=.58*cover;
+    transmission+=.24*hand;
+  }
+}
+#endif
 `
 
-// The two incident radiances already include local attenuation and solar
-// visibility. Redistribute a little diffuse energy across the terminator.
+// Evaluate against the existing shadowed sky and the actor's local key.
+// The warm component has a wider diffusion profile than blue. Transmission
+// is restricted to thin tissue and disappears without an incident light.
 export const skinWrap=`
 if(tissueWrap>0.){
   vec3 n=normal*mat3(viewMatrix);
-  float key=dot(n,actorDirection),sun=dot(n,solar);
-  vec3 fill=actorRadiance*max(0.,1.-abs(key)*2.2)+
-            directLight.color*max(0.,1.-abs(sun)*2.2);
-  reflectedLight.directDiffuse+=tissueWrap*material.diffuseColor*
-    vec3(.035,.016,.008)*(fill-.24*reflectedLight.directDiffuse);
+  vec2 mu=vec2(dot(n,actorDirection),dot(n,solar));
+  vec2 band=max(vec2(0.),1.-abs(mu)*1.84);
+  vec3 fill=actorRadiance*band.x*band.x+directLight.color*band.y*band.y;
+  vec2 rim=max(-mu,vec2(0.));
+  vec3 backlight=actorRadiance*rim.x+directLight.color*rim.y;
+  vec3 scatter=fill*vec3(.062,.029,.015)+backlight*transmission*vec3(.082,.018,.009);
+  float nv=1.-clamp(dot(normal,geometryViewDir),0.,1.);
+  vec3 velvet=(actorAmbient+fill)*(.041*nv*nv*nv*fuzz);
+  reflectedLight.directDiffuse+=tissueWrap*(material.diffuseColor*scatter-
+    .026*reflectedLight.directDiffuse+velvet);
+}
+if(sheen>0.){
+  // Shifted longitudinal reflection on a curved fibre. The secondary
+  // wider, pigmented lobe simulates light passing through the hair shaft.
+  vec3 axis=fibreAxis;
+  vec2 tl=vec2(dot(axis,actorDirection),dot(axis,solar));
+  float tv=dot(mat3(viewMatrix)*axis,geometryViewDir);
+  vec2 h=tl+tv;
+  vec2 primary=h-.115, secondary=h+.29;
+  vec2 white=exp2(-15.*primary*primary);
+  vec2 tint=exp2(-5.*secondary*secondary);
+  vec3 n=normal*mat3(viewMatrix);
+  vec2 weight=clamp(.21+.79*vec2(dot(n,actorDirection),dot(n,solar)),0.,1.)*sheen;
+  vec3 key=weight.x*actorRadiance, sky=weight.y*directLight.color;
+  reflectedLight.directSpecular+=key*white.x+sky*white.y+
+    1.65*material.diffuseColor*(key*tint.x+sky*tint.y);
 }
 `

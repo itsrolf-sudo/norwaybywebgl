@@ -305,9 +305,32 @@ if(scenario.hair){
  for(const g of guests.slice(0,2)){
    const {locks}=g.hair,m=g.mesh,{position,skinWeight,skinIndex}=g.high.attributes
    assert.equal(locks.length,g.i?10:5)
+   // Both draw LODs share the same two alignment lanes. The hand tag is
+   // disjoint from the welded scalp field and never extends into the eyes.
+   const {scanPosition,scanNormal,normal}=g.high.attributes
+   assert.equal(scanPosition.data,position.data)
+   assert.equal(scanNormal.data,normal.data)
+   assert.equal(g.low.attributes.scanPosition,scanPosition)
+   assert.equal(g.low.attributes.scanNormal,scanNormal)
+   const base=new T.Vector3()
+   let scalp=0,hands=0
+   for(let k=0;k<m.userData.mouth.ids.x;k++){
+     const u=scanPosition.getW(k)
+     if(u===1){
+       hands++
+       assert(m.skeleton.bones[skinIndex.getX(k)].name.includes('Hand'))
+     }
+     if(u<=1 || (Math.round(scanNormal.getW(k)*32767)&65535)<4096)continue
+     scalp++
+     base.fromBufferAttribute(position,k).multiply(m.scale).add(m.position)
+     const depth=base.z-mouthDepth[g.i],height=base.y-mouthHeight[g.i]
+     assert(abs(base.x)>.052 || height>.104 || depth<-.13,'Scalp mask on face')
+     assert(height>-.08,'Scalp mask on clothes')
+   }
+   assert(scalp>2000 && hands>500)
    assert.equal(g.low.attributes.skinWeight,skinWeight)
    assert.equal(g.depthMesh.attributes.skinIndex,skinIndex)
-   const moving=[],tips=[],base=new T.Vector3(),posed=new T.Vector3()
+   const moving=[],tips=[],posed=new T.Vector3()
    const bind=m.skeleton.boneInverses[m.skeleton.bones.indexOf(g.head)].clone().multiply(m.bindMatrix)
    const first=m.skeleton.bones.indexOf(locks[0].bone)
    for(let k=0;k<position.count;k++){
@@ -537,6 +560,30 @@ if(scenario.seats){
        assertGuestPose(g)
        g.body.updateWorldMatrix(true,true)
        if(g.settle>=.4 && k%4===0)checkLap(g)
+       if(k%8===0){
+         // Confirm every omitted vertex really lies below the camera.
+         // Changing views must restore the complete range, including lips.
+         m.updateMatrixWorld()
+         m.skeleton.update()
+         const view=new T.OrthographicCamera(-.3,.3,.19,-.19,.01,6)
+         view.position.copy(g.head.getWorldPosition(v)).add(new T.Vector3(0,.08,.55))
+         view.updateMatrixWorld()
+         const {drawRange,index}=g.high, end=drawRange.count
+         m.onBeforeRender(null,null,view,g.high)
+         if(g.settle===1)assert(drawRange.start>0)
+         assert.equal(drawRange.start+drawRange.count,end)
+         for(let n=0;n<drawRange.start;n++){
+           m.getVertexPosition(index.getX(n),v).applyMatrix4(m.matrixWorld)
+           assert(v.y<view.position.y+view.bottom,'Visible skin culled')
+         }
+         m.onAfterRender()
+         view.bottom=-4
+         view.updateProjectionMatrix()
+         m.onBeforeRender(null,null,view,g.high)
+         assert.equal(drawRange.start,0)
+         assert.equal(drawRange.count,end)
+         m.onAfterRender()
+       }
        m.updateMatrixWorld()
        frame.multiplyMatrices(toCabin,m.matrixWorld)
        for(const id of ids){

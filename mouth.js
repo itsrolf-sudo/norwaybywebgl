@@ -9,6 +9,85 @@ function bytes(encoded){
   return data
 }
 
+// Keep off-camera boots and trousers out of a close-up without a second
+// draw call. Partition once, using the old index array as scratch. Preserve
+// the order within each set, including the appended oral draw range.
+function lowerBodyRange(mesh,indices,scratch){
+  if(scratch.BYTES_PER_ELEMENT!==4 || !mesh.bindMatrix.equals(new T.Matrix4()) || mesh.bindMode!==T.AttachedBindMode)return
+  const {position,skinWeight,skinIndex}=mesh.geometry.attributes
+  const shin=(.74-mesh.position.y)/mesh.scale.y, waist=(1.32-mesh.position.y)/mesh.scale.y
+  const center=-mesh.position.x/mesh.scale.x, halfWidth=.259/mesh.scale.x
+  const groups=[new Map(),new Map()]
+  // Classify in the retired index storage before sorting the new stream.
+  const group=new Uint8Array(scratch.buffer,scratch.byteOffset,position.count)
+  for(let id=0;id<position.count;id++){
+    const x=position.getX(id),y=position.getY(id),z=position.getZ(id)
+    group[id]=y<shin?0:y<waist && Math.abs(x-center)<halfWidth?1:2
+    if(group[id]===2)continue
+    const bounds=groups[group[id]]
+    for(let j=0;j<4;j++){
+      if(!skinWeight.getComponent(id,j))continue
+      const joint=skinIndex.getComponent(id,j)
+      let box=bounds.get(joint)
+      if(!box){
+        box={offset:joint*16,x,y,z,right:x,top:y,front:z}
+        bounds.set(joint,box)
+      }
+      box.x=Math.min(box.x,x);box.right=Math.max(box.right,x)
+      box.y=Math.min(box.y,y);box.top=Math.max(box.top,y)
+      box.z=Math.min(box.z,z);box.front=Math.max(box.front,z)
+    }
+  }
+  // Tag the first index of each triangle in its two unused high bits.
+  // A boundary face can only be removed with the higher of its regions.
+  const end=scratch.length
+  let legs=0,body=0
+  for(let k=0;k<end;k+=3){
+    const region=Math.max(group[indices[k]],group[indices[k+1]],group[indices[k+2]])
+    indices[k]|=region<<30
+    if(region===0)legs+=3
+    if(region<2)body+=3
+  }
+  const cursor=[0,legs,body]
+  for(let k=0;k<end;k+=3){
+    const region=indices[k]>>>30,offset=cursor[region]
+    scratch[offset]=indices[k]&0x3fffffff
+    scratch[offset+1]=indices[k+1]
+    scratch[offset+2]=indices[k+2]
+    cursor[region]+=3
+  }
+  indices.set(scratch)
+  const boxes=groups.map(map=>Array.from(map.values()))
+  const clip=new T.Matrix4(),high=mesh.geometry
+  // A skinned vertex is a convex combination of its joint transforms.
+  // Cull only when ALL contributing joint boxes are below the same plane.
+  // Use the actual render camera, including mirrors. Depth LODs are separate.
+  mesh.onBeforeRender=(_,scene,camera,geometry)=>{
+    if(geometry!==high)return
+    const e=clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).elements
+    const x=e[1]+e[3],y=e[5]+e[7],z=e[9]+e[11],w=e[13]+e[15]
+    const m=mesh.skeleton.boneMatrices
+    let count=0
+    batches: for(let batch=0;batch<2;batch++){
+      const rows=boxes[batch]
+      for(let j=0;j<rows.length;j++){
+        const box=rows[j],k=box.offset
+        const a=x*m[k]+y*m[k+1]+z*m[k+2]
+        const b=x*m[k+4]+y*m[k+5]+z*m[k+6]
+        const c=x*m[k+8]+y*m[k+9]+z*m[k+10]
+        const d=x*m[k+12]+y*m[k+13]+z*m[k+14]+w
+        if(d+a*(a>0?box.right:box.x)+b*(b>0?box.top:box.y)+c*(c>0?box.front:box.z)>=-.01)break batches
+      }
+      count=batch?body:legs
+    }
+    if(count)high.setDrawRange(count,high.drawRange.count-count)
+  }
+  mesh.onAfterRender=()=>{
+    const {start,count}=high.drawRange
+    if(start)high.setDrawRange(0,start+count)
+  }
+}
+
 // Append the precomputed split lip seam and recessed anatomy once, before
 // uploading the GLB. Shadow and distance LODs retain their original indices
 // and share these attributes. All surfaces use one skinned draw call.
@@ -30,6 +109,13 @@ export function openLips(mesh,i){
       : new T.BufferAttribute(data,attr.itemSize,attr.normalized)
     geometry.setAttribute(name,dst)
   }
+  // Bind after extending the interleaved streams so the hair, hand and
+  // speech layers all reference the same buffers, including distance LODs.
+  const {position,normal}=attrs
+  if(position.data?.stride===4 && normal.data?.stride===4){
+    geometry.setAttribute('scanPosition',new T.InterleavedBufferAttribute(position.data,4,0))
+    geometry.setAttribute('scanNormal',new T.InterleavedBufferAttribute(normal.data,4,0,true))
+  }
   const original=geometry.index.array
   const all=new Uint32Array(original.length+size)
   all.set(original)
@@ -40,6 +126,7 @@ export function openLips(mesh,i){
     all[k+2]=changes[j+3]
   }
   MeshoptDecoder.decodeIndexBuffer(new Uint8Array(all.buffer,original.byteLength),size,4,bytes(indices))
+  lowerBodyRange(mesh,all,original)
   geometry.setIndex(new T.BufferAttribute(all,1))
   geometry.setDrawRange(0,baseCount)
   mesh.userData.mouth={geometry,baseCount,line:new T.Vector4(...line),ids:new T.Vector2(first,start),
@@ -151,7 +238,12 @@ if(id>2.5){
   // both with the same muscle weights as chewing, sipping and speech.
   float fold=front*(1.-smoothstep(.002,.012,abs(x-.033+.43*q.y)))*
     smoothstep(-.002,.011,q.y)*(1.-smoothstep(.02,.034,q.y));
-  shift.z-=fold*(.00063*smile+.00035*lift+.00025*stretch);
+  float tension=.00071*smile+.00041*lift+.00026*stretch;
+  shift.z-=fold*tension;
+  // Roll the normal with the cheek as the fold compresses. Hold the
+  // paired lip border still so its two sides meet cleanly on closure.
+  float rollOff=fold*clamp((x-.033+.43*q.y)*160.,-1.,1.)*tension*126.;
+  objectNormal.xy-=vec2(side,.43)*rollOff*(1.-closure);
   shift.x+=side*(.00077*masseter*detail*(muscles.w+full)+.00049*cheek*front*full);
   float roll=1.-smoothstep(.0,.007,abs(edge-.004));
   shift.z+=front*lip*(.00445*roundLip-.0011*stretch+.00075*press+.0008*roll
