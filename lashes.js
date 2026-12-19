@@ -18,7 +18,10 @@ export const lidContour=`
     seam+=.92*x*x*arch-.26*arch;
     // Inner and outer corners stay attached while the lids sweep.
     rest+=arch*(.26*side*muscles.x-.38*x-.31*smoothstep(.3,.93,-x));
-    closeLid+=arch*(1.-blink)*side*.021*muscles.x;
+    // AU6 raises the lower margin on the more active side of a smile.
+    float cheek=clamp(muscles.y+.34*side*nuance.x,0.,1.);
+    rest+=arch*(1.-blink)*(.24+.28*x)*cheek;
+    closeLid+=arch*(1.-blink)*(side*.032*muscles.x+.072*cheek);
     // Shift the peak of the upper lid toward the rotating cornea.
     rest+=arch*(1.-blink)*(.52*x*side*clamp(190.*gaze.x,-1.,1.)
       +.41*muscles.y-.22*muscles.w);
@@ -68,7 +71,12 @@ export const lidSkin=`
       faceDelta.x-=pinch*sign(q.x)*.00159;
       faceDelta.y-=pinch*.00074;
       faceDelta.z+=pinch*.00063;
-      float lower=mask*(1.-smoothstep(4.,14.,abs(eye.y+9.)));
+      float lower=mask*(1.-smoothstep(4.,16.,abs(eye.y+9.)));
+      // A little orbital compression below the closing lid. Carry cheek
+      // volume out towards the temple without displacing either canthus.
+      float squeeze=lower*(.00039*shut+.00047*muscles.y)*outside;
+      faceDelta.z+=squeeze;
+      faceDelta.y+=squeeze*.75;
       faceDelta.y+=lower*(.00139*muscles.y+.00051*sign(q.x)*nuance.x);
       faceDelta.z+=lower*.00067*muscles.y;
     }else{
@@ -97,7 +105,7 @@ void main(){
   // scanned surface, above/below the seam even on a completely closed eye.
   float y=(top?upper:lower)+row*follicle.w;
   vec2 uv=vec2((side<0.?0.:96.)+47.5*(1.+x),2.*(y+8.));
-  float z=-31.875*texture2D(surface,(uv+.5)/vec2(192.,37.)).r;
+  float z=(lids.x>17.?0.:-12.)-31.875*texture2D(surface,(uv+.5)/vec2(192.,37.)).r;
   vec2 socket=side<0.?sockets.xy:sockets.zw;
   vec3 faceMM=vec3(socket+vec2(x*side*lids.x,y),z);
   vec3 q=faceMM*.001, faceDelta=vec3(0.);
@@ -109,7 +117,7 @@ void main(){
   // Constant arc length through closure. Blink inertia changes curvature
   // at the tips only. The lower fan turns down and clears the upper row.
   float closure=clamp(closeLid,-.18,1.);
-  float pitch=(top?.054-.72*closure:-.32-.55*closure)+shape.z;
+  float pitch=(top?.056-.69*closure:-.33-.65*closure)+shape.z;
   float curl=row*shape.y*(1.-.17*closure)+lag*(top?.095:.036);
   float halfArc=.5*curl*t;
   float reach=shape.x*t*(1.-halfArc*halfArc*(.166667-.008333*halfArc*halfArc));
@@ -129,9 +137,14 @@ void main(){
   // optical density under minification instead of alpha testing thin tips.
   float pixels=.5*res.y*projectionMatrix[1][1]*length(modelMatrix[1].xyz)/max(.001,clip.w);
   // Keep the follicle a little denser and taper the last third to a fine tip.
-  float width=profile.x*(1.-.94*t*t)*pixels;
+  // At gameplay distance several roots share one pixel. Integrate a
+  // little more density at their base without thickening the tips.
+  float bundle=(1.-smoothstep(1.3,6.,pixels))*(1.-t);
+  float width=profile.x*(1.-.94*t*t)*pixels*(1.+(top?.74:.32)*bundle);
   float radius=.5*width+.82;
-  float fade=(1.-smoothstep(2.2,3.65,length(view.xyz)))*smoothstep(.14,.64,pixels);
+  float metres=length(view.xyz);
+  float fade=lids.x>17. ? (1.-smoothstep(2.2,3.65,metres))*smoothstep(.14,.64,pixels)
+                        : (1.-smoothstep(1.38,2.50,metres))*smoothstep(.22,.82,pixels);
   gl_Position=clip;
   gl_Position.xy+=across*position.y*radius*2.*clip.w/res;
   coverage=vec4(position.y*radius,width,fade*(1.-smoothstep(.82,1.,t)),profile.y);
@@ -154,7 +167,7 @@ void main(){
   float a=1.-smoothstep(max(0.,width*.5-.60),width*.5+.78,abs(coverage.x));
   a*=min(1.,width*1.04)*coverage.z;
   vec3 t=normalize(fibre),v=normalize(cameraPosition-worldPos);
-  vec3 dye=mix(vec3(.052,.026,.014),vec3(.163,.091,.041),coverage.w);
+  vec3 dye=mix(vec3(.042,.020,.010),vec3(.155,.086,.040),coverage.w);
   float sun=lightAt(worldPos)*texture2D(weather,(worldPos.xz-worldPos.y*vec2(-.52,-1.)/.322)/5600.+.5).r;
   vec3 light=actorAmbient*dye+actorRadiance*scatter(actorDirection,v,t,dye)
      +sunTint*vec3(7.85,8.58,8.39)*sun*scatter(solar,v,t,dye);
@@ -166,20 +179,21 @@ void main(){
 
 // Both eyes share a single instanced strip. No extra skinning pass, physics
 // loop or shadow caster. Roots follow the face's existing contact shading.
-function lashGeometry(){
+function lashGeometry(female){
+  const segments=female?5:4
   const geo=new T.InstancedBufferGeometry()
   const vertex=[],index=[],roots=[],arcs=[],tones=[]
-  for(let i=0;i<=5;i++){
-    vertex.push(i/5,-1,0,i/5,1,0)
+  for(let i=0;i<=segments;i++){
+    vertex.push(i/segments,-1,0,i/segments,1,0)
     const k=2*i
     if(i)index.push(k-2,k-1,k,k,k-1,k+1)
   }
   // Keep the follicle pattern stable across sessions and independent of
   // the RNG used for blinks, navigation and dinner.
-  let seed=67781
+  let seed=female?67781:13839
   const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
   for(const side of [-1,1])for(const row of [1,-1]){
-    const top=row>0,count=top?96:48
+    const top=row>0,count=top?(female?112:76):(female?52:36)
     for(let i=0;i<count;i++){
       // Loosely group neighbours into little fans, with sparse fine
       // regrowth between the mature strands, especially on the lower lid.
@@ -188,11 +202,14 @@ function lashGeometry(){
       const x=-.84+1.79*u
       const sweep=Math.sin(Math.PI*u)
       const growth=random()<(top?.14:.26)?.52+.28*random():.82+.32*random()
-      const length=(top?10.65:5.3)*(.35+.67*sweep+.15*x)*growth
-      const fan=side*(.23+.62*x+(top?.18:.26)*(random()-.5)-.073*tuft)
-      roots.push(side,x,row,(top?.24:.34)+.38*random())
-      arcs.push(length,(top?1.03:.54)*(.86+.32*random()),.19*(random()-.5),fan)
-      tones.push((top?.097:.064)*(.77+.39*random())*Math.sqrt(growth),.07+.66*random()+.11*(1.-sweep))
+      const length=(top?(female?10.7:7.1):(female?5.3:3.8))*(.35+.67*sweep+.15*x)*growth
+      const fan=side*(.20+.67*x+(top?.24:.31)*(random()-.5)-.088*tuft)
+      const offset=random()
+      const curl=top?(female?1.12:.79):.49
+      const width=top?(female?.104:.088):(female?.064:.058)
+      roots.push(side,x,row,(top?.24:.29)+.44*offset)
+      arcs.push(length,curl*(.85+.29*random()+.11*tuft),.18*(random()-.5)+row*(offset-.5)*.10,fan)
+      tones.push(width*(.78+.37*random())*Math.sqrt(growth),.04+.58*random()+.13*(1.-sweep)+(top?0:.21))
     }
   }
   geo.setAttribute('position',new T.Float32BufferAttribute(vertex,3))
@@ -207,7 +224,8 @@ function lashGeometry(){
 
 export function attachLashes(mesh,head,origin,sockets,lids,U){
   const data=mesh.userData,light=mesh.material.userData.incident
-  const surface=new T.DataTexture(Uint8Array.from(atob(lidDepth),c=>c.charCodeAt(0)),192,37,T.RedFormat)
+  const female=lids.x>17
+  const surface=new T.DataTexture(Uint8Array.from(atob(lidDepth[+female]),c=>c.charCodeAt(0)),192,37,T.RedFormat)
   surface.magFilter=surface.minFilter=T.LinearFilter
   surface.needsUpdate=true
   const {res,solar,sunTint,weather,smat,priorMatrix,shadowPair,shadowTex}=U
@@ -223,7 +241,7 @@ export function attachLashes(mesh,head,origin,sockets,lids,U){
     vertexShader:strandVertex,fragmentShader:strandFragment,
     transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true
   })
-  const lashes=data.lashes=new T.Mesh(lashGeometry(),material)
+  const lashes=data.lashes=new T.Mesh(lashGeometry(female),material)
   lashes.name='Eyelashes'
   // Scan millimetres -> mesh bind pose -> Head. The baked patches are
   // entirely head weighted, including the skin along the lower waterline.

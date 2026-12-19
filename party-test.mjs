@@ -432,8 +432,8 @@ if(scenario.hair){
      }
      if(y>6 && y<19 && Math.abs(x)<30)upperLip++
    }
+   assert(left>65 && right>65)
    if(g.i){
-     assert(left>65 && right>65)
      for(const k of [1,6,10])assert(active.has('Hair_'+k),'Missing lock '+k)
    }else assert(upperLip>65)
    const preview=new T.PerspectiveCamera(48,1.7,.055,60)
@@ -1174,31 +1174,35 @@ if(scenario.social){
  return
 }
 if(scenario.eyes){
- const data=guests[1].mesh.userData, lashes=data.lashes
- assert(!guests[0].mesh.userData.lashes && !guests[2].mesh.userData.lashes)
- assert.equal(lashes.parent,guests[1].head)
- const {geometry,material}=lashes, uniforms=material.uniforms
- assert(material.depthTest && !material.depthWrite && material.forceSinglePass)
- assert.equal(geometry.instanceCount,288)
- assert.equal(geometry.index.count,30)
- assert(!uniforms.surface.value.image.data.includes(255))
- for(const name of ['gaze','blink','lidFollow','expression','convergence'])assert.equal(uniforms[name],data[name])
- assert.equal(uniforms.muscles.value,data.muscles)
- assert(material.vertexShader.includes(lidContour) && material.vertexShader.includes(lidSkin))
- const {follicle,shape,profile}=geometry.attributes
- for(const side of [-1,1])for(const row of [-1,1]){
-   let total=0,prior=-1
-   for(let k=0;k<geometry.instanceCount;k++){
-     if(follicle.getX(k)!==side || follicle.getZ(k)!==row)continue
-     const x=follicle.getY(k)
-     assert(x>prior && x<.96 && follicle.getW(k)>.2)
-     assert(shape.getX(k)>0 && shape.getX(k)<(row>0?13:7))
-     assert(profile.getX(k)>.02 && profile.getX(k)<.13)
-     prior=x
-     total++
+ assert(!guests[2].mesh.userData.lashes)
+ for(const g of guests.slice(0,2)){
+   const data=g.mesh.userData, lashes=data.lashes
+   assert.equal(lashes.parent,g.head)
+   const {geometry,material}=lashes, uniforms=material.uniforms
+   assert(material.depthTest && !material.depthWrite && material.forceSinglePass)
+   assert.equal(geometry.instanceCount,g.i?328:224)
+   assert.equal(geometry.index.count,g.i?30:24)
+   assert.equal(uniforms.surface.value.image.data.length,192*37)
+   assert(!uniforms.surface.value.image.data.includes(255))
+   for(const name of ['gaze','blink','lidFollow','expression','convergence'])assert.equal(uniforms[name],data[name])
+   assert.equal(uniforms.muscles.value,data.muscles)
+   assert(material.vertexShader.includes(lidContour) && material.vertexShader.includes(lidSkin))
+   const {follicle,shape,profile}=geometry.attributes
+   for(const side of [-1,1])for(const row of [-1,1]){
+     let total=0,prior=-1
+     for(let k=0;k<geometry.instanceCount;k++){
+       if(follicle.getX(k)!==side || follicle.getZ(k)!==row)continue
+       const x=follicle.getY(k)
+       assert(x>prior && x<.96 && follicle.getW(k)>.2)
+       assert(shape.getX(k)>0 && shape.getX(k)<(row>0?(g.i?13:9):(g.i?7:5)))
+       assert(profile.getX(k)>.02 && profile.getX(k)<.13)
+       prior=x
+       total++
+     }
+     assert.equal(total,row>0?(g.i?112:76):(g.i?52:36))
    }
-   assert.equal(total,row>0?96:48)
  }
+ const data=guests[1].mesh.userData, lashes=data.lashes, uniforms=lashes.material.uniforms
  let closing=false,opening=false
  // Close detail is a single mipmapped resource, shared across both
  // adults and reused after a reset. The two vessel patterns differ.
@@ -1240,7 +1244,7 @@ if(scenario.eyes){
  assert(patch.image.data.some((b,k)=>k%4===1 && b>162))
  // Use the real head bind transforms and clips, with all actors forced into
  // the frustum to check the two floors in one simulation.
- camera.position.copy(world(-4.86,1.5,-2))
+ camera.position.copy(world(-6.95,1.5,-3.25))
  television.position=world(.05,4.53,-7.562)
  frustum.intersectsSphere=()=>true
  const player=point(10,3), firstBlinks=new Set(), maxima=[0,0,0]
@@ -1270,7 +1274,8 @@ if(scenario.eyes){
        const ordinary=mesh.matrixWorld.clone().multiply(local)
        assert(ordinary.elements.every((v,k)=>Math.abs(v-m.elements[k])<1e-6))
      }
-     if(g.i===1){
+     if(g.i<2){
+       const lashes=u.lashes,uniforms=lashes.material.uniforms
        assert(lashes.visible)
        closing ||= uniforms.lag.value>.12
        opening ||= uniforms.lag.value<-.08
@@ -1278,7 +1283,7 @@ if(scenario.eyes){
        // The bind-space centre of the lash patches must follow the
        // animated face through head turns, even with the model scaled.
        lashes.updateWorldMatrix(true,false)
-       const root=new T.Vector3(.3,66.85,-13.3).applyMatrix4(lashes.matrixWorld)
+       const root=(g.i?new T.Vector3(.3,66.85,-13.3):new T.Vector3(-.2,68.25,-24)).applyMatrix4(lashes.matrixWorld)
        assert(root.distanceTo(g.eyePosition)<.00001)
      }
      assert(abs(u.headAxes.determinant()-1)<.0001)
@@ -1363,9 +1368,17 @@ if(scenario.eyes){
      assert(abs(lidFollow.value-gaze.value.y)<.0002)
    }
    // No hidden facial work or stale lid offsets on returning to view.
+   // At three metres the shorter male lashes have faded completely.
+   // Test the actual render distance independently of facial animation LOD.
+   const nearCamera=camera.position.clone()
+   camera.position.copy(g.eyePosition)
+   camera.position.z+=3
+   expressionPose(g,dt,3)
+   assert.equal(g.mesh.userData.lashes.visible,!!g.i)
+   camera.position.copy(nearCamera)
    const prior=lidFollow.value
    expressionPose(g,dt,12)
-   if(g.i===1)assert(!lashes.visible && !uniforms.lag.value)
+   if(g.i<2)assert(!g.mesh.userData.lashes.visible && !g.mesh.userData.lashes.material.uniforms.lag.value)
    assert.equal(lidFollow.value,prior)
    expressionPose(g,dt,4.5)
    assert.equal(lidFollow.value,gaze.value.y)

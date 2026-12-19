@@ -31,9 +31,9 @@ function fibreSeeds(mesh,origin,female) {
     const area=.5*scratch.crossVectors(b,c).length()
     if(area<.003)continue
     // Stochastic rounding preserves area density across triangle sizes.
-    const row=female && a.y>68 && a.y<101 && a.z> -47 && Math.abs(a.x)<66
+    const row=a.y>68 && a.y<101 && a.z> -47 && Math.abs(a.x)<66
     const upper=!female && Math.abs(a.x)<41 && a.y> -16 && a.y<27
-    const density=row ? .79 : upper ? .36 : female ? .021 : .063
+    const density=row ? (female?.79:.45) : upper ? .36 : female ? .021 : .063
     const count=Math.floor(area*density+rand())
     for(let k=0;k<count;k++){
       const u=Math.sqrt(rand()),v=u*rand(),w=u-v
@@ -47,7 +47,17 @@ function fibreSeeds(mesh,origin,female) {
       const arc=r+smooth(25,54,r)*.95*back
       const h=y-.43*back*smooth(0,34,-y)
       let length, lift, width, tone
-      if(!female){
+      const brow=female ? arc : .86*r
+      if(brow>12 && brow<52 && y>75 && y<96 && z> -39 && n.z>.23){
+        const t=(brow-12)/40, start=1-smooth(0,.3,t)
+        const dy=y-(82.7+6.45*Math.sin(1.87*t)+side*(1.28*t-.62))
+        if(Math.abs(dy)>(3.75-2.06*t)*((female?.71:.87)+.44*rand()))continue
+        length=(3.4+rand()*4.1)*(1-.38*t*t)
+        flow.set(side*(1-.57*start),.15+.73*start-.19*dy-.51*t*t+.15*jitter(),-.24*t)
+        lift=.14+.23*rand()
+        width=.079+.062*rand()
+        tone=(female?.1:.18)+rand()*(female?.86:.80)
+      }else if(!female){
         if(r>81 || z< -113 || n.z<-.36 || n.x*side<-.49 || h< -63 || arc>157)continue
         const t=arc/34
         const lip=arc<34 && y>6.7-9*t*t && y<17.8-9.6*t*t && z> -24 && z<6
@@ -69,15 +79,6 @@ function fibreSeeds(mesh,origin,female) {
         lift=.26+rand()*.42
         width=.081+.056*rand()
         tone=.06+rand()**2*.89
-      }else if(arc>12 && arc<52 && y>75 && y<96 && z> -39 && n.z>.23){
-        const t=(arc-12)/40, start=1-smooth(0,.3,t)
-        const dy=y-(82.7+6.45*Math.sin(1.87*t)+side*(1.28*t-.62))
-        if(Math.abs(dy)>(3.75-2.06*t)*(.71+.44*rand()))continue
-        length=(3.4+rand()*4.1)*(1-.38*t*t)
-        flow.set(side*(1-.57*start),.15+.73*start-.19*dy-.51*t*t+.15*jitter(),-.24*t)
-        lift=.14+.23*rand()
-        width=.079+.062*rand()
-        tone=.1+rand()*.86
       }else{
         const code=scanNormal.data.array[4*id+3]&65535
         const fringe=z> -40 && r<66 && y>126 && y<151
