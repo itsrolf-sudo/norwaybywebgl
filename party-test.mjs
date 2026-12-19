@@ -111,6 +111,8 @@ ${read('speech')}
 ${read('sound').slice(read('sound').indexOf('function sample(data'),read('sound').indexOf('async function line('))}
 ${read('guest-prints')}
 ${read('seating')}
+${read('patio-route')}
+${read('vaughn').split('const { sin')[0]}
 const {guestGeometry,shadowInView,setGuestCasters}=(()=>{${read('guest-shadows')};return {guestGeometry,shadowInView,setGuestCasters}})()
 const {christmasVisit,poseSanta}=(()=>{${read('party')};return {christmasVisit,poseSanta}})()
 ${read('serving-dialogue').slice(read('serving-dialogue').indexOf('function wineDialogue'))}
@@ -788,6 +790,70 @@ if(scenario.entry){
  resetFamily()
  assert(guests.every(g=>!g.arrival))
  console.log('Opening exchange, staggered glances, chair approach, table clearance and reset passed')
+ return
+}
+if(scenario.legs){
+ // Run the real route rather than seeding a standing pose. Different
+ // approach distances leave a different walk key underneath the pivot.
+ const g=guests[1], player=point(10,-1),mesh=g.mesh
+ const {position,skinIndex,skinWeight}=g.high.attributes
+ const v=new T.Vector3(),lower=[]
+ for(let id=0;id<position.count;id++){
+   v.fromBufferAttribute(position,id).multiply(mesh.scale).add(mesh.position).multiplyScalar(g.scale)
+   if(v.y<.73)lower.push(id)
+   if(v.y>.04 || v.z>-.06)continue
+   const name=v.x>0?'LeftFoot':'RightFoot'
+   for(let i=0;i<4;i++)if(skinWeight.getComponent(id,i))
+     assert.equal(mesh.skeleton.bones[skinIndex.getComponent(id,i)].name,name,'Heel pulled by shin')
+ }
+ frustum.intersectsSphere=()=>true
+ camera.position.copy(world(0,1,-3))
+ g.returning=false
+ g.meal.departed=true
+ for(const [hz,start] of [[60,.28],[30,0],[24,.83]]){
+   const dt=1/hz
+   g.travel=start
+   g.settle=g.speed=g.turnRate=g.rest=g.yaw=0
+   g.patio=g.rising=false
+   g.riseAt=g.shins=null
+   g.p.set(-6.12,0,-3.34)
+   leaveTable(g)
+   let previous,exit
+   for(let k=0;k<20*hz;k++){
+     clock+=dt
+     if(g.settle===1 && !g.riseAt)g.riseAt=clock+.65
+     update(g,dt,player,0,1)
+     if(g.patio)exit??=clock
+     if(clock-exit>.72)break
+     if(!exit && distance(g.p,g.seat)>1.3)continue
+     g.body.updateWorldMatrix(true,true)
+     const local=g.body.matrixWorld.clone().invert()
+     const joints=g.legs.flat().map(b=>b.getWorldQuaternion(new T.Quaternion()))
+     if(previous && g.settle>0)for(const [i,q] of joints.entries())
+       assert(q.angleTo(previous[i])<7*dt,'Joint snap on sofa '+[hz,k,i])
+     previous=joints
+     for(const [j,leg] of g.legs.entries()){
+       const [hip,knee,ankle]=leg.map(b=>new T.Vector3().setFromMatrixPosition(b.matrixWorld).applyMatrix4(local))
+       const axis=v.subVectors(ankle,hip).normalize()
+       const pole=knee.clone().sub(hip)
+       pole.addScaledVector(axis,-pole.dot(axis))
+       assert(pole.z>.01 && abs(pole.x)<.5*pole.z,'Invalid knee plane '+[hz,k,j])
+       assert((j?-1:1)*ankle.x>.015,'Crossed ankle')
+       assert(abs(hip.distanceTo(knee)+knee.distanceTo(ankle)-g.legSpan[j])<1e-5)
+     }
+     if(k%4===0 && g.settle<.7){
+       mesh.updateMatrixWorld()
+       const frame=toCabin.clone().multiply(mesh.matrixWorld)
+       for(let i=0;i<lower.length;i+=13){
+         mesh.getVertexPosition(lower[i],v).applyMatrix4(frame)
+         assert(v.y>=g.p.y-.003,'Sole below rug')
+         if(v.y>.15 && v.y<.38)assert(v.x<1.942,'Boot or calf inside sofa '+[k,hz,...v.toArray()])
+       }
+     }
+   }
+   assert(exit && clock-exit>.7,'Failed to leave the sofa')
+ }
+ console.log('Female leg roll, knee direction, boot skin, sofa approach and release passed')
  return
 }
 if(scenario.seats){
@@ -1672,6 +1738,7 @@ for (const scenario of [
   {hair:true},
   {table:true},
   {social:true},
+  {legs:true},
   {seats:true},
   {dt:1/60,eyes:true},
   {dt:1/30,on:true,sleep:true},

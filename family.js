@@ -1805,15 +1805,42 @@ function closeStride(clip) {
   }
 }
 
+// Calibrate the two hinge frames in the model's unanimated bind pose.
+// The scan has different bone rolls on the two sides. Use the actual child
+// offsets and project the model's lateral axis onto each link. This keeps
+// the skin's original roll, even when the old clip has a nearly straight leg.
+function bindLeg(leg){
+  const rotation=new T.Quaternion(),basis=new T.Matrix4()
+  leg.hinge=leg.slice(0,2).map((bone,k)=>{
+    const y=leg[k+1].position.clone().normalize()
+    const x=new T.Vector3(1,0,0).applyQuaternion(bone.getWorldQuaternion(rotation).invert())
+    const z=new T.Vector3().crossVectors(x,y).normalize()
+    return new T.Quaternion().setFromRotationMatrix(basis.makeBasis(x.crossVectors(y,z),y,z)).invert()
+  })
+}
+
+// Vertical support of the rounded heel at three measured points along
+// the outsole. The sole profile is relative to the ankle height.
+function heelSupport(boot,sign){
+  const up=correction.set(0,1,0).applyQuaternion(ikTurn.copy(boot).invert())
+  const roll=up.x*sign, pitch=up.z
+  return max(up.y+.49*pitch+.13*roll,
+    .972*up.y+.66*pitch+.13*roll,.944*up.y+.735*pitch)
+}
+
 // Retarget the woman's 32 walk keys once, before the live mixer binds them.
 // Keep the original heel lift, boot pitch and loop seam on both feet.
 const strideRatio = 0.92
-function tailorWalk(model, clip) {
+function tailorWalk(model, clip, legs) {
   const mixer = new T.AnimationMixer(model)
   const bone = name => model.getObjectByName(name)
   const hips = bone('Hips'), spine = bone('Spine')
-  const legs = ['Left','Right'].map(side =>
-    ['UpLeg','Leg','Foot'].map(part => bone(side+part)))
+  const rest=legs.map(leg=>{
+    bindLeg(leg)
+    return leg[2].getWorldQuaternion(new T.Quaternion())
+  })
+  const soleHeight=legs.map(leg=>leg[2].getWorldPosition(new T.Vector3()).y)
+  const angles=new T.Euler(0,0,0,'YXZ')
   const arms = [bone('LeftArm'),bone('RightArm')]
   const tracks = new Map(clip.tracks.map(track => [track.name,track]))
   const times = tracks.get('Hips.position').times
@@ -1831,9 +1858,18 @@ function tailorWalk(model, clip) {
     const support = -cos(phase)
     const targets = legs.map(([, ,foot],side)=>{
       const target = foot.getWorldPosition(new T.Vector3())
-      target.x += side ? .039 : -.039
+      const sign=side?-1:1
+      // Keep separate foot lanes without discarding lateral weight transfer.
+      target.x = .45*target.x+sign*.049
       target.z *= strideRatio
-      return [target,foot.getWorldQuaternion(new T.Quaternion())]
+      const boot=foot.getWorldQuaternion(new T.Quaternion())
+      angles.setFromQuaternion(boot.multiply(ikTurn.copy(rest[side]).invert()))
+      if(angles.x<-.36)angles.x=-easeBend(-angles.x,.36,8)
+      angles.y=clamp(angles.y*.64,-.15,.15)
+      angles.z=clamp(angles.z*.58,-.106,.106)
+      boot.setFromEuler(angles)
+      target.y=max(target.y,heelSupport(boot,sign)*soleHeight[side])
+      return [target,boot.multiply(rest[side])]
     })
     // Small weight transfer over the supporting leg, balanced at the waist.
     const roll = .022 * support
@@ -1845,7 +1881,7 @@ function tailorWalk(model, clip) {
     legs.forEach((leg,i)=>{
       const [a,b,c] = leg.map(joint=>joint.getWorldPosition(new T.Vector3()))
       const [target,orientation] = targets[i]
-      const pole = b.clone().sub(a)
+      const pole = new T.Vector3(i?-.068:.068,0,1)
       plant(leg,target,pole,a,b,c,orientation)
     })
     for (const {joint,keys} of output) joint.quaternion.toArray(keys,key*4)
@@ -2290,7 +2326,10 @@ async function prepare() {
       for (let k = 2; k < hips.values.length; k += 3)
         hips.values[k] -= (stride * hips.times[(k - 2) / 3]) / walkClip.duration
       closeStride(walkClip)
-      if (i === 1) tailorWalk(model, walkClip)
+      const legs = ['Left', 'Right'].map((side) =>
+        ['UpLeg', 'Leg', 'Foot'].map((name) => model.getObjectByName(side + name)),
+      )
+      if (i === 1) tailorWalk(model, walkClip, legs)
       const walk = mixer.clipAction(walkClip).play()
       const seatClip = T.AnimationClip.findByName(animations,'human_000056')
       closeStride(seatClip)
@@ -2317,9 +2356,6 @@ async function prepare() {
       body.add(model)
       body.visible = false
       rig.add(body)
-      const legs = ['Left', 'Right'].map((side) =>
-        ['UpLeg', 'Leg', 'Foot'].map((name) => model.getObjectByName(side + name)),
-      )
       const head = model.getObjectByName('Head'),
         chest = model.getObjectByName('Spine2')
       // The animation mixer skips unchanged tracks. Restore the clip pose
@@ -2337,10 +2373,12 @@ async function prepare() {
         return a.slerp(new T.Quaternion().fromArray(sample.evaluate(.5*walkClip.duration)),.5)
       })
       const performArms=['Left','Right'].map(side=>['Arm','ForeArm','Hand'].map(name=>model.getObjectByName(side+name)))
+      const toes=['LeftToeBase','RightToeBase'].map(name=>model.getObjectByName(name))
       const pose = [head,neck,chest,spine,hipsBone,...performArms.flat(),...swingArms.map(b=>b.parent),...legs.flat()].map((bone) => ({
         bone,
         rotation: bone.quaternion.clone(),
       }))
+      if(i===1)for(const bone of toes)pose.push({bone,rotation:bone.quaternion.clone()})
       const p = local(0, 0, 0)
       const place = places[guestSeats[i]]
       const side = place?.side
@@ -2363,7 +2401,7 @@ async function prepare() {
         scanYaw:0,scanPitch:0,blinkDuration:.202+i*.009,
         lipPoint, breathe: guestBreath(scene,U.skyRatio),
         i,
-        legs, toes:[model.getObjectByName("LeftToeBase"),model.getObjectByName("RightToeBase")],
+        legs, toes, toeRest:i===1?toes.map(b=>b.quaternion.clone()):null,
         arm, swingArms, restArms, hipsBone, spine, neck, performArms,
         awe:0, flinch:0, peer:0, delight:0, anger:0, hands:0,
         legSpan: legs.map(([hip,knee,foot])=>{
@@ -2739,7 +2777,14 @@ function climb(g, inside) {
 // or allocation of temporary matrices between the two links.
 const ikAxis=new T.Vector3(),ikUpper=new T.Vector3(),ikFrom=new T.Vector3()
 const ikParent=new T.Quaternion(),ikTurn=new T.Quaternion(),ikFrame=new T.Matrix4()
-function plant([hip,knee,foot], target, forward, a, b, c, orientation) {
+const hingeAxis=new T.Vector3(),hingeNormal=new T.Vector3(),hingeFrame=new T.Quaternion()
+function linkFrame(link,bind){
+  link.normalize()
+  hingeNormal.crossVectors(hingeAxis,link)
+  return hingeFrame.setFromRotationMatrix(ikFrame.makeBasis(hingeAxis,link,hingeNormal)).multiply(bind)
+}
+function plant(chain, target, forward, a, b, c, orientation) {
+  const [hip,knee,foot]=chain
   const thigh=a.distanceTo(b), shin=b.distanceTo(c)
   const axis=ikAxis.subVectors(target,a)
   const length=clamp(axis.length(),abs(thigh-shin)+.001,thigh+shin-.001)
@@ -2752,6 +2797,16 @@ function plant([hip,knee,foot], target, forward, a, b, c, orientation) {
   const lower=axis.multiplyScalar(length).sub(upper)
   // Sampling the endpoint already updated the entire chain above it.
   const parent=ikParent.setFromRotationMatrix(ikFrame.extractRotation(hip.parent.matrixWorld)).invert()
+  if(chain.hinge){
+    // Both bones rotate about the same lateral hinge. Solving absolute
+    // frames removes any inherited twist from the blended walk/sit pose.
+    hingeAxis.crossVectors(upper,lower).normalize()
+    hip.quaternion.multiplyQuaternions(parent,linkFrame(upper,chain.hinge[0]))
+    parent.copy(hingeFrame).invert()
+    knee.quaternion.multiplyQuaternions(parent,linkFrame(lower,chain.hinge[1]))
+    foot.quaternion.copy(hingeFrame).invert().multiply(orientation)
+    return
+  }
   const from=ikFrom.copy(knee.position).applyQuaternion(hip.quaternion).normalize()
   hip.quaternion.premultiply(ikTurn.setFromUnitVectors(from,upper.applyQuaternion(parent).normalize()))
   parent.premultiply(ikTurn.copy(hip.quaternion).invert())
@@ -2776,25 +2831,67 @@ function chairPull(i,phase){
 // that sample before plant() changes the apparent length of the shin.
 const supportFoot=new T.Vector3()
 const pivotAxis=new T.Vector3(0,1,0),pivotFrame=new T.Quaternion()
+// The sofa's front roll begins at cabin X = 1.942. Leave room for the
+// boot and folded trouser cuff even on a long swing into or out of the
+// pivot. Shorten along the stride, preserving the width of the stance.
+function atSofa(g){
+  return g.i===1 && g.lounge && g.p.x>1.15 && abs(g.p.z+4.08)<.97
+}
+function sofaClearance(g,target,facing){
+  const x=correction.copy(target).applyMatrix4(toCabin).x
+  if(x<=1.686)return
+  const excess=x-easeBend(x,1.686,16)
+  const dx=sin(g.yaw)
+  const stride=correction.set(0,0,1).applyQuaternion(facing)
+  target.addScaledVector(stride,-excess*dx/max(.18,dx*dx))
+}
+function clearSole(g,index,target,boot){
+  const side=index?-1:1
+  const rotation=soleFrame.copy(boot).multiply(ikTurn.copy(g.boots[index]).invert())
+  const heel=g.soles[index]*heelSupport(rotation,side)
+  // When leaving a pivot, the boot and the toe unroll at different
+  // rates. Check the tread and the curved tip in the toe's own frame.
+  const toe=g.toes[index]
+  const base=correction.copy(toe.position).applyQuaternion(boot).y*g.scale
+  const bind=ikTurn.copy(g.boots[index]).multiply(g.toeRest[index])
+  rotation.copy(boot).multiply(toe.quaternion).multiply(bind.invert())
+  const up=correction.set(0,1,0).applyQuaternion(rotation.invert())
+  const pad=.019*up.y-.030*side*up.x-.006*up.z
+  const tip=.005*up.y-.020*side*up.x-.071*up.z
+  const tread=.014*up.y-.030*side*up.x-.041*up.z
+  target.y=max(target.y,g.p.y+max(heel,max(pad,tread,tip)-base))
+}
 function turnAtChair(g){
   const error=wrap(g.yaw-(g.patio?g.chairYaw:g.lounge?-PI/2:-g.side*PI/2))
   const amount=abs(error)/.55
+  const nearSofa=atSofa(g)
+  const settle=nearSofa ? sm(.31,.91,amount) : 1
+  const rest=nearSofa ? sm(0,.94,g.rest) : g.rest
   const facing=g.body.getWorldQuaternion(ankleFrame)
   for(let j=0;j<2;j++){
     const odd=j===(g.i?1:0)?1:0
     const base=2*Math.floor((amount+odd)/2)-odd
     const step=sm(0,1,amount-base)
     const heading=base<0 ? 0 : base===0 ? step : base-1+2*step
-    const offset=(error<0?-1:1)*heading*.55-error
+    const offset=(error<0?-1:1)*heading*.55*settle-error
     const q=pivotFrame.copy(facing).multiply(soleFrame.setFromAxisAngle(pivotAxis,offset))
     const sign=j?-1:1
-    const lift=base<0?0:.041*sin(PI*step)
+    const lift=base<0?0:.041*sin(PI*step)*settle
     const leg=g.legs[j]
     readChain(leg)
     const target=footGoal.set((g.lounge?.135*g.scale:.112)*sign,g.soles[j]+lift,(g.lounge?.06*g.scale:.032)*sign).applyQuaternion(q)
-      .add(correction.setFromMatrixPosition(g.body.matrixWorld)).lerp(ankle,1-g.rest)
+      .add(correction.setFromMatrixPosition(g.body.matrixWorld)).lerp(ankle,1-rest)
     const forward=travelAxis.set(0,0,1).applyQuaternion(q)
-    plant(leg,target,forward,legA,legB,ankle,bootFrame.slerp(q.multiply(g.boots[j]),g.rest))
+    if(leg.hinge){
+      if(nearSofa)sofaClearance(g,target,facing)
+      // The knee leads slightly outboard and follows part of the boot's
+      // pivot. Blend in from the walk instead of inheriting the whole turn.
+      forward.lerp(correction.set(.068*sign,0,1).applyQuaternion(facing),1-.48*rest)
+      if(settle<1)forward.lerp(correction.set(.068*sign,0,1).applyQuaternion(q),1-settle)
+    }
+    bootFrame.slerp(q.multiply(g.boots[j]),rest)
+    if(nearSofa)clearSole(g,j,target,bootFrame)
+    plant(leg,target,forward,legA,legB,ankle,bootFrame)
   }
 }
 const chairBoots=[new T.Vector3(),new T.Vector3()]
@@ -2852,11 +2949,12 @@ function groundStride(g,d) {
   const facing=g.body.getWorldQuaternion(ankleFrame)
   const forward=travelAxis.set(0,0,1).applyQuaternion(facing)
   const detail=1-sm(7.5,10,d)
+  const nearSofa=atSofa(g)
   for(let index=0;index<2;index++){
     const contact=g.travel+(index?.17:.67)
     const cycle=Math.floor(contact),phase=contact-cycle
     const load=sm(0,.055,phase)*(1-sm(.32,.417,phase))
-    if(!load && g.rest<.001)continue
+    if(!load && g.rest<.001 && !nearSofa)continue
     const leg=g.legs[index], state=g.stance[index]
     readChain(leg)
     const a=legA,b=legB,c=ankle,orientation=bootFrame
@@ -2871,7 +2969,8 @@ function groundStride(g,d) {
     correction.y=0
     const weight=load*(1-sm(.055,.16,correction.length()))*detail
     const target=footGoal.copy(c).addScaledVector(correction,weight)
-    target.y+=clamp(g.p.y+g.soles[index]-c.y,-.008,.008)*weight*(1-lift)
+    const flat=leg.hinge?sm(.04,.09,phase):1
+    target.y+=clamp(g.p.y+g.soles[index]-c.y,-.008,.008)*flat*weight*(1-lift)
     if(g.p.z>6 && load>0){
       const slope=ground(target.x,target.z)-g.p.y
       target.y+=clamp(slope,-.095,.095)*weight
@@ -2881,6 +2980,13 @@ function groundStride(g,d) {
         .applyMatrix4(g.body.matrixWorld)
       target.lerp(neutral,g.rest*detail)
       orientation.slerp(soleFrame.copy(facing).multiply(g.boots[index]),g.rest*detail)
+    }
+    if(leg.hinge){
+      if(nearSofa){
+        sofaClearance(g,target,facing)
+        clearSole(g,index,target,orientation)
+      }
+      forward.set(index?-.068:.068,0,1).applyQuaternion(facing)
     }
     plant(leg,target,forward,a,b,c,orientation)
   }
@@ -2907,8 +3013,36 @@ function cushionLoad(g){
   if(g.rising)return sm(.6,.93,p)
   return sm(.665,.855,p)+.17*sm(.74,.85,p)*(1-sm(.85,.99,p))
 }
+// The walk key at the instant the path finishes is arbitrary. Replace
+// its pelvis translation during the load transfer. The hips travel back
+// over the heels before the centre of mass drops to the cushion. On the
+// way up the torso leans first, then the pelvis moves over the ankles.
+function sofaSupport(g,phase){
+  const blend=sm(0,.16,phase)
+  const rest=sm(0,.94,g.rest)
+  const contact=(rest+(1-rest)*blend)*(1-sm(.68,.844,phase))
+  if(!contact)return
+  const pelvis=g.hipsBone, offset=g.model.position
+  const midpoint=correction.copy(g.legs[0][0].position).lerp(g.legs[1][0].position,.5)
+    .applyQuaternion(pelvis.quaternion).add(pelvis.position).multiplyScalar(g.scale).add(offset)
+  // Allow for the longest rear placement and the small hip roll as the
+  // opposite foot lifts. Keep a few degrees of flexion in the loaded knee.
+  const neutral=min(g.legSpan[0]+g.soles[0],g.legSpan[1]+g.soles[1])-.032
+  const depth=sm(.24,.82,phase)
+  const height=neutral+(g.seat.y-g.p.y+.107-neutral)*depth
+  const retreat=sm(0,.848,phase)
+  const hipX=phase?g.anchor.x+(g.seat.x-g.anchor.x)*retreat:g.p.x
+  offset.z+=(g.p.x-hipX-midpoint.z)*contact
+  offset.y+=(height-midpoint.y)*contact
+}
 function sofaPose(g, phase) {
   const facing = g.body.getWorldQuaternion(ankleFrame)
+  const rest=g.i===1 && !g.patio ? sm(0,.94,g.rest) : g.rest
+  if(g.i===1 && !g.patio){
+    // Continue the last planted pivot in cabin space while the residual
+    // few degrees of pelvis yaw settle above the feet.
+    facing.multiply(pivotFrame.setFromAxisAngle(pivotAxis,wrap(-PI/2-g.yaw)))
+  }
   for(let index=0;index<2;index++){
     const sign = index ? -1 : 1
     const leg=g.legs[index]
@@ -2919,8 +3053,11 @@ function sofaPose(g, phase) {
     // Draw each foot back under the knees before loading it. Lift only
     // the moving boot. Keep the opposite foot planted during the transfer.
     const tuck=g.rising ? 1-sm(.84-shift,.99-shift,phase) : 0
-    const forward = travelAxis.set(.12 * sign+.075*g.adjust, 0, 1).applyQuaternion(facing)
-    if (weight < 1) forward.lerp(correction.subVectors(b,a).normalize(), 1-weight)
+    const spread=leg.hinge ? .068+.052*weight : .12
+    const forward = travelAxis.set(spread * sign+.075*g.adjust, 0, 1).applyQuaternion(facing)
+    // A paused walk key may have the thigh pointing *behind* the planted
+    // ankle. Keep the bend plane continuous with the final pivot instead.
+    if (weight < 1 && !leg.hinge) forward.lerp(correction.subVectors(b,a).normalize(), 1-weight)
     const height=g.p.y + g.soles[index] + .042 * sin(PI*weight)
     const target=footGoal
     if(g.patio){
@@ -2938,12 +3075,12 @@ function sofaPose(g, phase) {
     if(weight<1){
       const stand=correction.set(sign*.135*g.scale,g.soles[index],sign*.06*g.scale)
         .applyQuaternion(facing).add(supportFoot.copy(g.anchor).applyMatrix4(cabinFrame))
-      supportFoot.copy(c).lerp(stand,g.rest)
+      supportFoot.copy(c).lerp(stand,rest)
       target.y+=.032*sin(PI*weight)*(1-weight)
     }
     target.applyMatrix4(cabinFrame)
     if(weight<1)target.lerp(supportFoot,1-weight)
-    const lock=weight+(1-weight)*g.rest
+    const lock=weight+(1-weight)*rest
     const q = bootFrame.slerp(soleFrame.copy(facing).multiply(g.boots[index]), lock)
     plant(leg, target, forward, a, b, c, q)
   }
@@ -3966,6 +4103,12 @@ function update(g, dt, player, h, slide, cat, robot) {
   if(adult && g.social.upset)argumentPose(g,stair||porch)
   if(g.sway || g.protest || g.surprise)danceBody(g)
   if(g.march)marchPose(g,cycle,d)
+  if(atSofa(g) && (phase || g.rest>.001))sofaSupport(g,phase)
+  if(i===1 && (phase || g.rest>.001)){
+    // The captured toe-off belongs to the gait, never to a planted sole.
+    const flat=max(g.rest,sm(0,.13,phase))
+    for(let j=0;j<2;j++)g.toes[j].quaternion.slerp(g.toeRest[j],flat)
+  }
   if (stair || porch) climb(g, stair)
   else if((chairTurn || sofaStand) && !phase && d<10)turnAtChair(g)
   else if (!phase && d < 10) groundStride(g,d)
