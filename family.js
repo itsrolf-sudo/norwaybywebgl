@@ -1081,9 +1081,9 @@ function hairRig(mesh,head,bindHead,i){
     lock(-76,107,-111,-42,11,25,21.6,10.5)
     lock(76,109,-110,43,13,24,23.8,11.4)
     const crown=lock(0,148,-77,-22,38,68,20,10.2)
-    lock(0,109,-202,-5,-12,-66,36,17)
+    lock(0,109,-202,-5,-12,-66,25.6,12.6)
     // The loose curl on his right hangs well below the crown.
-    lock(-43,162,-14,-25,-52,9,16.4,7.9,crown)
+    lock(-43,162,-14,-25,-52,9,17.7,8.2,crown)
   }
   skeleton.init()
 
@@ -1161,12 +1161,21 @@ function restHair(hair){
 // Section rotations are solved in the head frame. A bend is an absolute
 // direction, not another angle added to every joint below it. The stiffer
 // roots lead the motion and the softer free ends lag behind.
-const flexibility=[.098,.41,.91,1.11,1.26]
+const windResponse=[-1,1,.57,-1.13,.84]
+const flexibility=[.103,.416,.91,1.09,1.2]
+// Limit strain where the two curls blend into the fixed hair at the temples.
+// Each value is the maximum absolute swing in radians, including overshoot.
+const lockSweep=[.081,.329,.819,1.036,1.218]
 const lockArc=new T.Quaternion(),priorArc=new T.Quaternion()
 const lockDelta=new T.Vector3(),strandEnd=new T.Vector3()
+function easeBend(value,knee,stiffness){
+  if(value<=knee)return value
+  const excess=value-knee
+  return knee+excess/(1+stiffness*excess)
+}
 function driveLock(h,j,wind,cross,lift,flutter){
   const side=j<5?-1:1, k=j%5, s=h.locks[j],target=s.target
-  const flex=flexibility[k], turn=h.turn
+  const flex=flexibility[k], turn=spin
   // Advection down the lock. The two faces of the head see different
   // eddies even in the same gust. Inertial force comes from the animated
   // bind probe (including step impacts, torso reach and angular motion).
@@ -1183,9 +1192,13 @@ function driveLock(h,j,wind,cross,lift,flutter){
   const deflect=max(0,-windward)
   const forward=(down*.15+hairForce.z*.061+.11*turn.x+.166*side*turn.y
     +.47*deflect+.022*lift)*weight
+  // Double ordinary gestures, then progressively resist large deflections
+  // so the bangs still respond to gusts during a deep lean.
   const out=windward*weight+.48*max(0,forward)+.042*max(0,hairForce.y)
   const gain=flex*(side<0?1.043:.957)
-  target.set(-clamp(forward,-.122,.69)*gain,0,side*clamp(out,-.056,.50)*gain)
+  const bow=easeBend(2.04*forward,.70,3.45)
+  const spread=easeBend(2*out,.27,4.3)
+  target.set(-max(-.15,bow)*gain,0,side*max(-.069,spread)*gain)
   if(k){
     const parent=h.locks[j-1].angle
     target.lerp(parent,.12+.035*k)
@@ -1212,7 +1225,7 @@ function poseLock(g,s,j,detail){
     // Compute the candidate world endpoint, including all upstream bends.
     strandEnd.copy(s.offset)
     const a=angle.length()
-    if(a>1e-7)strandEnd.applyQuaternion(swing.setFromAxisAngle(torque.copy(angle).divideScalar(a),a*detail))
+    if(a>1e-7)strandEnd.applyQuaternion(swing.setFromAxisAngle(torque.copy(angle).divideScalar(a),min(a,lockSweep[k])*detail))
     tipPoint.copy(strandEnd).sub(s.offset).add(lockDelta).multiplyScalar(g.scale)
       .applyMatrix3(g.mesh.userData.headAxes).add(s.position).sub(collar)
     const along=clamp(tipPoint.dot(shoulder)/max(.0001,shoulder.lengthSq()))
@@ -1234,7 +1247,7 @@ function poseLock(g,s,j,detail){
     rate.z=side*max(0,side*rate.z)
   }
   const length=angle.length()
-  if(length>1e-7)lockArc.setFromAxisAngle(torque.copy(angle).divideScalar(length),min(length,flex*.93)*detail)
+  if(length>1e-7)lockArc.setFromAxisAngle(torque.copy(angle).divideScalar(length),min(length,lockSweep[k])*detail)
   else lockArc.identity()
   // A rigid arc preserves length even at the crest of a gust. Convert to
   // parent-local rotations for skinning and reuse the same pose for depth.
@@ -1260,10 +1273,25 @@ function springHair(g,dt,d){
       poseLock(g,s,j,detail)
       continue
     }
+    if(j===4){
+      // Project the forelock out of the brow, including the crown's
+      // rotation. Z travel in mm from the two bind levers (r x angle).
+      const parent=h.locks[2]
+      const inset=52*angle.x-25*angle.y+38*parent.angle.x-68*parent.angle.y
+      if(inset>14){
+        const scale=1/(52*52+25*25)
+        const push=(inset-14)*scale
+        const stop=max(0,52*rate.x-25*rate.y+38*parent.rate.x-68*parent.rate.y)*scale
+        angle.x-=52*push
+        angle.y+=25*push
+        rate.x-=52*stop
+        rate.y+=25*stop
+      }
+    }
     const length=angle.length()
     s.bone.quaternion.copy(s.rest)
     if(length>1e-7){
-      const limit=j===4?.268:j===2?.12:.14
+      const limit=j===4?.416:j===2?.196:j===3?.162:.233
       torque.copy(angle).multiplyScalar(1/length)
       swing.setFromAxisAngle(torque,min(length,limit)*detail)
       s.bone.quaternion.multiply(swing)
@@ -1282,8 +1310,16 @@ function moveHair(g,dt,d){
   if(continuous){
     const a=deltaAxes.multiplyMatrices(hairLocal,h.axes).elements
     spin.set(a[7]-a[5],a[2]-a[6],a[3]-a[1]).multiplyScalar(.5/dt).clampLength(0,4.2)
-    h.turn.lerp(spin,1-Math.exp(-dt*27))
-  }else h.turn.setScalar(0)
+    // Sample the filtered rotation within this interval. Using only its
+    // end value makes low-rate animation samples lead the spring response.
+    const sample=1-Math.exp(-dt*27)
+    torque.copy(h.turn)
+    h.turn.lerp(spin,sample)
+    spin.lerpVectors(torque,h.turn,.6)
+  }else{
+    h.turn.setScalar(0)
+    spin.setScalar(0)
+  }
   h.axes.copy(axes)
   localDown.set(0,-9.81,0).applyMatrix3(hairLocal)
   localDown.y+=9.81
@@ -1303,7 +1339,7 @@ function moveHair(g,dt,d){
     lift=gust*(.42+.31*pulse)
     flutter=gust*.35*sin(13.2*air+2.35*pulse+eddy)
   }
-  const filter=1-Math.exp(-dt*19), turn=h.turn
+  const filter=1-Math.exp(-dt*19)
   for(let j=0;j<h.locks.length;j++){
     const s=h.locks[j],target=s.target
     // Track the undeformed probe after neck gestures, eye tracking and IK.
@@ -1321,22 +1357,22 @@ function moveHair(g,dt,d){
       driveLock(h,j,gust,crosswind,lift,flutter)
       continue
     }
-    const side=j===1?1:-1
-    const ripple=flutter*side
+    // The two side waves catch opposite eddies. The crown deflects
+    // lift into the nape, which trails the head with a shorter lever.
+    const curl=j===4,crown=j===2,wave=j<2
+    const ripple=flutter*windResponse[j]
     hairForce.x+=gust+.45*ripple
     hairForce.y+=lift+ripple
     hairForce.z+=crosswind+.82*ripple
     hairForce.applyMatrix3(hairLocal)
-    // Keep the nape firm. Broader temple waves lag independently, and
-    // the narrow overhanging forelock has its own additional swing.
-    const curl=j===4,crown=j===2,wave=j<2
     hairForce.addScaledVector(localDown,curl?1.26:1)
     target.crossVectors(s.lever,hairForce)
-      .multiplyScalar(curl?.032:wave?.016:crown?.0135:.0075)
-      .addScaledVector(turn,curl?-.051:wave?-.045:crown?-.032:-.012)
-    if(wave)target.z+=side*lift*.009
-    if(curl)target.x+=.030*turn.y
-    target.clampLength(0,curl?.18:wave?.098:crown?.075:.054)
+      .multiplyScalar(curl?.064:wave?.032:crown?.027:.015)
+      .addScaledVector(spin,curl?-.102:wave?-.09:crown?-.064:-.036)
+    if(wave)target.z+=(j?1:-1)*lift*.018
+    if(curl)target.x+=.060*spin.y
+    if(j===3)target.x+=.004*localDown.z
+    target.clampLength(0,curl?.32:wave?.196:crown?.15:.108)
   }
   springHair(g,min(.08,max(0,dt-h.advanced)),d)
   h.advanced=0

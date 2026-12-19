@@ -290,6 +290,37 @@ if(scenario.hair){
    assert(displacement()<1e-6)
    g.body.visible=true
    const axes=g.mesh.userData.headAxes
+   // Isolate a seated 4.3 degree nod. Measure skinned vertices in the
+   // head frame so head travel alone cannot satisfy the motion thresholds.
+   const zones=g.i?[[],[],[],[]]:[[],[],[],[],[]]
+   for(const id of moving){
+     base.fromBufferAttribute(position,id).multiply(m.scale).add(m.position)
+     const {x}=base, y=base.y-mouthHeight[g.i], z=base.z-mouthDepth[g.i]
+     if(g.i){
+       if(y<-.038)zones[x<0?0:1].push(id)
+       if(abs(x)>.081 && y>.025 && y<.040)zones[2].push(id)
+       if(abs(x)>.081 && y>.051 && y<.063)zones[3].push(id)
+     }else{
+       if(x<-.052 && y>.104 && y<.115 && z>-.012)zones[0].push(id)
+       if(abs(x)>.104)zones[x<0?1:2].push(id)
+       if(y>.181)zones[3].push(id)
+       if(z<-.246)zones[4].push(id)
+     }
+   }
+   g.p.z=-2
+   g.eyePosition.set(0,1.6,0)
+   for(let j=0;j<=49;j++){
+     const pitch=.075*sm(.35,.76,j/60)
+     axes.set(1,0,0,0,cos(pitch),-sin(pitch),0,sin(pitch),cos(pitch))
+     moveHair(g,1/60,1)
+   }
+   // Millimetres from the original scan. Cover both bangs, mid-length
+   // and temples, or the curl, left/right waves, crown and nape.
+   const nod=g.i?[28,26.7,8.65,2.88]:[5.09,1.63,2.34,.97,.35]
+   zones.forEach((ids,j)=>{
+     const mm=1000*displacement(ids)
+     assert(abs(mm-nod[j])<nod[j]*.15,'Subtle nod '+[g.i,j,mm])
+   })
    const swingAt=hz=>{
      restHair(g.hair)
      g.p.z=-2
@@ -324,11 +355,11 @@ if(scenario.hair){
      peak=max(peak,displacement(tips))
      for(let n=0;n<2;n++)sides[n]=max(sides[n],locks[g.i?5*n+3:n].angle.length())
    }
-   assert(peak>(g.i?.026:.01) && peak<(g.i?.046:.024),'Head turn '+[g.i,peak])
-   assert(sides.every(v=>v>.045))
+   assert(peak>(g.i?.051:.015) && peak<(g.i?.072:.023),'Head turn '+[g.i,peak])
+   assert(sides.every(v=>v>.12))
    const trailing=locks[g.i?3:4].angle.clone()
-   for(let j=0;j<(g.i?16:10);j++)moveHair(g,1/60,1)
-   assert(trailing.dot(locks[g.i?3:4].angle)<0 && displacement(tips)>.0005)
+   for(let j=0;j<(g.i?18:10);j++)moveHair(g,1/60,1)
+   assert(trailing.dot(locks[g.i?3:4].angle)<0 && displacement(tips)>.0015)
    for(let j=0;j<120;j++)moveHair(g,1/60,1)
    assert(displacement()<.0001)
    // A sustained forward lean should swing the tips even after all
@@ -339,14 +370,14 @@ if(scenario.hair){
    if(g.i){
      for(const j of [0,5]){
        const sign=j?1:-1
-       assert(locks[j].angle.length()<.09 && locks[j+1].angle.x<-.15)
-       assert(locks[j+2].angle.x<-.37 && sign*locks[j+2].angle.z>.15)
-       assert(locks[j+4].angle.x<-.55)
+       assert(locks[j].bone.quaternion.angleTo(locks[j].rest)<.083 && locks[j+1].angle.x<-.27)
+       assert(locks[j+2].angle.x<-.60 && sign*locks[j+2].angle.z>.25)
+       assert(locks[j+4].angle.x<-.85)
      }
      assert(abs(locks[3].angle.x-locks[8].angle.x)>.01)
-     assert(displacement()>.050 && displacement()<.079)
+     assert(displacement()>.081 && displacement()<.101)
    }else{
-     assert(locks[4].angle.x<-.07)
+     assert(locks[4].angle.x<-.14)
      assert(locks[4].angle.length()>2*locks[1].angle.length())
    }
    // Check the skinned end vertices in scan space. An animated joint
@@ -358,13 +389,13 @@ if(scenario.hair){
      base.fromBufferAttribute(position,id)
      m.getVertexPosition(id,posed).applyMatrix4(frame)
      const travel=(posed.z-base.z)*m.scale.z
-     assert(travel>(g.i?.043:.006) && travel<(g.i?.066:.016),'Tip travel '+[g.i,id,travel])
+     assert(travel>(g.i?.062:.014) && travel<(g.i?.083:.022),'Tip travel '+[g.i,id,travel])
    }
    if(g.i){
      // Measure skinned hair, not just joint angles. Sample the temple,
      // cheek and jaw independently so a tip-only deformation cannot pass.
      for(const sign of [-1,1]){
-       for(const [height,minimum] of [[.055,.002],[.028,.009],[0,.021]]){
+       for(const [height,minimum] of [[.055,.0027],[.028,.014],[0,.032]]){
          let count=0,forward=0,outward=0
          for(const id of moving){
            base.fromBufferAttribute(position,id)
@@ -398,7 +429,7 @@ if(scenario.hair){
    }
    assert(g.hair.exposure>.99)
    const outside=displacement()
-   assert(outside>(g.i?.035:.009) && outside<(g.i?.096:.022))
+   assert(outside>(g.i?.062:.024) && outside<(g.i?.105:.038))
    const wind=locks[g.i?3:4].angle.clone()
    for(let j=0;j<120;j++){
      U.tm.value+=1/60
@@ -427,7 +458,7 @@ if(scenario.hair){
    restHair(g.hair)
    assert(!g.hair.live && displacement()<1e-6)
  }
- console.log('Hair skin, root anchoring, 30/60/120 Hz turns, lean, settling, gusts, LOD and reset passed')
+ console.log('Hair skin, subtle nod, root anchoring, 30/60/120 Hz turns, lean, settling, gusts, LOD and reset passed')
  return
 }
 if(scenario.seats){
